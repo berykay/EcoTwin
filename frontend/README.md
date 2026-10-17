@@ -19,3 +19,7 @@ Compose kullanırken `API_PROXY_TARGET=http://backend:8000` ayarlayın. Uygulama
 npm run build
 npm run lint
 ```
+
+## Geliştirme alanları
+
+`src/components/` tekrar kullanılabilir bileşenler, `src/pages/` ekranlar, `src/services/` API erişimi, `src/types/` TypeScript veri tipleri içindir. Her klasörde kapsamı açıklayan README var; mevcut App.tsx bağlantı ekranı yerinde korunur. Henüz kat planı veya yeni ürün ekranı yoktur.

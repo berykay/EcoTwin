@@ -23,3 +23,18 @@ pytest
 ```
 
 Testler dış servis kullanmadan bağımlılık kontrollerini taklit eder.
+
+## Backend yapısı
+
+- `app/api/`: API yönlendirmeleri ve endpoint modülleri; mevcut health/readiness
+  endpoint'leri `app/main.py` içinde kalır.
+- `app/models/`: İleride eklenecek kalıcı veri modelleri.
+- `app/schemas/`: İstek ve yanıt veri şemaları.
+- `app/messaging/`: Mesajlaşma ve broker entegrasyonları. `app/mqtt.py` şu anda
+  readiness için tek seferlik broker bağlantı kontrolü yapar; abone değildir.
+- `app/services/`: Uygulama servisleri ve iş akışları.
+- `migrations/`: İleride veritabanı şema sürümlerini ve geçişlerini belgelemek
+  için ayrılmıştır.
+
+`app/db.py` şu anda readiness için PostgreSQL bağlantısını ve `SELECT 1`
+kontrolünü yapar.

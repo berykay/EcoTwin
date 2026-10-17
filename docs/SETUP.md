@@ -28,3 +28,7 @@ Gereksinim dosyasında açıklığa kavuşturulacak noktalar: bir dakikalık sim
 ## Bilerek sonraya bırakılanlar
 
 2B kat planı, sensör üretimi, fizik denklemleri, kontrol/tahmin modelleri, kalıcı uygulama tabloları, kimlik doğrulama/yetkilendirme, Türkçe/İngilizce ürün arayüzü, tarihçe ve baseline karşılaştırması. Başlangıç ekranındaki bağlantı durumu tamamlanmış dashboard değildir.
+
+## Genişletilmiş klasör iskeleti
+
+Backend API/model/şema/mesajlaşma/servis paketleri, migration alanı; simülatör model/üretici/senaryo paketleri; frontend bileşen/sayfa/API/tip alanları; `data/`, `ml/` ve `docs/contracts/` başlangıçları eklendi. İşlev uygulanmadan görev alanları hazırlandı; yeni bağımlılık ve servis yok. Ayrıntılı yerleşim ve Jira eşlemesi [TEAM-GUIDE.md](TEAM-GUIDE.md) içinde.

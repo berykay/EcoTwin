@@ -26,3 +26,11 @@ Ek publish/subscribe ve broker'ı geçici durdurup toparlanmayı sınayan komut 
 İlk denemede Docker Desktop, `Docker/run/dockerInference` geçici soket dosyasına erişim hatasıyla kapanmıştı. Geçici soketi yeniden adlandırma Windows erişim hatası verdi; silme araç güvenlik denetimince engellendi. Dosya silinmedi, fabrika ayarlarına dönülmedi ve mevcut veritabanı/volume verilerine dokunulmadı. Kullanıcının Docker'ı açması sonrasında yeniden deneme başarılı oldu; sorunun kök nedeninin kalıcı olarak giderildiği ayrıca kanıtlanmadı.
 
 Not: Test çalışmasında Starlette/TestClient ile httpx kullanımına ilişkin bir deprecation uyarısı var; dört test de başarılı. 8 GB/600 kat simülasyon performansı henüz ölçülmedi.
+
+## Klasör iskeletinin genişletilmesi — 18 Ekim 2026
+
+- Backend mevcut pytest paketi: 4 test geçti; önceden görülen deprecation uyarısı sürüyor.
+- Frontend build ve lint geçti; backend/simülatör/ML Python kaynakları derlendi.
+- Compose yapılandırması geçerli. Halihazırda çalışan beş servisin durumları kontrol edildi: backend, database ve broker sağlıklı; frontend ve simulator çalışıyor.
+- Bu değişiklikler README dosyaları ve başlangıç paketlerinden oluşuyor; çalışan servis girişleri, Compose ve bağımlılıklar değiştirilmedi. Bu tur konteyner imajları yeniden derlenmedi.
+- `data/generated/` ve `ml/artifacts/` Git ignore kuralları doğrulandı. Başlangıç sözleşmeleri taslaktır; mock üretimi, eğitim, tablolar veya sensör/komut akışı için başarı iddiası yoktur.

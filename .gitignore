@@ -7,3 +7,7 @@ node_modules/
 dist/
 .DS_Store
 *.log
+
+# Yerelde üretilen veri ve ML çıktıları
+/data/generated/
+/ml/artifacts/

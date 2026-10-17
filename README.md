@@ -8,10 +8,10 @@ Gerekenler: Docker Engine ve Docker Compose; Windows'ta çalışan Docker Deskto
 
 Windows'ta `start.cmd` dosyasına çift tıklayabilirsiniz. Servisler hazır olduğunda tarayıcı açılır. Eşdeğer terminal komutu aşağıdadır.
 
-PowerShell'de:
+Depoyu indirdiğiniz üst klasörden PowerShell'de:
 
 ```powershell
-cd C:\Users\Berkay\Desktop\EcoTwin
+cd EcoTwin
 docker compose up --build -d --wait
 ```
 
@@ -36,6 +36,8 @@ docker compose down
 | `frontend/` | React, TypeScript ve Vite; kullanıcı ekranları ve ileride 2B kat planı |
 | `backend/` | FastAPI; API, veri erişimi ve ileride tahmin/kontrol modülleri |
 | `simulator/` | Python; şu an yalnız MQTT bağlantısı, ileride oda ve cihaz modelleri |
+| `data/` | Küçük örnek girdiler, senaryo tanımları ve hava verisi kaynakları; çalışan veritabanı değildir |
+| `ml/` | Veri hazırlama, eğitim ve değerlendirme için başlangıç paketleri; model henüz yok |
 | `infrastructure/` | Mosquitto yapılandırması; servisleri kökteki Compose birleştirir |
 | `docs/` | Teknoloji kararları, aşamalar ve ekip için geliştirme sınırları |
 
@@ -54,3 +56,5 @@ Bu iskelet ücretsiz yerel geliştirme içindir; bulut, ücretli API veya gerçe
 Aşama ve kararlar: [docs/SETUP.md](docs/SETUP.md).
 
 Gerçek test sonuçları: [docs/VERIFICATION.md](docs/VERIFICATION.md). Docker ile beş servisin başlatılması, frontend–backend bağlantısı, PostgreSQL ve MQTT bağlantıları doğrulandı. İlk Docker açılış engeli başarılı yeniden denemeyle aşıldı.
+
+Ekip çalışma alanları ve Jira eşlemesi: [docs/TEAM-GUIDE.md](docs/TEAM-GUIDE.md). Yeni paketler ve sözleşme dosyaları başlangıç yerlerini gösterir; veri üretimi, uygulama tabloları ve ML henüz uygulanmadı. `docs/contracts/` içerikleri ekipçe kesinleştirilecek taslaklardır.
