@@ -1,0 +1,30 @@
+# İlk iskelet: kapsam ve kararlar
+
+## Teknolojiler
+
+- React + TypeScript + Vite: tarayıcıdaki dashboard için küçük başlangıç.
+- Python + FastAPI: API ve sonraki hesaplama modelleri için Python çalışma alanı.
+- PostgreSQL 17: oda, senaryo ve zaman damgalı ölçümler için tek veritabanı. Henüz tablo veya migration yok.
+- MQTT + Eclipse Mosquitto 2: simülatör ve backend arasındaki gelecekteki çift yönlü mesajlaşma sınırı.
+- Docker Compose: beş servisi birlikte yerelde başlatma.
+
+Frontend Node 22, backend ve simülatör Python 3.11 kullanır. npm kilit dosyası frontend bağımlılıklarını sabitler. Docker imaj etiketleri güvenlik güncellemeleri alabilir; birebir imaj tekrarı gerekiyorsa ileride doğrulanan digest'ler sabitlenmelidir.
+
+## Aşamalı teslim
+
+1. Frontend ve backend başlangıçları; frontend'den gerçek API sağlık kontrolü.
+2. PostgreSQL ve MQTT broker; backend'den gerçek bağlantı doğrulaması.
+3. Simülatör giriş noktası; yalnız broker bağlantısı ve düzgün kapanış.
+4. Compose ile birlikte çalıştırma, kontroller ve ekip README dosyaları.
+
+## Ekip için sonraki işler
+
+İsim bazında görev atanmadı. Frontend ekibi ekranları; backend ekibi API/veri/kontrol modüllerini; simülasyon ekibi oda ve cihaz modellerini geliştirebilir. API ve MQTT mesaj sözleşmeleri değişmeden önce ilgili ekipler anlaşmalıdır.
+
+İlk özellik geliştirmeden önce oda kimliklerini, ölçüm birimlerini, senaryo/run kimliklerini ve mesaj biçimini kararlaştırın. Simülatörün bildiği gerçek kişi sayısını kontrol algoritmasına vermeyin; bu veri yalnız değerlendirme için ayrılmalıdır.
+
+Gereksinim dosyasında açıklığa kavuşturulacak noktalar: bir dakikalık simülasyon adımıyla beş saniyelik güncellik hedefinin ilişkisi; simülasyon zamanı ve gerçek zaman ayrımı; tahmine dayalı kontrolün zorunlu kapsamı; özel zaman serisi veritabanı beklentisi. 8 GB RAM ve 600 kat hız hedefi bu iskeletin doğruladığı bir performans iddiası değildir.
+
+## Bilerek sonraya bırakılanlar
+
+2B kat planı, sensör üretimi, fizik denklemleri, kontrol/tahmin modelleri, kalıcı uygulama tabloları, kimlik doğrulama/yetkilendirme, Türkçe/İngilizce ürün arayüzü, tarihçe ve baseline karşılaştırması. Başlangıç ekranındaki bağlantı durumu tamamlanmış dashboard değildir.

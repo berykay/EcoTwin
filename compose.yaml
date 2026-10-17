@@ -1,0 +1,72 @@
+name: ecotwin
+
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecotwin}
+      POSTGRES_USER: ${POSTGRES_USER:-ecotwin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ecotwin_local}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  broker:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports:
+      - "127.0.0.1:1883:1883"
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "ecotwin/system/health", "-m", "check", "-q", "1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ecotwin}:${POSTGRES_PASSWORD:-ecotwin_local}@database:5432/${POSTGRES_DB:-ecotwin}
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      database:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  simulator:
+    build: ./simulator
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+    depends_on:
+      broker:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
