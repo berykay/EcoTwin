@@ -1,24 +1,108 @@
-# Simülatör iskeleti
+# Single-room demo simulator
 
-Bu uygulama yalnızca MQTT bağlantısını açar, bağlantı durumunu loglar ve kapanış sinyallerini işler. Sensör verisi, fizik modeli veya kontrol algoritması henüz yoktur.
+The simulator publishes one illustrative room's telemetry over MQTT. It is a
+deterministic product demo, not calibrated building physics or a machine-learning
+model. Each process starts at 22 °C and 1100 ppm CO₂ with ventilation off.
 
-## Paket sınırları
+## Room model
 
-- `models/`: fiziksel sistem ve bileşen modelleri için Python kodu.
-- `generators/`: ölçüm veya olay üretme kodu.
-- `scenarios/`: senaryo tanımlama ve yükleme kodu.
-- Kökteki `data/scenarios/` senaryo girdi dosyaları, `data/fixtures/` statik örnek girdiler içindir. Python modülleri `simulator/` paketlerinde, girdi dosyaları `data/` altında tutulur; kökte ayrıca bir `scenarios/` klasörü yoktur.
+`models/room.py` treats the classroom as one well-mixed air volume (no spatial
+gradients) and solves two first-order balances:
 
-Bu klasörler yalnızca başlangıç iskeletidir; henüz model, veri üretimi veya senaryo uygulaması içermez. MQTT başlangıç noktası ve Docker çalıştırma komutu değişmemiştir.
+```
+CO2   V · dC/dt   = Q · (C_out − C) + G · 10⁶
+Heat  Cth · dT/dt = H · (T_out − T) + P
+```
 
-Docker ile kök klasörde `docker compose up --build` komutuna dahildir.
+`Q` is outdoor-air flow (infiltration, plus the fan when on), `G` the CO₂ produced
+by the internal demo occupancy, `H` the heat-loss conductance (envelope +
+infiltration + fan air after heat recovery) and `P` heating plus occupant heat.
+Inputs are constant within a step, so each step uses the exact solution
+`x(t+dt) = x_eq + (x(t) − x_eq) · exp(−dt/τ)`. Results therefore do not depend on
+how time is split into steps, never overshoot the equilibrium, and are fully
+reproducible for the same start state and command sequence (there is no noise).
 
-Yerelde çalıştırmak için bu klasörde:
+All parameters live in `scenarios/demo_v1.py` (`RoomParameters`). With the
+defaults:
+
+| | Fan off | Fan on |
+| --- | --- | --- |
+| Total air change | 0.5 /h | 6 /h |
+| CO₂ equilibrium / time constant | ≈ 4164 ppm / 120 min | ≈ 732 ppm / 10 min |
+| Temperature equilibrium / time constant | ≈ 24.5 °C / 98 min | ≈ 21.0 °C / 70 min |
+
+So switching the fan on visibly lowers CO₂ within a few samples (about −35 ppm
+in the first simulated minute from ~1100 ppm), and the room slowly cools.
+Switching it off lets CO₂ climb again. The values are plausible for a 10 × 8 × 3 m
+classroom but are chosen for explanation, not fitted to a real building.
+`demo_occupants` (24) only drives the source terms; it is never published and is
+not a real or predicted headcount. `validate_parameters` rejects parameter sets
+whose start or equilibrium values would leave the backend's accepted ranges
+(CO₂ 350–5000 ppm, temperature −20–60 °C). A command takes effect from the next
+step.
+
+## Timing and MQTT
+
+Every `DEMO_INTERVAL_SECONDS` of real time, defaulting to 2 seconds, the simulator
+advances one simulated minute (`SIM_STEP_SECONDS = 60`). The value must be between 0.1 and 3600 seconds.
+Each process start creates a new UUID `run_id` and resets the room state and
+sequence. Telemetry is sent without MQTT retain, at QoS 1, on
+`ecotwin/demo/telemetry` with this JSON shape:
+
+```json
+{
+  "schema_version": 1,
+  "scenario_id": "demo-v1",
+  "run_id": "<uuid created at process start>",
+  "room_id": "demo-room",
+  "sequence": 0,
+  "simulated_at": "<timezone-aware ISO 8601 timestamp>",
+  "temperature_c": 22.03,
+  "co2_ppm": 1125.4,
+  "ventilation_on": false,
+  "last_command_id": null
+}
+```
+
+The simulator subscribes at QoS 1 to
+`ecotwin/demo/commands/demo-room`. Commands should not be retained and use this
+shape:
+
+```json
+{
+  "schema_version": 1,
+  "room_id": "demo-room",
+  "command_id": "<uuid>",
+  "enabled": true
+}
+```
+
+Valid commands set ventilation on or off and their `command_id` is echoed in
+subsequent telemetry. Repeated IDs with the same setting are idempotent; reusing
+an ID with a different setting is ignored. Malformed commands are logged and
+ignored. The simulator subscribes again after every reconnect and does not keep a
+telemetry backlog while disconnected.
+
+## Run
+
+From the repository root, use `docker compose up --build`. For local development,
+run from this directory:
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:MQTT_HOST = "localhost"
 .\.venv\Scripts\python.exe main.py
 ```
 
-Önce broker çalışmalıdır. Varsayılan adres `localhost:1883`; `MQTT_HOST` ve `MQTT_PORT` ile değiştirilebilir. Çıkış: Ctrl+C. Sonraki iş, simülasyon saati ve ölçüm/komut sözleşmesini belirlemektir.
+The broker address defaults to `localhost:1883` and can be changed with
+`MQTT_HOST` and `MQTT_PORT`. Set `DEMO_INTERVAL_SECONDS` to adjust the real-time
+interval. Ctrl+C stops cleanly.
+
+## Tests
+
+Run the standard-library unit tests from this directory:
+
+```powershell
+py -3 -m unittest discover -s tests
+```

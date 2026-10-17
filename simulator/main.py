@@ -1,41 +1,104 @@
-"""MQTT connection skeleton. Does not generate physical or sensor data."""
+"""MQTT runner for the deterministic, single-room demonstration simulator."""
 
+import json
 import logging
 import os
 import signal
 import threading
+import time
 
 import paho.mqtt.client as mqtt
 
+from generators.telemetry import TelemetryGenerator
+from scenarios.demo_v1 import COMMAND_TOPIC, TELEMETRY_TOPIC
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-stop = threading.Event()
+stop_event = threading.Event()
+connected_event = threading.Event()
 
 
-def on_connect(client, userdata, flags, reason_code, properties):
-    if reason_code.is_failure:
-        logging.error("MQTT connection refused: %s", reason_code)
-        return
-    logging.info("Simulator skeleton connected to MQTT. Physical models are not implemented.")
-
-
-def on_disconnect(client, userdata, flags, reason_code, properties):
-    logging.info("MQTT disconnected: %s", reason_code)
+def read_interval(value):
+    """Return a safe positive simulator interval in seconds."""
+    try:
+        interval = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("DEMO_INTERVAL_SECONDS must be a number") from exc
+    if not 0.1 <= interval <= 3600:
+        raise ValueError("DEMO_INTERVAL_SECONDS must be between 0.1 and 3600")
+    return interval
 
 
 def main():
     host = os.getenv("MQTT_HOST", "localhost")
     port = int(os.getenv("MQTT_PORT", "1883"))
+    interval = read_interval(os.getenv("DEMO_INTERVAL_SECONDS", "2"))
+    generator = TelemetryGenerator()
+
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    # The loop only publishes while connected; these limits also bound the
+    # small race where a disconnect happens just after that check.
+    client.max_inflight_messages_set(1)
+    client.max_queued_messages_set(1)
+
+    def on_connect(mqtt_client, _userdata, _flags, reason_code, _properties):
+        if reason_code.is_failure:
+            connected_event.clear()
+            logging.error("MQTT connection refused: %s", reason_code)
+            return
+        connected_event.set()
+        result, _mid = mqtt_client.subscribe(COMMAND_TOPIC, qos=1)
+        if result != mqtt.MQTT_ERR_SUCCESS:
+            logging.error("Could not subscribe to %s: rc=%s", COMMAND_TOPIC, result)
+        else:
+            logging.info("Connected; subscribed to %s at QoS 1", COMMAND_TOPIC)
+
+    def on_disconnect(_mqtt_client, _userdata, _flags, reason_code, _properties):
+        connected_event.clear()
+        logging.info("MQTT disconnected: %s", reason_code)
+
+    def on_message(_mqtt_client, _userdata, message):
+        if message.retain:
+            logging.warning("Ignored retained command on %s", message.topic)
+            return
+        result = generator.apply_command(message.payload)
+        if result == "applied":
+            logging.info("Applied ventilation command %s", generator.room.last_command_id)
+        elif result == "duplicate":
+            logging.debug("Ignored duplicate ventilation command")
+        elif result == "conflict":
+            logging.warning("Ignored command id reused with a different setting")
+        else:
+            logging.warning("Ignored malformed command on %s", message.topic)
+
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
+    client.on_message = on_message
     client.reconnect_delay_set(min_delay=1, max_delay=30)
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
+    signal.signal(signal.SIGINT, lambda *_: stop_event.set())
     client.connect_async(host, port, keepalive=30)
     client.loop_start()
     logging.info("Connecting to MQTT at %s:%s", host, port)
+    deadline = time.monotonic() + interval
     try:
-        stop.wait()
+        while not stop_event.is_set():
+            remaining = max(0, deadline - time.monotonic())
+            if stop_event.wait(remaining):
+                break
+            payload = generator.advance()
+            if connected_event.is_set():
+                info = client.publish(
+                    TELEMETRY_TOPIC,
+                    json.dumps(payload, separators=(",", ":")),
+                    qos=1,
+                    retain=False,
+                )
+                if info.rc != mqtt.MQTT_ERR_SUCCESS:
+                    logging.warning("Telemetry was not queued: rc=%s", info.rc)
+            deadline += interval
+            # Do not try to catch up with a burst after a long process pause.
+            if deadline < time.monotonic():
+                deadline = time.monotonic() + interval
     finally:
         client.disconnect()
         client.loop_stop()
