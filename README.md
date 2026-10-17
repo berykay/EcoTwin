@@ -1,6 +1,6 @@
 # EcoTwin
 
-Bilgisayar mühendisliği bölümünün bir katı için dijital ikiz ders projesi. Bu ilk aşama, geliştirme ortamı ve bağlantı kontrollerinden oluşur.
+Bilgisayar mühendisliği bölümünün bir katı için dijital ikiz ders projesi. Bu sürüm, geliştirme iskeleti ve tek odalı bağlantılı örnek demo içerir.
 
 ## Hızlı başlangıç
 
@@ -35,13 +35,13 @@ docker compose down
 | --- | --- |
 | `frontend/` | React, TypeScript ve Vite; kullanıcı ekranları ve ileride 2B kat planı |
 | `backend/` | FastAPI; API, veri erişimi ve ileride tahmin/kontrol modülleri |
-| `simulator/` | Python; şu an yalnız MQTT bağlantısı, ileride oda ve cihaz modelleri |
+| `simulator/` | Python; örnek oda telemetrisi ve havalandırma komutuna tepki |
 | `data/` | Küçük örnek girdiler, senaryo tanımları ve hava verisi kaynakları; çalışan veritabanı değildir |
 | `ml/` | Veri hazırlama, eğitim ve değerlendirme için başlangıç paketleri; model henüz yok |
 | `infrastructure/` | Mosquitto yapılandırması; servisleri kökteki Compose birleştirir |
 | `docs/` | Teknoloji kararları, aşamalar ve ekip için geliştirme sınırları |
 
-Frontend `/api` isteklerini backend'e yönlendirir. Backend PostgreSQL'i sorgular ve MQTT bağlantısını kontrol eder. Simülatör broker'a bağlanır. Oda verileri, kullanıcılar, gerçek simülasyon, kontrol döngüsü ve raporlar henüz uygulanmadı.
+Frontend `/api` üzerinden son örnek ölçümleri ve geçmişi okur. Simülatör MQTT ile örnek sıcaklık/CO2 ve havalandırma durumu yayınlar; backend bunları PostgreSQL'e kaydeder. Ekrandaki havalandırma komutu MQTT üzerinden simülatöre gider, sonraki ölçümlerde cihaz durumu ve CO2 eğilimi değişir. Ayrıntılı kullanım: [docs/DEMO.md](docs/DEMO.md).
 
 ## Yerel geliştirme
 
@@ -57,4 +57,4 @@ Aşama ve kararlar: [docs/SETUP.md](docs/SETUP.md).
 
 Gerçek test sonuçları: [docs/VERIFICATION.md](docs/VERIFICATION.md). Docker ile beş servisin başlatılması, frontend–backend bağlantısı, PostgreSQL ve MQTT bağlantıları doğrulandı. İlk Docker açılış engeli başarılı yeniden denemeyle aşıldı.
 
-Ekip çalışma alanları ve Jira eşlemesi: [docs/TEAM-GUIDE.md](docs/TEAM-GUIDE.md). Yeni paketler ve sözleşme dosyaları başlangıç yerlerini gösterir; veri üretimi, uygulama tabloları ve ML henüz uygulanmadı. `docs/contracts/` içerikleri ekipçe kesinleştirilecek taslaklardır.
+Ekip çalışma alanları ve Jira eşlemesi: [docs/TEAM-GUIDE.md](docs/TEAM-GUIDE.md). Ürün geneli için paketler ve sözleşmeler başlangıç alanlarıdır; ML henüz uygulanmadı. Tek odalık örnek için dar bir [demo sözleşmesi](docs/contracts/demo-v1.md) ve demo tablosu kullanılır; genel ürün sözleşmeleri taslaktır.

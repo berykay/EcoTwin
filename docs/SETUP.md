@@ -4,7 +4,7 @@
 
 - React + TypeScript + Vite: tarayıcıdaki dashboard için küçük başlangıç.
 - Python + FastAPI: API ve sonraki hesaplama modelleri için Python çalışma alanı.
-- PostgreSQL 17: oda, senaryo ve zaman damgalı ölçümler için tek veritabanı. Henüz tablo veya migration yok.
+- PostgreSQL 17: oda, senaryo ve zaman damgalı ölçümler için tek veritabanı. Ürün tabloları henüz yok; tek oda örneği için idempotent SQL ile demo tablosu hazırlanır.
 - MQTT + Eclipse Mosquitto 2: simülatör ve backend arasındaki gelecekteki çift yönlü mesajlaşma sınırı.
 - Docker Compose: beş servisi birlikte yerelde başlatma.
 
@@ -14,7 +14,7 @@ Frontend Node 22, backend ve simülatör Python 3.11 kullanır. npm kilit dosyas
 
 1. Frontend ve backend başlangıçları; frontend'den gerçek API sağlık kontrolü.
 2. PostgreSQL ve MQTT broker; backend'den gerçek bağlantı doğrulaması.
-3. Simülatör giriş noktası; yalnız broker bağlantısı ve düzgün kapanış.
+3. Simülatör giriş noktası; broker bağlantısı ve düzgün kapanış. Sonraki demo genişletmesi örnek telemetri/komut döngüsünü ekler.
 4. Compose ile birlikte çalıştırma, kontroller ve ekip README dosyaları.
 
 ## Ekip için sonraki işler
@@ -32,3 +32,7 @@ Gereksinim dosyasında açıklığa kavuşturulacak noktalar: bir dakikalık sim
 ## Genişletilmiş klasör iskeleti
 
 Backend API/model/şema/mesajlaşma/servis paketleri, migration alanı; simülatör model/üretici/senaryo paketleri; frontend bileşen/sayfa/API/tip alanları; `data/`, `ml/` ve `docs/contracts/` başlangıçları eklendi. İşlev uygulanmadan görev alanları hazırlandı; yeni bağımlılık ve servis yok. Ayrıntılı yerleşim ve Jira eşlemesi [TEAM-GUIDE.md](TEAM-GUIDE.md) içinde.
+
+## Tek odalı örnek
+
+İskelet üzerine örnek telemetri, PostgreSQL kaydı, API, küçük oda arayüzü ve havalandırma komut döngüsü eklendi. Ürün gereksinimlerinin tamamlandığı anlamına gelmez. [Çalıştırma ve sınırlar](DEMO.md).

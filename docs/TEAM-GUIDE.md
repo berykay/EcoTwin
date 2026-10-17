@@ -1,6 +1,6 @@
 # Ekip için çalışma alanları
 
-Bu teslim klasör ve bağlantı iskeletidir. Yeni klasörlerin README/docstring dosyaları yerlerini Git'te korur ve sorumluluğu açıklar; özelliklerin uygulanmış olduğu anlamına gelmez. Yeni bağımlılık veya ek servis kurulmadı.
+Bu teslim klasör iskeleti ve [tek odalı bağlantılı demo](DEMO.md) içerir. Yeni klasörlerin README/docstring dosyaları yerlerini Git'te korur ve sorumluluğu açıklar; özelliklerin uygulanmış olduğu anlamına gelmez. Yeni bağımlılık veya ek servis kurulmadı.
 
 ## Hangi iş nerede?
 
@@ -24,7 +24,7 @@ Tablo ekran görüntülerindeki iş başlıklarını klasörlere eşler; kişi a
 - `app/models/`: kalıcı tablo modelleri; `app/schemas/`: giriş/çıkış doğrulama şemaları.
 - `app/messaging/`: gelecekteki MQTT aboneliği ve komut yayını. `app/mqtt.py` bugün yalnız bağlantı kontrolüdür.
 - `app/services/`: kontrol, rapor ve tahmin kullanımı gibi uygulama işlemleri.
-- `migrations/`: tablo şeması değişiklikleri. Henüz migration aracı, tablo veya ORM seçilmedi/eklenmedi.
+- `migrations/`: tablo şeması değişiklikleri. Demo için idempotent SQL ile yalnız demo tablosu hazırlanır; genel ürün migration aracı veya ORM eklenmedi.
 
 ## Veri ve ML sınırı
 
@@ -39,4 +39,4 @@ Tablo ekran görüntülerindeki iş başlıklarını klasörlere eşler; kişi a
 3. Kendi işinizin kodunu ve gerekli bağımlılıklarını ilgili bileşen altında geliştirin. Yeni kök klasör açmadan önce mevcut alanı kontrol edin.
 4. Tam Compose akışında kod değişikliklerini almak için yeniden build edin. `data/` ve `ml/` şu an konteynerlere bağlanmış değildir; ilk kullanımda gerekli COPY/mount veya aktarım akışı ayrıca eklenecektir.
 
-Mevcut doğrulamalar `VERIFICATION.md` içinde. Mock veri, simülasyon, tablo şeması ve ML görevleri bu teslimde yapılmadı. İskelet sonrası işlev geliştirme ilgili görev sahiplerine aittir.
+Mevcut doğrulamalar `VERIFICATION.md` içinde. Örnek telemetri, tek oda komut döngüsü ve demo tablosu eklendi; kapsamlı mock/simülasyon, ürün tablo şeması ve ML görevleri henüz tamamlanmadı. İskelet sonrası işlev geliştirme ilgili görev sahiplerine aittir.
