@@ -1,8 +1,11 @@
 # EcoTwin Backend
 
-Minimal FastAPI service skeleton. It exposes independent liveness and dependency readiness endpoints.
+FastAPI demo service for one room. It consumes QoS 1 telemetry from
+`ecotwin/demo/telemetry`, stores validated observations in PostgreSQL, exposes
+the latest run and its last 60 observations, and publishes QoS 1 ventilation
+commands to `ecotwin/demo/commands/demo-room`.
 
-## Yerel çalıştırma (Windows)
+## Run locally on Windows
 
 ```powershell
 cd C:\Users\Berkay\Desktop\EcoTwin\backend
@@ -12,29 +15,52 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Liveness: `GET http://localhost:8000/api/health`
+Configure `DATABASE_URL`, `MQTT_HOST`, and `MQTT_PORT`. Optional bounded
+timeouts are `DB_CONNECT_TIMEOUT` (seconds), `DB_STATEMENT_TIMEOUT_MS`,
+`HEALTHCHECK_TIMEOUT` (seconds), and `MQTT_OPERATION_TIMEOUT` (seconds).
+Defaults target the local development stack. Startup stays available when the
+broker or database is down. PostgreSQL initialization runs on the first read or
+telemetry write and retries after failures; Paho reconnects to MQTT in the
+background.
 
-Readiness PostgreSQL üzerinde gerçek `SELECT 1` sorgusu, MQTT broker'ından gerçek CONNACK yanıtı bekler: `GET http://localhost:8000/api/health/ready`. Bağımlılık adresleri `DATABASE_URL`, `MQTT_HOST` ve `MQTT_PORT` ortam değişkenleriyle ayarlanır. Varsayılanlar yerel geliştirme içindir.
+## API
 
-## Kontroller
+- `GET /api/health` is dependency-independent liveness.
+- `GET /api/health/ready` checks PostgreSQL and MQTT connectivity.
+- `GET /api/demo/room` returns `{room_id, name, demo, latest, history, stale}`.
+  History contains up to 60 rows from the most recently inserted run, ordered
+  oldest to newest. `stale` is true when no row exists or the latest database
+  receive time is more than 10 seconds old.
+- `POST /api/demo/ventilation` accepts `{"enabled": true|false}` and returns
+  HTTP 202 after the broker acknowledges a non-retained QoS 1 publish. It does
+  not report hardware application; that is acknowledged when a later telemetry
+  message includes the returned `command_id` as `last_command_id`.
 
-```powershell
-pytest
-```
+Telemetry must match the `demo-v1` contract: schema version 1, scenario
+`demo-v1`, room `demo-room`, timezone-aware `simulated_at`, and bounded finite
+temperature and CO2 readings. Duplicate `(run_id, sequence)` pairs are ignored.
+The server records `received_at` using PostgreSQL's clock.
 
-Testler dış servis kullanmadan bağımlılık kontrollerini taklit eder.
+## Migrations
 
-## Backend yapısı
+`migrations/001_demo.sql` is run idempotently by the service before persistence
+and creates the telemetry table and its indexes. It does not drop data or
+manage volumes. See [migrations/README.md](migrations/README.md).
 
-- `app/api/`: API yönlendirmeleri ve endpoint modülleri; mevcut health/readiness
-  endpoint'leri `app/main.py` içinde kalır.
-- `app/models/`: İleride eklenecek kalıcı veri modelleri.
-- `app/schemas/`: İstek ve yanıt veri şemaları.
-- `app/messaging/`: Mesajlaşma ve broker entegrasyonları. `app/mqtt.py` şu anda
-  readiness için tek seferlik broker bağlantı kontrolü yapar; abone değildir.
-- `app/services/`: Uygulama servisleri ve iş akışları.
-- `migrations/`: İleride veritabanı şema sürümlerini ve geçişlerini belgelemek
-  için ayrılmıştır.
+## Simulation ("what if") forecasts
 
-`app/db.py` şu anda readiness için PostgreSQL bağlantısını ve `SELECT 1`
-kontrolünü yapar.
+`GET /api/simulation/defaults` and `POST /api/simulation/forecast` return
+short-term model predictions for `classroom-1`. They use no database and no
+MQTT, never change the live simulation, and always return the same response
+for the same request. Full request/response rules are in
+[../docs/contracts/simulation-v1.md](../docs/contracts/simulation-v1.md).
+
+The forecast runs on the twin's own model in `app/services/twin_model.py`: a
+single well-mixed zone stepped per minute with the exact exponential solution,
+plus an open-window air change without heat recovery. It started as a copy of
+the simulator's equations but is kept separate on purpose: the simulator stands
+in for the physical room and the twin cannot know its internals, so the twin's
+parameters may later be tuned against measurements and diverge. The model is
+not calibrated; its output is a prediction, not a measurement. Summary counters
+use the rounded points (CO2 to 0.1 ppm, temperature to 0.01 C) for minutes
+1..N so they match what a chart shows.
