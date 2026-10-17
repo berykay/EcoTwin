@@ -11,3 +11,7 @@ dist/
 # Yerelde üretilen veri ve ML çıktıları
 /data/generated/
 /ml/artifacts/
+
+# Claude Code oturum notları (ekip belgesi değil)
+/docs/CLAUDE-HANDOFF.md
+/docs/CLAUDE-RESULT.md
