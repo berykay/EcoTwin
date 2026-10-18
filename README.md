@@ -1,60 +1,116 @@
 # EcoTwin
 
-Bilgisayar mühendisliği bölümünün bir katı için dijital ikiz ders projesi. Bu sürüm, geliştirme iskeleti ve tek odalı bağlantılı örnek demo içerir.
+TOBB ETÜ Bilgisayar Mühendisliği katı için dijital ikiz ders projesi. Şu an proje iskeleti ve uçtan uca çalışan **tek odalı demo** (Derslik 1) var. Gereksinimler User Requirements Document'tadır (URD).
 
-## Hızlı başlangıç
+## Çalıştırma
 
-Gerekenler: Docker Engine ve Docker Compose; Windows'ta çalışan Docker Desktop ve WSL 2. Yalnız Docker ile başlatmak için ayrıca Node.js, Python veya PostgreSQL kurmak gerekmez. İlk çalıştırmada internetten imaj ve bağımlılıklar indirilir.
-
-Windows'ta `start.cmd` dosyasına çift tıklayabilirsiniz. Servisler hazır olduğunda tarayıcı açılır. Eşdeğer terminal komutu aşağıdadır.
-
-Depoyu indirdiğiniz üst klasörden PowerShell'de:
+Docker Desktop açıkken `start.cmd` ya da:
 
 ```powershell
-cd EcoTwin
 docker compose up --build -d --wait
 ```
 
-- Başlangıç ekranı: http://localhost:5173
-- Backend API belgesi: http://localhost:8000/docs
-- Uygulama sağlık kontrolü: http://localhost:8000/api/health
-- PostgreSQL ve MQTT bağlantı kontrolü: http://localhost:8000/api/health/ready
+| Adres | Ne |
+| --- | --- |
+| http://localhost:5173 | Arayüz |
+| http://localhost:8000/docs | API belgesi |
 
-`--wait` temel bağımlılıkların sağlıklı olmasını bekler; ilk imaj indirmesi zaman alabilir. Hata durumunda `docker compose ps` ve `docker compose logs --tail 100` kullanın.
+`docker compose down` veriyi silmez. `down -v` veritabanını siler. Yerel DB: `localhost:5433`, `ecotwin` / `ecotwin_local`. Ayrıntı: [docs/DEMO.md](docs/DEMO.md), [docs/SETUP.md](docs/SETUP.md).
 
-```powershell
-docker compose logs -f simulator
-docker compose down
+> Yalnız yerel kullanım içindir: portlar `127.0.0.1`'e açık, MQTT anonim, DB parolası örnek. İnternete açmayın; `.env` dosyasını Git'e eklemeyin.
+
+## Teknolojiler
+
+| Katman | Teknoloji |
+| --- | --- |
+| Arayüz | React 19, TypeScript, Vite (ek kütüphane yok; grafikler SVG) |
+| Backend | Python, FastAPI, pydantic |
+| Veritabanı | PostgreSQL 17 |
+| Mesajlaşma | MQTT (Eclipse Mosquitto) |
+| Simülatör | Python, paho-mqtt |
+| Çalıştırma | Docker Compose; tamamı yerel ve ücretsiz |
+
+## Akış
+
+```
+Simülatör ──MQTT──▶ Backend ──▶ PostgreSQL
+   ▲                   │
+   └──MQTT komut───────┤◀── REST ── Arayüz
 ```
 
-`down` PostgreSQL verisini silmez. Veriler `postgres_data` adlı Docker volume'ünde tutulur. Verileri silmek istemiyorsanız `down -v` kullanmayın. Her geliştirici kendi yerel veritabanını çalıştırır; bu kurulum ortak bir çevrimiçi sunucu değildir.
+Simülatör "gerçek kat"ın yerine geçer. Backend dijital ikizdir: ölçümleri saklar, komut gönderir, kendi modeliyle tahmin yapar.
 
-## Yapı ve çalışma alanları
+## Dosya yapısı
 
-| Klasör | Sorumluluk |
+| Klasör | İçerik |
 | --- | --- |
-| `frontend/` | React, TypeScript ve Vite; kullanıcı ekranları ve ileride 2B kat planı |
-| `backend/` | FastAPI; API, veri erişimi ve ileride tahmin/kontrol modülleri |
-| `simulator/` | Python; örnek oda telemetrisi ve havalandırma komutuna tepki |
-| `data/` | Küçük örnek girdiler, senaryo tanımları ve hava verisi kaynakları; çalışan veritabanı değildir |
-| `ml/` | Veri hazırlama, eğitim ve değerlendirme için başlangıç paketleri; model henüz yok |
-| `infrastructure/` | Mosquitto yapılandırması; servisleri kökteki Compose birleştirir |
-| `docs/` | Teknoloji kararları, aşamalar ve ekip için geliştirme sınırları |
+| `frontend/src/pages/` | Her ekran bir sayfa |
+| `frontend/src/components/` | Plan, grafik, panel bileşenleri |
+| `frontend/src/app/` | Kabuk, yönlendirme, tema, rol |
+| `frontend/src/config/` | Kat yerleşimi, URD limitleri |
+| `backend/app/` | API (`main.py`), şemalar, servisler (`twin_model.py`) |
+| `backend/migrations/` | SQL tablo tanımları |
+| `simulator/` | Oda modeli (`models/room.py`), parametreler, MQTT döngüsü |
+| `docs/contracts/` | API ve MQTT sözleşmeleri |
+| `data/`, `ml/` | Örnek veri ve ML çalışma alanı (henüz boş) |
+| `scripts/verify_demo.py` | Uçtan uca doğrulama |
 
-Frontend `/api` üzerinden son örnek ölçümleri ve geçmişi okur. Simülatör MQTT ile örnek sıcaklık/CO2 ve havalandırma durumu yayınlar; backend bunları PostgreSQL'e kaydeder. Ekrandaki havalandırma komutu MQTT üzerinden simülatöre gider, sonraki ölçümlerde cihaz durumu ve CO2 eğilimi değişir. Ayrıntılı kullanım: [docs/DEMO.md](docs/DEMO.md).
+## Arayüz sayfaları
 
-## Yerel geliştirme
+| Sayfa | Ne işe yarar | Şu an | Olması gereken |
+| --- | --- | --- | --- |
+| `#/kat` Kat planı | Tüm odaların durumu | 9 oda çizili, yalnız Derslik 1 canlı | Her oda canlı: ölçümler, doluluk, cihazlar |
+| `#/oda/:id` Oda | Bir odanın ayrıntısı | Derslik 1: CO₂, sıcaklık, havalandırma komutu, 60 dk geçmiş | 5 ölçüm, tüm cihazlar, kişi tahmini, twin önerisi ve süreli override |
+| `#/gecmis` Geçmiş | Zaman içindeki değerler | Derslik 1, son 60 dk | Oda, ölçüm ve aralık seçimi; limit dışı dönemler işaretli |
+| `#/simulasyon` Simülasyon | "Şunu değiştirirsem ne olur?" | Derslik 1: kişi, pencere, havalandırma, dış sıcaklık, ısıtma | Tüm odalar, klima/setpoint, enerji tahmini |
+| `#/enerji` Enerji | Günlük kWh | Yer tutucu | Oda ve cihaz bazında günlük tüketim |
+| `#/karsilastirma` Karşılaştırma | Twin ile elle yönetim kıyası | Yer tutucu | Aynı senaryoda enerji, konfor ve hava kalitesi yan yana |
+| `#/alarmlar` Alarmlar | Müdahale gereken durumlar | Yer tutucu, limit tablosu | Konfor, CO₂, PM2.5, pencere, sensör alarmları |
+| `#/ayarlar` Ayarlar | Mod ve limitler (yalnız Operatör) | Salt okunur | Kontrol modu, limitler, override süresi, simülasyon hızı |
 
-Yalnız altyapıyı Docker'da açmak için `docker compose up -d database broker`; frontend ve backend'i kendi README dosyalarına göre çalıştırın. Frontend geliştirme sunucusu kod değişikliklerini otomatik yansıtır. Tam Compose akışında uygulama kodu değiştiğinde `docker compose up --build -d --wait` ile yeniden derleyin.
+Ekran–URD eşlemesi: [docs/FRONTEND-ROADMAP.md](docs/FRONTEND-ROADMAP.md).
 
-Varsayılan yerel veritabanı: `localhost:5433`, veritabanı: `ecotwin`, kullanıcı: `ecotwin`, parola: `ecotwin_local`. Konteyner içinde PostgreSQL standart 5432 portunu kullanır; bilgisayarda mevcut PostgreSQL ile çakışmaması için dış port 5433 seçildi. İsterseniz `.env.example` dosyasını `.env` adıyla kopyalayın. İlk veritabanı oluşturulduktan sonra `.env` parolasını değiştirmek mevcut volume'deki parolayı otomatik değiştirmez. Kullanılan dış portlar: 5173, 8000, 5433, 1883; başka uygulamalar kullanıyorsa başlatmadan önce çakışmayı giderin.
+## API uç noktaları
 
-## Yerel kullanım sınırı
+| Uç nokta | Ne yapar | Şu an | Olması gereken |
+| --- | --- | --- | --- |
+| `GET /api/demo/room` | Son ölçüm ve geçmiş | Tek oda, son 60 örnek | `GET /api/rooms`, `/api/rooms/{id}`, `/api/rooms/{id}/history` |
+| `POST /api/demo/ventilation` | Havalandırma komutu | Elle aç/kapat; 202 = yalnız yayınlandı | Twin otomatik komut verir; kullanıcı için `POST /api/overrides` |
+| `GET /api/simulation/defaults` | Tahmin varsayılanları | Derslik 1 parametreleri | Oda bazında parametreler |
+| `POST /api/simulation/forecast` | "Ne olur" tahmini | Twin modeli, Derslik 1 | Tüm odalar, klima ve enerji |
+| `GET /api/health`, `/api/health/ready` | Sağlık kontrolü | Çalışıyor | — |
+| Yok | Alarmlar, enerji, koşular, ayarlar | — | `/api/alerts`, `/api/energy`, `/api/runs`, `/api/settings` |
 
-Bu iskelet ücretsiz yerel geliştirme içindir; bulut, ücretli API veya gerçek öğrenci verisi gerektirmez. Servis portları yalnız `127.0.0.1` üzerinden açılır. Broker anonim bağlantı kabul eder ve veritabanının varsayılan parolası örnektir. Bu ayarlarla internete yayınlamayın; `.env` dosyasını Git'e eklemeyin. Docker Desktop eğitim amaçlı ücretsiz olsa da kendisi tamamen açık kaynaklı bir uygulama değildir; uygulama servisleri Docker Engine/Compose üzerinde çalışır.
+Sözleşmeler: [demo-v1](docs/contracts/demo-v1.md), [simulation-v1](docs/contracts/simulation-v1.md).
 
-Aşama ve kararlar: [docs/SETUP.md](docs/SETUP.md).
+## Veritabanı
 
-Gerçek test sonuçları: [docs/VERIFICATION.md](docs/VERIFICATION.md). Docker ile beş servisin başlatılması, frontend–backend bağlantısı, PostgreSQL ve MQTT bağlantıları doğrulandı. İlk Docker açılış engeli başarılı yeniden denemeyle aşıldı.
+**Şu an:** yalnız `demo_telemetry` tablosu (tek oda; sıcaklık, CO₂, havalandırma durumu; `run_id` + `sequence` benzersiz).
 
-Ekip çalışma alanları ve Jira eşlemesi: [docs/TEAM-GUIDE.md](docs/TEAM-GUIDE.md). Ürün geneli için paketler ve sözleşmeler başlangıç alanlarıdır; ML henüz uygulanmadı. Tek odalık örnek için dar bir [demo sözleşmesi](docs/contracts/demo-v1.md) ve demo tablosu kullanılır; genel ürün sözleşmeleri taslaktır.
+**Olması gereken yapı:**
+
+| Tablo | Temel alanlar | URD |
+| --- | --- | --- |
+| `rooms` | id, kind (head/office/classroom), width_m, depth_m, capacity | 2.6.1 |
+| `sensors` | id, room_id, kind (temperature/air_quality/illuminance/window/energy) | UR-DA-07 |
+| `actuators` | id, room_id, kind (ac/purifier/ventilation/luminaire), rated_power_w | UR-SM-04 |
+| `runs` | id, scenario_id, mode (twin/baseline), speed_up, started_at, ended_at | UR-CN-04 |
+| `scenarios` | id, timetable, occupancy, weather_profile, faults, seed | 1.3.1 |
+| `telemetry` | run_id, sensor_id, quantity, value, simulated_at, received_at | UR-DA-01, 08 |
+| `actuator_states` | run_id, actuator_id, state (on/standby), setpoint_c, simulated_at | UR-DA-02 |
+| `energy_readings` | run_id, actuator_id, energy_wh, simulated_at | UR-DA-03 |
+| `commands` | id, run_id, actuator_id, value, source (twin/user), published_at, confirmed_at | UR-SM-06 |
+| `recommendations` | command_id, reason | UR-RC-01 |
+| `overrides` | id, actuator_id, user_id, value, starts_at, ends_at | UR-RC-03..05 |
+| `alerts` | id, run_id, room_id, kind, raised_at, cleared_at | UR-AL-* |
+| `timetable` | id, room_id, course, starts_at, ends_at, enrolment, projector | UR-DA-05 |
+| `card_read_events` | run_id, role, pseudonym, simulated_at (isim/kart no yok) | UR-CN-03 |
+| `occupancy_estimates` | run_id, room_id, headcount, state, simulated_at | UR-OC-01 |
+| `run_metrics` | run_id, room_id, day, energy_kwh, comfort_compliance, air_quality_compliance | UR-PM-01..03 |
+| `settings` | control_mode, comfort_min_c, comfort_max_c, co2_limit_ppm, override_minutes | UR-CT-09, 10 |
+| `users` | id, role (operator/occupant/viewer) | UR-CN-05 |
+
+Notlar:
+- `telemetry` satır başına tek ölçüm tutar; yeni ölçüm türü eklemek tabloyu değiştirmez. `(sensor_id, simulated_at)` indeksi olmalı.
+- Simülatörün bildiği gerçek kişi sayısı canlı tablolara değil, yalnız değerlendirme kaydına yazılır.
+- Haftalık koşularda veri hızla büyür; koşu bazında silme veya arşivleme planlanmalı.
