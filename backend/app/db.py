@@ -1,17 +1,37 @@
 from __future__ import annotations
 
-from pathlib import Path
-from threading import Lock
 from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import DATABASE_URL, DB_CONNECT_TIMEOUT, DB_STATEMENT_TIMEOUT_MS
 
-MIGRATION_FILE = Path(__file__).resolve().parents[1] / "migrations" / "001_demo.sql"
+# Schema is managed by Alembic (`alembic upgrade head`, run before uvicorn in the
+# Dockerfile). The service no longer applies SQL files at runtime.
+
+# --- SQLAlchemy engine for the product tables (app/models) ---------------------
+SQLALCHEMY_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+engine = create_engine(
+    SQLALCHEMY_URL,
+    pool_pre_ping=True,
+    connect_args={
+        "connect_timeout": DB_CONNECT_TIMEOUT,
+        "options": f"-c statement_timeout={DB_STATEMENT_TIMEOUT_MS}",
+    },
+)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
+def get_session():
+    """FastAPI dependency: ``def endpoint(db: Session = Depends(get_session))``."""
+    with SessionLocal() as session:
+        yield session
+
+
+# --- Raw psycopg path kept for the single-room demo ----------------------------
 def _connect():
     return psycopg.connect(
         DATABASE_URL,
@@ -37,28 +57,12 @@ def check_database() -> bool:
 
 
 class TelemetryStore:
-    """Small psycopg-backed store; each operation owns a bounded connection."""
+    """Small psycopg-backed store for ``demo_telemetry``; each operation owns a bounded connection."""
 
-    def __init__(self, connect: Any = _connect, migration_file: Path = MIGRATION_FILE):
+    def __init__(self, connect: Any = _connect):
         self._connect = connect
-        self._migration_file = migration_file
-        self._migration_lock = Lock()
-        self._migrated = False
-
-    def initialize(self) -> None:
-        if self._migrated:
-            return
-        with self._migration_lock:
-            if self._migrated:
-                return
-            sql = self._migration_file.read_text(encoding="utf-8")
-            with self._connect() as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute(sql)
-            self._migrated = True
 
     def insert(self, telemetry: Any) -> bool:
-        self.initialize()
         with self._connect() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -85,7 +89,6 @@ class TelemetryStore:
                 return cursor.fetchone() is not None
 
     def room_snapshot(self) -> dict[str, Any]:
-        self.initialize()
         with self._connect() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
