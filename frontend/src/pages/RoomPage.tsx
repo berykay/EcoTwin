@@ -16,11 +16,9 @@ const KIND_LABELS: Record<FloorRoom['kind'], string> = { head: 'Yönetim', offic
 const PENDING_FOR_LIVE_ROOM: PendingItem[] = [
   { label: 'Bağıl nem', urd: 'UR-SM-15' },
   { label: 'PM2.5', urd: 'UR-SM-17' },
-  { label: 'Masa düzeyi aydınlık', urd: 'UR-SM-12' },
   { label: 'Doluluk (tahmini kişi)', urd: 'UR-OC-01' },
   { label: 'Klima ve setpoint', urd: 'UR-CT-01' },
   { label: 'Hava temizleyici', urd: 'UR-CT-06' },
-  { label: 'Armatür', urd: 'UR-LT-01' },
   { label: 'Pencere durumu', urd: 'UR-WN-01' },
   { label: 'Enerji tüketimi', urd: 'UR-DA-03' },
   { label: 'Öneri ve gerekçe', urd: 'UR-RC-02' },
@@ -29,9 +27,9 @@ const PENDING_FOR_LIVE_ROOM: PendingItem[] = [
 const PENDING_FOR_OTHER_ROOMS: PendingItem[] = [
   { label: 'Sıcaklık', urd: 'UR-DA-01' },
   { label: 'CO₂', urd: 'UR-DA-01' },
-  ...PENDING_FOR_LIVE_ROOM.slice(0, 4),
+  ...PENDING_FOR_LIVE_ROOM.slice(0, 3),
   { label: 'Havalandırma', urd: 'UR-CT-04' },
-  ...PENDING_FOR_LIVE_ROOM.slice(4),
+  ...PENDING_FOR_LIVE_ROOM.slice(3),
 ]
 
 export function RoomPage({ roomId }: { roomId: string }) {

@@ -10,10 +10,10 @@ export type UserRole = (typeof USER_ROLES)[number]
 export type RoomKind = 'head' | 'office' | 'classroom'
 export type RoomId = string
 
-/** Room Quantity: a measured value of a room. */
-export type RoomQuantity = 'temperature' | 'humidity' | 'co2' | 'pm25' | 'illuminance'
+/** Room Quantity: a measured value of a room. Lighting is Won't Have in the URD, so there is no illuminance. */
+export type RoomQuantity = 'temperature' | 'humidity' | 'co2' | 'pm25'
 
-export type ActuatorKind = 'ac' | 'purifier' | 'ventilation' | 'luminaire'
+export type ActuatorKind = 'ac' | 'purifier' | 'ventilation'
 /** Operating State: On State (running at its commanded level) or Standby. */
 export type OperatingState = 'on' | 'standby'
 
@@ -29,7 +29,7 @@ export type OccupancyState = 'occupied' | 'unoccupied'
 
 export type ControlMode = 'manual' | 'rule' | 'predictive'
 
-export type AlertKind = 'comfort' | 'airQuality' | 'anomaly' | 'sensor' | 'connection' | 'window' | 'visualComfort' | 'maintenance'
+export type AlertKind = 'comfort' | 'airQuality' | 'anomaly' | 'sensor' | 'connection' | 'window' | 'maintenance'
 
 export type Alert = {
   id: string

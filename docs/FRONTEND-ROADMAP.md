@@ -15,7 +15,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 | Ekran (rota) | URD | Kullanım senaryosu | Gereken veri / API | Kod yeri |
 | --- | --- | --- | --- | --- |
 | Kat planı (`#/kat`) | UR-UX-02, UR-UX-07 | I | Tüm odaların son durumu (büyüklükler, doluluk durumu, eyleyiciler, veri yaşı) | `pages/FloorPage.tsx`, `components/FloorPlan.tsx`, `config/floor.ts` |
-| Oda ayrıntısı (`#/oda/:id`) | UR-UX-01, UR-UX-03, UR-OC-01, UR-RC-02 | I, XI | Oda başına 5 büyüklük, kişi sayısı, klima/setpoint, temizleyici, havalandırma, armatür, pencere, öneri gerekçesi | `pages/RoomPage.tsx`, `components/RoomPlan.tsx`, `ReadingsPanel.tsx`, `VentilationControl.tsx` |
+| Oda ayrıntısı (`#/oda/:id`) | UR-UX-01, UR-UX-03, UR-OC-01, UR-RC-02 | I, XI | Oda başına 4 büyüklük (sıcaklık, nem, CO₂, PM2.5), kişi sayısı, klima/setpoint, temizleyici, havalandırma, pencere, öneri gerekçesi | `pages/RoomPage.tsx`, `components/RoomPlan.tsx`, `ReadingsPanel.tsx`, `VentilationControl.tsx` |
 | Override | UR-RC-03, UR-RC-04, UR-RC-05 | XI | Süreli override API'si, kalan süre, denetim kaydı | Şimdilik `VentilationControl` (demo: elle komut) |
 | Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | Oda, büyüklük ve aralık parametreli geçmiş; doluluk dönemleri | `pages/HistoryPage.tsx`, `components/HistoryChart.tsx` |
 | Simülasyon (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
@@ -37,5 +37,5 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 - **Veri eskime ölçütü:** Bugün 10 sn'lik gerçek zamana bakılıyor. URD veri yaşını simülasyon zamanıyla tanımlar (UR-DA-01: 60 sn). Hızlandırılmış koşularda backend'in `stale` hesabı simülasyon zamanına göre yapılmalıdır.
 - **Doğrudan komut:** Demo düğmesi doğrudan aç/kapat komutu gönderiyor. URD'de cihazları twin otomatik yönetir; kullanıcı yalnız süreli override yapar. Override API'si gelince düğme bu akışa dönüşmeli.
-- **Tek oda:** Simülatör tek oda ve sabit doluluk kullanıyor. Çok oda, doluluk senaryosu ve PM2.5/nem/aydınlık modelleri simülatör ekibinin işi (UR-SM-01..23).
+- **Tek oda:** Simülatör tek oda ve sabit doluluk kullanıyor. Çok oda, doluluk senaryosu ve PM2.5/nem modelleri simülatör ekibinin işi (UR-SM-01..23; aydınlatma URD'de Won't Have).
 - **Kimlik doğrulama:** Yok. Rol seçici yalnız önizlemedir.

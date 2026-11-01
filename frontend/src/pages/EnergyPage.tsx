@@ -12,7 +12,7 @@ export function EnergyPage() {
         { id: 'UR-SM-04', text: 'Simülatör her adımda cihaz enerjisini çalışma durumu ve anma gücünden hesaplar.' },
       ]}
       needs={[
-        'Simülatörde klima, temizleyici, havalandırma ve armatür için enerji sayacı telemetrisi',
+        'Simülatörde klima, temizleyici ve havalandırma için enerji sayacı telemetrisi',
         'Günlük özet API\'si (oda × cihaz × kWh)',
         'Gün henüz simüle edilmediyse "veri yok" durumu (UC-III 2B)',
       ]}
