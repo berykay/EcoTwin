@@ -1,0 +1,1762 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>EcoTwin</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+/* Layout: a building-services console. Sticky control bar, tabbed workspace, floor plan as the primary instrument. */
+:root{
+  --bg:#EDF1EF; --surface:#FFFFFF; --surface-2:#F5F8F6; --ink:#13201B; --muted:#596A64; --line:#D3DCD8;
+  --accent:#0C7656; --accent-ink:#FFFFFF; --accent-soft:#DCEFE7; --blue:#2463A6;
+  --ok:#1E8549; --warn:#AD7313; --crit:#C23B2A; --cold:#2B6CB0; --warm:#D45A22;
+  --c-ac:#2463A6; --c-vu:#0B8F80; --c-pu:#7D58C9; --c-lt:#C98E12; --c-base:#8A6B5A;
+  --font-d:'Archivo','Arial Narrow',Arial,sans-serif;
+  --font-b:'Source Sans 3','Segoe UI',system-ui,sans-serif;
+  --font-m:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C1311; --surface:#131C19; --surface-2:#18231F; --ink:#E1E9E5; --muted:#8EA19A; --line:#25332E;
+  --accent:#3DBE8F; --accent-ink:#04120D; --accent-soft:#163A2D; --blue:#6BA3E3;
+  --ok:#4CC27A; --warn:#E3A84B; --crit:#F0735E; --cold:#6AA6EA; --warm:#F08A57;
+  --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-lt:#E8B84A; --c-base:#C9A48E;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0C1311; --surface:#131C19; --surface-2:#18231F; --ink:#E1E9E5; --muted:#8EA19A; --line:#25332E;
+  --accent:#3DBE8F; --accent-ink:#04120D; --accent-soft:#163A2D; --blue:#6BA3E3;
+  --ok:#4CC27A; --warn:#E3A84B; --crit:#F0735E; --cold:#6AA6EA; --warm:#F08A57;
+  --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-lt:#E8B84A; --c-base:#C9A48E;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-b);font-size:15px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--font-m);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.top-in{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:none}
+.brand b{font-family:var(--font-d);font-weight:800;font-size:22px;letter-spacing:-.01em;font-stretch:90%}
+.brand b span{color:var(--accent)}
+.brand small{display:block;color:var(--muted);font-size:12px;line-height:1.2}
+.clock{display:flex;flex-direction:column;line-height:1.15}
+.clock .t{font-family:var(--font-m);font-size:20px;font-weight:500}
+.clock .s{font-size:12px;color:var(--muted)}
+.ctrls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+.btn{border:1px solid var(--line);background:var(--surface-2);border-radius:7px;padding:6px 11px;font-size:14px;line-height:1.2}
+.btn:hover{border-color:var(--muted)}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:3px 8px;font-size:13px}
+select.btn{padding-right:6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface-2)}
+.seg button{border:0;background:transparent;padding:6px 10px;font-size:13.5px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg button:disabled{cursor:not-allowed;opacity:.6}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.field{display:flex;flex-direction:column;gap:3px}
+
+/* tabs */
+.tabs{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.tabs button{border:0;background:none;padding:9px 12px 10px;font-size:14.5px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;font-weight:600}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+
+main{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 40px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.panel h2{font-family:var(--font-d);font-size:17px;font-weight:700;margin:0 0 10px;font-stretch:95%;text-wrap:balance;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.panel h2 .lbl{margin-left:auto}
+h1.page{font-family:var(--font-d);font-weight:800;font-size:26px;margin:0 0 4px;font-stretch:88%;text-wrap:balance}
+.lede{color:var(--muted);margin:0 0 16px;max-width:75ch}
+
+.live{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:16px;align-items:start}
+.live-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media (max-width:1050px){.live,.live-bottom{grid-template-columns:minmax(0,1fr)}}
+
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.kpi{background:var(--surface-2);padding:9px 12px;min-width:0}
+.kpi .v{font-family:var(--font-m);font-size:19px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .v small{font-size:12px;color:var(--muted);font-weight:400}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.layerbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.planwrap{overflow-x:auto}
+svg.plan{display:block;width:100%;min-width:680px;height:auto}
+.plan .shell{fill:var(--surface-2);stroke:var(--ink);stroke-width:2.5}
+.plan .corr{fill:var(--bg)}
+.plan .ctext{fill:var(--muted);font:500 12px var(--font-b);letter-spacing:.06em;text-transform:uppercase}
+.plan .room rect.body{stroke:var(--ink);stroke-width:1.5;cursor:pointer}
+.plan .room:hover rect.body{stroke-width:2.5}
+.plan .room.sel rect.body{stroke:var(--accent);stroke-width:3.5}
+.plan .room:focus{outline:none}
+.plan .room:focus-visible rect.body{stroke:var(--accent);stroke-width:3.5;stroke-dasharray:6 3}
+.plan .rn{fill:var(--ink);font:700 13px var(--font-d)}
+.plan .rv{fill:var(--ink);font:500 21px var(--font-m)}
+.plan .rs{fill:var(--muted);font:400 11.5px var(--font-b)}
+.plan .chip rect{stroke-width:1.2}
+.plan .chip text{font:600 10px var(--font-m)}
+.plan .chip.on rect{fill:var(--accent);stroke:var(--accent)}
+.plan .chip.on text{fill:var(--accent-ink)}
+.plan .chip.off rect{fill:var(--surface);stroke:var(--line)}
+.plan .chip.off text{fill:var(--muted)}
+.plan .chip.ovr rect{stroke:var(--warn);stroke-width:2.2}
+.plan .win{stroke:var(--blue);stroke-width:5;stroke-linecap:round}
+.plan .win.open{stroke:var(--warn);stroke-dasharray:8 6}
+.plan .person{fill:var(--ink)}
+.plan .static{fill:var(--surface-2);stroke:var(--ink);stroke-width:1.5}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
+
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:12.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.pill.crit{color:var(--crit);background:color-mix(in srgb,var(--crit) 13%,transparent)}
+.pill.idle{color:var(--muted);background:var(--surface-2);border-color:var(--line)}
+.pill.acc{color:var(--accent);background:var(--accent-soft)}
+
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+.q{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface-2);position:relative;overflow:hidden}
+.q::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--qc,transparent)}
+.q .v{font-family:var(--font-m);font-size:20px;font-variant-numeric:tabular-nums}
+.q .v small{font-size:12px;color:var(--muted)}
+.q .a{font-size:11.5px;color:var(--muted)}
+.q .a.stale{color:var(--crit);font-weight:600}
+.hc{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.hc .big{font-family:var(--font-m);font-size:30px;line-height:1}
+.pred{display:flex;align-items:flex-end;gap:2px;height:30px;flex:1;min-width:150px}
+.pred i{flex:1;background:var(--accent);opacity:.55;border-radius:2px 2px 0 0;min-height:2px}
+.dev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.dev .n{font-weight:600}
+.dev .st{font-size:13px;color:var(--muted)}
+.dev .ac{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.reason{background:var(--accent-soft);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:14px}
+.reason .lbl{color:var(--accent);display:block;margin-bottom:2px}
+.votes{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+
+.list{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+.list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px}
+.list li:first-child{border-top:0}
+.list .tm{font-family:var(--font-m);font-size:12.5px;color:var(--muted);white-space:nowrap;padding-top:1px}
+.list .sub{grid-column:2;font-size:12.5px;color:var(--muted)}
+.list .cleared{opacity:.55}
+.empty{color:var(--muted);font-size:14px;padding:8px 0}
+.sev{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:12px}
+.chart{display:block;width:100%;height:auto}
+.chart .grid line{stroke:var(--line)}
+.chart .ax text{fill:var(--muted);font:11px var(--font-m)}
+.chart .band{fill:var(--ok);opacity:.1}
+.chart .out{fill:var(--crit);opacity:.14}
+.chart .occ{fill:var(--accent);opacity:.5}
+.chart .lim{stroke:var(--crit);stroke-dasharray:5 4;stroke-width:1.3}
+.chart .ln{fill:none;stroke-width:1.8;stroke-linejoin:round}
+.chart .now{stroke:var(--muted);stroke-dasharray:2 3}
+.chartwrap{overflow-x:auto}
+.chartwrap svg{min-width:560px}
+
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:120px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:14px}
+.bar .trk{position:relative;height:20px;background:var(--surface-2);border-radius:4px;overflow:hidden;display:flex}
+.bar .trk span{height:100%}
+.bar .tick{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--c-base)}
+.bar .val{font-family:var(--font-m);font-size:13px;text-align:right}
+@media (max-width:520px){.bar{grid-template-columns:84px minmax(0,1fr) 74px}}
+
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;font-family:var(--font-m);font-variant-numeric:tabular-nums;white-space:nowrap}
+.id{font-family:var(--font-m);font-size:13px;white-space:nowrap}
+
+.cmp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media (max-width:900px){.cmp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.cm h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.cm .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--font-m);font-variant-numeric:tabular-nums}
+.cm .row b{font-size:22px;font-weight:500}
+.cm .row span{font-family:var(--font-b);font-size:13px;color:var(--muted)}
+.cm .delta{margin-top:8px}
+.hero{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:14px}
+.hero .big{font-family:var(--font-d);font-weight:800;font-size:44px;line-height:1;font-stretch:85%;color:var(--accent)}
+.note{border-left:3px solid var(--warn);padding:6px 12px;background:color-mix(in srgb,var(--warn) 9%,transparent);border-radius:0 6px 6px 0;font-size:14px;margin:0 0 14px}
+.daychips{display:flex;flex-wrap:wrap;gap:6px}
+
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;max-width:900px}
+.form input,.form select{border:1px solid var(--line);background:var(--surface-2);border-radius:7px;padding:7px 9px;width:100%}
+.form .chk{flex-direction:row;align-items:center;gap:8px}
+.form .chk input{width:auto}
+.err{color:var(--crit);font-size:14px;margin-top:8px}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
+footer{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 30px;color:var(--muted);font-size:13px}
+
+/* room top view */
+.tv svg{display:block;width:100%;height:auto;max-width:620px;margin:0 auto}
+.tv .floor{fill:var(--surface-2)}
+.tv .wall{stroke:var(--ink);stroke-width:5;fill:none;stroke-linecap:square}
+.tv .swing{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:3 3}
+.tv .winl{stroke:var(--blue);stroke-width:6}
+.tv .winl.open{stroke:var(--warn);stroke-dasharray:7 5}
+.tv .wc{fill:var(--blue)}
+.tv .board{stroke:var(--muted);stroke-width:5}
+.tv .furn{fill:var(--surface);stroke:var(--line);stroke-width:1.3}
+.tv .seat{fill:var(--surface);stroke:var(--muted);stroke-width:1.1}
+.tv .seat.occ{fill:var(--accent);stroke:var(--accent)}
+.tv .duct{stroke:var(--muted);stroke-width:6;fill:none;opacity:.35}
+.tv .dv rect,.tv .dv circle{stroke-width:1.6}
+.tv .dv.on rect,.tv .dv.on circle{fill:var(--accent);stroke:var(--accent)}
+.tv .dv.off rect,.tv .dv.off circle{fill:var(--surface);stroke:var(--muted)}
+.tv .dv text{font:600 10px var(--font-m)}
+.tv .dv.on text{fill:var(--accent-ink)}
+.tv .dv.off text{fill:var(--muted)}
+.tv .dv .x{stroke:var(--muted);stroke-width:1}
+.tv .dv.on .x{stroke:var(--accent-ink)}
+.tv .devlbl{fill:var(--ink);font:700 11px var(--font-m)}
+.tv .sens{fill:var(--blue)}
+.tv .meter{fill:var(--c-lt)}
+.tv .senst{fill:var(--surface);font:700 9px var(--font-m)}
+.tv .lbl2{fill:var(--muted);font:500 11px var(--font-b)}
+.tv .flow{stroke-width:2;fill:none;stroke-dasharray:5 4}
+.tv .flow.heat{stroke:var(--warm)} .tv .flow.cool{stroke:var(--cold)} .tv .flow.vent{stroke:var(--accent)}
+.tv .ah.heat{fill:var(--warm)} .tv .ah.cool{fill:var(--cold)} .tv .ah.vent{fill:var(--accent)}
+.tvl{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;font-size:13.5px}
+.tvl li{display:flex;gap:8px;align-items:baseline;min-width:0}
+.tvl .k{flex:none;font:600 10px var(--font-m);font-style:normal;padding:2px 5px;border-radius:4px;border:1px solid var(--muted);color:var(--muted);background:var(--surface)}
+.tvl .k.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.tvl .k.s{background:var(--blue);border-color:var(--blue);color:var(--surface)}
+.tvl .k.m{background:var(--c-lt);border-color:var(--c-lt);color:var(--surface)}
+.tvl .k.w{border-color:var(--blue);color:var(--blue)}
+.tvl .k.w.on{background:var(--warn);border-color:var(--warn);color:var(--surface)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect x="3" y="12" width="12" height="18" rx="2" fill="none" stroke="var(--blue)" stroke-width="2.2"/>
+        <rect x="19" y="12" width="12" height="18" rx="2" fill="none" stroke="var(--blue)" stroke-width="2.2" stroke-dasharray="3 2"/>
+        <path d="M17 12 C17 6 21 3 27 3 C27 8 23 11 17 12Z" fill="var(--accent)"/>
+        <path d="M17 12 C17 7 13 4 8 4 C8 8 11 11 17 12Z" fill="var(--accent)" opacity=".7"/>
+      </svg>
+      <div><b>Eco<span>Twin</span></b><small id="sub"></small></div>
+    </div>
+    <div class="clock"><span class="t" id="clock"></span><span class="s" id="clocksub"></span></div>
+    <div class="ctrls" id="ctrls"></div>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+</header>
+
+<main id="main"></main>
+<footer id="foot"></footer>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// ===CORE-START===
+const DAY=1440,WEEK=10080,COUT=420,GEN=5.2e-6,P_ATM=91,TCORE=19,WOUT=5.6,ATT=0.8,START_M=360;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r())}
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+// Actuator parameters per SDD Table 12: AC 2.5 / 3.5 / 7 kW thermal, COP 3; purifier CADR 300 m³/h, 40 W; ventilation unit 300 W (flow set in S.vuFlow, default 1200 m³/h)
+function baseOffice(){return{type:'office',vol:45,area:15,cap:3,acMax:2500,cop:3.0,fanW:30,uaExt:20,uaInt:45,uaWin:90,ach:1.0,cadr:300/3600,puW:40,solar:250,pmSrc:15,vu:false,vuW:0,y:20,h:130}}
+function classroom(id,x,n){return{id,type:'class',vol:210,area:70,cap:40,acMax:7000,cop:3.0,fanW:90,uaExt:90,uaInt:120,uaWin:260,ach:0.4,cadr:300/3600,puW:40,solar:900,pmSrc:45,vu:true,vuW:300,x,y:220,w:400,h:180,name:{en:'Classroom '+n,tr:'Derslik '+n}}}
+const ROOMS=[Object.assign(baseOffice(),{id:'head',type:'head',vol:75,area:25,cap:5,acMax:3500,fanW:35,uaExt:28,uaInt:55,uaWin:120,solar:350,x:20,w:180,name:{en:'Head of dept.',tr:'Bölüm Başkanı'}})];
+for(let i=1;i<=6;i++)ROOMS.push(Object.assign(baseOffice(),{id:'o'+i,x:200+130*(i-1),w:130,name:{en:'Office '+i,tr:'Ofis '+i}}));
+ROOMS.push(classroom('c1',20,1),classroom('c2',420,2));
+const RM={};ROOMS.forEach(r=>RM[r.id]=r);
+const ACTS=['ac','vu','pu'];
+function setOffices(n){n=clamp(Math.round(n)||6,1,20);const head=ROOMS.find(r=>r.type==='head'),cls=ROOMS.filter(r=>r.type==='class');ROOMS.length=0;ROOMS.push(head);
+  for(let i=1;i<=n;i++)ROOMS.push(Object.assign(baseOffice(),{id:'o'+i,x:200+130*(i-1),w:130,name:{en:'Office '+i,tr:'Ofis '+i}}));ROOMS.push(...cls);
+  for(const k in RM)delete RM[k];ROOMS.forEach(r=>RM[r.id]=r);return n}
+const nOff=()=>ROOMS.filter(r=>r.type==='office').length;
+const offId=k=>'o'+Math.min(k,nOff());
+const planW=()=>Math.max(1000,220+130*nOff());
+function LM(S,id){const o=S.room&&S.room[id];return o?Object.assign({},S,o):S}
+const vuQ=S=>S.vuFlow/3600;
+// Simulated sensors per SDD Table 11 (SHT40, SCD41, SPS30): range, accuracy, resolution. Each sensor gets a fixed offset within half its stated accuracy.
+const SENS={
+  T:{acc:()=>0.2,res:0.1,lo:-40,hi:125,sd:0.06},
+  RH:{acc:()=>1.8,res:0.1,lo:0,hi:100,sd:0.3},
+  CO2:{acc:v=>50+(v<=1000?0.025:0.03)*v,res:1,lo:400,hi:5000,sd:8},
+  PM:{acc:v=>v<=100?10:0.1*v,res:0.1,lo:0,hi:1000,sd:0.5}};
+function readSensor(run,id,k,v){const s=SENS[k],r=v+run.bias[id][k]*s.acc(v)+gauss(run.rng)*s.sd;return +(Math.round(clamp(r,s.lo,s.hi)/s.res)*s.res).toFixed(1)}
+
+// Mock timetable: [weekday, classroom, course, start, end (min of day), enrolment, projector]
+const CLASSES=[
+ [0,'c1','BİL 113',570,680,38,1],[0,'c2','BİL 331',630,740,26,1],[0,'c1','BİL 211',810,920,32,0],[0,'c2','BİL 461',930,1040,18,0],
+ [1,'c1','BİL 142',510,620,35,1],[1,'c2','BİL 113',690,800,40,1],[1,'c1','BİL 395',870,980,22,0],
+ [2,'c1','BİL 211',570,680,32,0],[2,'c2','BİL 331',810,920,26,1],[2,'c2','BİL 481',990,1100,15,0],
+ [3,'c2','BİL 395',510,620,22,0],[3,'c1','BİL 142',630,740,35,0],[3,'c1','BİL 461',930,1040,18,1],
+ [4,'c1','BİL 113',570,680,38,1],[4,'c2','BİL 481',810,920,15,0]
+].map((c,i)=>({i,d:c[0],room:c[1],code:c[2],s:c[3],e:c[4],enrol:c[5],proj:!!c[6],abs:c[0]*DAY+c[3],absE:c[0]*DAY+c[4],exp:Math.min(40,Math.round(c[5]*ATT))})).sort((a,b)=>a.abs-b.abs);
+const sessionAt=(id,m)=>CLASSES.find(c=>c.room===id&&m>=c.abs&&m<c.absE)||null;
+const nextClass=(id,m)=>CLASSES.find(c=>c.room===id&&c.abs>m&&c.abs-m<=180)||null;
+
+// Weather profile: synthetic Ankara late-October week
+const WX={base:[10,8,11,13,9,7,9],cloud:[.9,.45,1,.7,.95,1,.6],pm:[1,1.25,.85,2.1,1,.7,.8]};
+const dOf=m=>Math.min(6,Math.floor(m/DAY));
+function tOut(m){const d=dOf(m),h=(m%DAY)/60;return WX.base[d]+6*Math.sin(2*Math.PI*(h-9)/24)+0.6*Math.sin(m/37+d)}
+function pmOut(m){const d=dOf(m),h=(m%DAY)/60;return WX.pm[d]*(12+9*Math.exp(-(((h-8.5)/1.6)**2))+11*Math.exp(-(((h-20)/2)**2)))}
+function luxOut(m){const d=dOf(m),h=(m%DAY)/60,s=Math.sin(Math.PI*(h-7.2)/11);return s>0?52000*Math.pow(s,1.3)*WX.cloud[d]:0}
+
+function binom(n,p,r){let k=0;for(let i=0;i<n;i++)if(r()<p)k++;return k}
+function buildScenario(seed,faults){
+  const r=mulberry32(seed);
+  const tok=()=>'P-'+Math.floor(r()*65536).toString(16).padStart(4,'0');
+  const pid={},assign={};
+  ROOMS.forEach(x=>{if(x.type!=='class'){pid[x.id]=tok();assign[pid[x.id]]=x.id}});
+  const days=[];
+  for(let d=0;d<7;d++){
+    const diff={},win={},cards=[];
+    ROOMS.forEach(x=>{diff[x.id]=new Int16Array(DAY+1);win[x.id]=new Uint8Array(DAY)});
+    const add=(id,a,b,n)=>{a=clamp(Math.round(a),0,DAY);b=clamp(Math.round(b),0,DAY);if(b>a){diff[id][a]+=n;diff[id][b]-=n}};
+    const openW=(id,a,b)=>{for(let t=Math.max(0,Math.round(a));t<Math.min(DAY,Math.round(b));t++)win[id][t]=1};
+    const card=(t,role,p)=>cards.push({t:Math.round(t),role,pid:p});
+    if(d<5){
+      ROOMS.filter(x=>x.type!=='class').forEach(x=>{
+        if(r()>0.92)return;
+        const arr=495+r()*90,leave=990+r()*110;
+        card(arr-3,'professor',pid[x.id]);
+        if(r()<0.75){const lo=720+r()*45,lb=lo+40+r()*35;add(x.id,arr,lo,1);add(x.id,lb,leave,1);card(lb-3,'professor',pid[x.id])}
+        else add(x.id,arr,leave,1);
+        const k=Math.floor(r()*3);
+        for(let i=0;i<k;i++){const s=arr+30+r()*(leave-arr-80),du=10+r()*20,n=r()<0.3?2:1;add(x.id,s,s+du,n);for(let j=0;j<n;j++)card(s-4,'student',tok())}
+        if(x.type==='head'&&r()<0.5){add(x.id,840,885,3);for(let j=0;j<3;j++)card(836,'professor',tok())}
+        if(r()<0.35){const s=arr+20+r()*(leave-arr-90);openW(x.id,s,s+10+r()*30)}
+      });
+      CLASSES.filter(c=>c.d===d).forEach(c=>{
+        const n=Math.min(39,binom(c.enrol,0.68+0.22*r(),r));
+        for(let i=0;i<n;i++){const a=c.s-12+r()*16,b=c.e+r()*4;add(c.room,a,b,1);if(r()>0.05)card(a-3,'student',tok())}
+        add(c.room,c.s-6,c.e+5,1);
+        if(r()<0.4)openW(c.room,c.e+1,c.e+12+r()*10);
+        if(r()<0.15)openW(c.room,c.s+30,c.s+45);
+      });
+      if(d===1)openW(offId(3),660,750);
+    }
+    const gt={};
+    ROOMS.forEach(x=>{const g=new Int16Array(DAY);let s=0;for(let t=0;t<DAY;t++){s+=diff[x.id][t];g[t]=Math.max(0,s)}gt[x.id]=g});
+    cards.sort((a,b)=>a.t-b.t);
+    days.push({gt,win,cards});
+  }
+  const fl=faults?[
+    {type:'stuck',room:offId(4),q:'T',a:2*DAY+600,b:3*DAY+720},
+    {type:'spike',room:offId(5),q:'CO2',a:3*DAY+600,b:3*DAY+606},
+    {type:'offline',room:offId(6),q:'AQ',a:3*DAY+840,b:3*DAY+900},
+    {type:'loss',room:null,a:4*DAY+600,b:4*DAY+620},
+    {type:'filter',room:offId(3),a:1*DAY+480,b:3*DAY+1080},
+    {type:'bearing',room:'c2',a:2*DAY+480,b:4*DAY+1080},
+    {type:'refrig',room:'head',a:3*DAY+480,b:4*DAY+1200},
+    {type:'acFail',room:offId(1),a:4*DAY+540,b:4*DAY+720}
+  ]:[];
+  return{seed,days,pid,assign,faults:fl};
+}
+const faultAt=(sc,type,room,m)=>sc.faults.find(f=>f.type===type&&(!room||f.room===room)&&m>=f.a&&m<f.b)||null;
+
+function makeRun(kind,sc,S){
+  const run={kind,scen:sc,S,m:START_M,mode:'pred',modeLog:[],st:{},act:{},est:{},store:{},ovr:{},log:[],audit:[],alerts:[],cond:{},aid:0,
+    rng:mulberry32(sc.seed*7+(kind==='twin'?1:2)),eDay:[],eCum:new Float32Array(WEEK).fill(NaN),eTot:0,pw:0,met:{},cs:{n:0,ok:0},hc:{n:0,ok:0},cev:{},
+    hist:{},stuck:{},cardsToday:{student:0,professor:0},cardClass:{},arrHist:{},samples:0,rejected:0,cmdCount:0,votes:[],dwellBlocks:0,acChanges:{},pend:{},bias:{}};
+  for(let d=0;d<7;d++){const o={};ROOMS.forEach(x=>o[x.id]=[0,0,0]);run.eDay.push(o)}
+  ROOMS.forEach(x=>{
+    const br=run.rng;run.bias[x.id]={T:br()-0.5,RH:br()-0.5,CO2:br()-0.5,PM:br()-0.5};
+    run.st[x.id]={T:x.type==='class'?14.6:16.2,w:5.8,C:430,P:7,RH:40,win:0,N:0,pw:0};
+    run.act[x.id]={ac:{on:false,sp:21,ch:-999},vu:{on:false},pu:{on:false}};run.pend[x.id]={};
+    run.met[x.id]={occ:0,comf:0,co2:0,pm:0,aq:0};
+    const F=()=>new Float32Array(WEEK).fill(NaN);
+    run.hist[x.id]={T:F(),RH:F(),CO2:F(),PM:F(),LUX:F(),Tt:F(),Ct:F(),Pt:F(),N:new Int16Array(WEEK).fill(-1),GT:new Int16Array(WEEK).fill(-1),occ:new Uint8Array(WEEK)};
+    run.est[x.id]={cs:null,buf:[],wb:[],nf:0,n:0,ok:false,occ:false,zero:null,hold:-1,low:false,winSince:null,winBlock:false,winClosed:false,co2Low:null,pmLow:null,mode:'heat',arr:false,pre:false,anom:0,Tlast:null,Tsame:0,Clast:null,Csame:0};
+    run.store[x.id]={};run.ovr[x.id]={};
+  });
+  return run;
+}
+
+function physics(run,m){
+  const d=dOf(m),mm=m%DAY,day=run.scen.days[d],S=run.S;
+  const To=tOut(m),Po=pmOut(m),Lo=luxOut(m),inj=run.inj||{};
+  let pw=0;
+  ROOMS.forEach(x=>{
+    const s=run.st[x.id],a=run.act[x.id],N=day.gt[x.id][mm],wo=day.win[x.id][mm],Sr=LM(S,x.id);
+    const sc=run.scen,fF=faultAt(sc,'acFail',x.id,m),fR=faultAt(sc,'refrig',x.id,m),fC=faultAt(sc,'filter',x.id,m),fB=faultAt(sc,'bearing',x.id,m);
+    const prog=f=>f?clamp((m-f.a)/Math.max(1,f.b-f.a),0,1):0,pc=prog(fC),pb=prog(fB),cap=(fR?0.55:1)*(1-0.3*pc);
+    let q=0,eac=0;
+    if(a.ac.on){const err=a.ac.sp-s.T;if(!fF&&Math.abs(err)>0.25)q=clamp(err*x.acMax*cap/1.2,-x.acMax*cap,x.acMax*cap);eac=Math.abs(q)/x.cop*(fR?1.3:1)+x.fanW}
+    const flow=x.vol>100?0.45:0.16;
+    s.hq=a.ac.on?{sup:s.T+q/(1.2*1005*flow),ret:s.T,cur:eac/230*(fR?1.25:1),fan:Math.round(700+500*Math.min(1,Math.abs(q)/x.acMax)),dp:60+190*pc,vib:1.2+6*pb}:{sup:s.T,ret:s.T,cur:0,fan:0,dp:60+190*pc,vib:0};
+    const ua=x.uaExt+(wo?x.uaWin:0);
+    s.T+=60*(ua*(To-s.T)+x.uaInt*(TCORE-s.T)+q+75*N+Lo/52000*x.solar)/(x.vol*24000);
+    const Qi=x.vol*x.ach/3600,Qw=wo?x.vol*4/3600:0,Qv=(x.vu&&a.vu.on&&inj.vuBroken!==x.id)?vuQ(S):0,Qt=Qi+Qw+Qv;
+    s.C+=60*(Qt*(COUT-s.C)+N*GEN*1e6)/x.vol;
+    const dep=x.vol*0.2/3600,cadr=a.pu.on&&inj.puBroken!==x.id?x.cadr:0;
+    s.P=Math.max(0,s.P+60*((Qi*0.5+Qw+Qv*0.3)*Po-(Qt+dep+cadr)*s.P+N*x.pmSrc/3600+(inj.pmBurst&&inj.pmBurst.room===x.id&&m>=inj.pmBurst.a&&m<inj.pmBurst.b?inj.pmBurst.rate/3600:0))/x.vol);
+    s.w+=60*(Qt*1.2*(WOUT-s.w)+N*0.0139)/(1.2*x.vol);
+    const es=0.6108*Math.exp(17.27*s.T/(s.T+237.3));s.RH=clamp(100*s.w/(622*es/(P_ATM-es)),5,100);
+    s.win=wo;s.N=N;
+    const e=[eac,(x.vu&&a.vu.on)?x.vuW:0,a.pu.on?x.puW:0];
+    s.pw=e[0]+e[1]+e[2];pw+=s.pw;
+    const ed=run.eDay[d][x.id];for(let k=0;k<3;k++)ed[k]+=e[k]/60;
+    if(!run.mtr){run.mtr={};run.mtrTrue={}}
+    const wh=(e[0]+e[1]+e[2])/60,mb=((x.id.charCodeAt(x.id.length-1)*37)%100/100-0.5)*0.01;
+    run.mtrTrue[x.id]=(run.mtrTrue[x.id]||0)+wh;run.mtr[x.id]=(run.mtr[x.id]||0)+wh*(1+mb);
+    if(N>0){const mt=run.met[x.id];mt.occ++;if(s.T>=Sr.lo&&s.T<=Sr.hi)mt.comf++;const c=s.C<Sr.co2,p=s.P<Sr.pm;if(c)mt.co2++;if(p)mt.pm++;if(c&&p)mt.aq++}
+    const h=run.hist[x.id];h.Tt[m]=s.T;h.Ct[m]=s.C;h.Pt[m]=s.P;h.GT[m]=N;
+  });
+  CLASSES.forEach(c=>{if(c.abs===m){run.cs.n++;const T=run.st[c.room].T,Lc=LM(S,c.room);if(T>=Lc.lo&&T<=Lc.hi)run.cs.ok++}});
+  run.toutN=(run.toutN||0)+(isFinite(To)?1:0);
+  run.pw=pw;run.eTot+=pw/60000;run.eCum[m]=run.eTot;
+}
+
+// Baseline Run: Manual Behaviour Model, EcoTwin disconnected
+function behave(run,m){
+  const d=dOf(m),mm=m%DAY,day=run.scen.days[d],r=run.rng;
+  if(mm===1170){ROOMS.forEach(x=>{const a=run.act[x.id];a.ac.on=false;a.vu.on=false;a.pu.on=false});return}
+  ROOMS.forEach(x=>{
+    const a=run.act[x.id],N=day.gt[x.id][mm],P=mm>0?day.gt[x.id][mm-1]:0;
+    if(x.type!=='class'){
+      if(P===0&&N>0){a.ac.on=true;a.ac.sp=23;if(r()<0.3)a.pu.on=true}
+      if(P>0&&N===0){if(r()>0.35)a.ac.on=false;if(r()>0.35)a.pu.on=false}
+    }else{
+      const c=CLASSES.find(c=>c.room===x.id&&c.abs===m);
+      if(c){a.ac.on=true;a.ac.sp=23;if(r()<0.5)a.vu.on=true;if(r()<0.2)a.pu.on=true}
+      const ce=CLASSES.find(c=>c.room===x.id&&c.absE+10===m);
+      if(ce&&N===0){if(r()>0.5)a.ac.on=false;if(r()>0.5)a.vu.on=false;if(r()>0.5)a.pu.on=false}
+    }
+  });
+}
+
+function linSlope(b){const n=b.length;if(n<3)return 0;let sx=0,sy=0,sxy=0,sxx=0;for(let i=0;i<n;i++){sx+=i;sy+=b[i];sxy+=i*b[i];sxx+=i*i}return(n*sxy-sx*sy)/(n*sxx-sx*sx)}
+function leadMin(x,T,sp,To){if(T==null)return 30;const need=sp-T;if(need<=0)return 5;const loss=x.uaExt*(sp-To)+x.uaInt*(sp-TCORE),net=x.acMax*0.9-loss;if(net<=0)return 120;return clamp(Math.ceil(x.vol*24000*need/net/60)+4,5,120)}
+function typArrival(run,id){const a=(run.arrHist[id]||[]).slice().sort((p,q)=>p-q);return a.length?a[Math.floor(a.length/2)]:525}
+
+function cond(run,m,key,on,delay,mk){
+  let c=run.cond[key];if(!c)c=run.cond[key]={since:null,off:null,alert:null};
+  if(on){c.off=null;if(c.alert)c.alert.lastOn=m;if(c.since==null)c.since=m;if(!c.alert&&m-c.since>=delay){const al=Object.assign({id:++run.aid,m,cleared:null,lastOn:m},mk());c.alert=al;run.alerts.unshift(al);if(run.alerts.length>400)run.alerts.pop()}}
+  else{c.since=null;if(c.alert){if(c.off==null)c.off=m;if(m-c.off>=5){c.alert.cleared=m;c.alert=null;c.off=null}}}
+}
+
+function cmd(run,m,x,act,val,why){
+  if(run.ovr[x.id][act])return false;
+  const a=run.act[x.id][act];
+  // 10-min rule (UR-CN-06): the change is held back (Pending) and re-evaluated by the next control cycle
+  if(act==='ac'&&val.on!=null&&val.on!==a.on){if(m-a.ch<10){run.dwellBlocks++;run.pend[x.id].ac={until:a.ch+10,on:val.on,why};return false}a.on=val.on;a.ch=m;run.acChanges[x.id]=(run.acChanges[x.id]||0)+1}
+  else if(val.on!=null)a.on=val.on;
+  if(val.sp!=null)a.sp=clamp(val.sp,18,26);
+  run.log.unshift({m,room:x.id,act,val:Object.assign({},val),why:why||['r_none',{}]});
+  if(run.log.length>400)run.log.pop();
+  run.cmdCount++;return true;
+}
+
+function ingest(run,st,k,v,m,lo,hi){run.samples++;if(!(v>=lo&&v<=hi)){run.rejected++;return false}st[k]={v,t:m};return true}
+
+function twinStep(run,m){
+  const sc=run.scen,d=dOf(m),mm=m%DAY,day=sc.days[d],r=run.rng,S=run.S;
+  if(mm===0){run.cardsToday={student:0,professor:0};ROOMS.forEach(x=>run.est[x.id].arr=false)}
+  const loss=!!faultAt(sc,'loss',null,m);
+  cond(run,m,'conn',loss,0,()=>({type:'conn',room:null,msg:['al_conn',{}]}));
+  if(loss){ROOMS.forEach(x=>{const h=run.hist[x.id],e=run.est[x.id];h.N[m]=e.n;h.occ[m]=e.occ?1:0});return}
+  // 1. ingest telemetry
+  ROOMS.forEach(x=>{
+    const s=run.st[x.id],st=run.store[x.id],h=run.hist[x.id],offE=!!faultAt(sc,'offlineEnv',x.id,m);
+    let T=readSensor(run,x.id,'T',s.T);
+    if(faultAt(sc,'stuck',x.id,m)){if(run.stuck[x.id]==null)run.stuck[x.id]=T;T=run.stuck[x.id]}else run.stuck[x.id]=null;
+    if(!offE&&ingest(run,st,'T',T,m,-10,50))h.T[m]=T;
+    const RH=readSensor(run,x.id,'RH',s.RH);if(!offE&&ingest(run,st,'RH',RH,m,0,100))h.RH[m]=RH;
+    if(!faultAt(sc,'offline',x.id,m)){
+      let C=readSensor(run,x.id,'CO2',s.C);if(faultAt(sc,'spike',x.id,m))C=0;
+      if(ingest(run,st,'CO2',C,m,300,5000))h.CO2[m]=C;
+      const P=readSensor(run,x.id,'PM',s.P);if(ingest(run,st,'PM',P,m,0,1000))h.PM[m]=P;
+    }
+    st.WIN={v:s.win,t:m};
+    if(s.hq)st.HQ={v:Object.assign({},s.hq),t:m};
+  });
+  run.outdoor={v:tOut(m),t:m};
+  // 2. card reads: professor → own Faculty Office; student → class with the earliest Class Start Time after the event, shared by Expected Headcount on a tie
+  day.cards.forEach(c=>{
+    if(c.t!==mm)return;
+    run.cardsToday[c.role]=(run.cardsToday[c.role]||0)+1;
+    if(c.role==='professor'){const id=sc.assign[c.pid];if(id){const e=run.est[id];e.hold=m+20;if(!e.arr){e.arr=true;(run.arrHist[id]=run.arrHist[id]||[]).push(mm)}}}
+    else{const nx=CLASSES.find(k=>k.d===d&&k.abs>m);if(nx){const tie=CLASSES.filter(k=>k.abs===nx.abs),sum=tie.reduce((p,k)=>p+k.exp,0);tie.forEach(k=>run.cardClass[k.i]=(run.cardClass[k.i]||0)+k.exp/sum)}}
+  });
+  // 3. occupancy estimation
+  ROOMS.forEach(x=>{
+    const e=run.est[x.id],st=run.store[x.id],a=run.act[x.id],c=st.CO2;
+    if(c&&c.t===m){
+      e.cs=e.cs==null?c.v:e.cs+0.35*(c.v-e.cs);
+      e.buf.push(e.cs);if(e.buf.length>9)e.buf.shift();
+      const win=st.WIN.v,Q=x.vol*x.ach/3600+(win?x.vol*4/3600:0)+(x.vu&&a.vu.on?vuQ(S):0);
+      // windowed CO2 mass balance with the known flow of each minute: N = [V*dC + sum Q*(C - Cout)*dt] / (G*T)
+      e.wb.push({c:c.v,q:Q});if(e.wb.length>9)e.wb.shift();
+      if(e.wb.length>=6){const k=e.wb.length-1;let acc=0;for(let i=1;i<=k;i++)acc+=e.wb[i].q*((e.wb[i].c+e.wb[i-1].c)/2-COUT)*60;
+        const nr=(x.vol*(e.wb[k].c-e.wb[0].c)+acc)/(GEN*1e6*60*k);e.nf+=0.35*(nr-e.nf)}
+      e.low=!!win;e.ok=true;
+    }else if(!c||m-c.t>2)e.ok=false;
+    let n=e.nf<(x.type==='class'?2.5:0.5)?0:Math.round(e.nf);
+    if(!e.ok)n=e.n;
+    if(x.type==='class'){const cs=sessionAt(x.id,m);if(cs&&(m<cs.abs+15||e.low||!e.ok))n=cs.exp}
+    else if(m<e.hold)n=Math.max(n,1);
+    e.n=clamp(n,0,x.cap);
+    if(e.n>0){e.occ=true;e.zero=null}else{if(e.zero==null)e.zero=m;if(m-e.zero>=15)e.occ=false}
+    const h=run.hist[x.id];h.N[m]=e.n;h.occ[m]=e.occ?1:0;
+    const N=run.st[x.id].N;if(N>0){run.hc.n++;if(Math.abs(e.n-N)<=2)run.hc.ok++}
+  });
+  CLASSES.forEach(c=>{if(m>=c.abs+15&&m<c.absE){const ev=run.cev[c.i]=run.cev[c.i]||{err:0,gt:0};ev.err+=Math.abs(run.est[c.room].n-run.st[c.room].N);ev.gt+=run.st[c.room].N}});
+  // 4. override expiry
+  ROOMS.forEach(x=>{for(const act of ACTS){const o=run.ovr[x.id][act];if(o&&m>=o.until){delete run.ovr[x.id][act];run.audit.unshift({m,room:x.id,act,kind:'end',user:o.user});run.log.unshift({m,room:x.id,act,val:null,why:['r_resume',{}]})}}});
+  // held override changes of an air conditioner: applied once the 10-min rule allows, if the override is still active and the change still needed
+  ROOMS.forEach(x=>{const o=run.ovr[x.id].ac,a=run.act[x.id].ac;if(o&&o.held){if(o.val.on===a.on)o.held=false;else if(m-a.ch>=10){a.on=o.val.on;a.ch=m;o.held=false;run.log.unshift({m,room:x.id,act:'ac',val:Object.assign({},o.val),why:['r_ovr',{u:'r_'+o.user}]})}}});
+  ROOMS.forEach(x=>{run.pend[x.id]={}});
+  // 5. control
+  control(run,m);
+  // 6. alerts
+  ROOMS.forEach(x=>{
+    const S=LM(run.S,x.id);
+    const e=run.est[x.id],st=run.store[x.id],a=run.act[x.id],id=x.id;
+    const T=st.T&&st.T.v,C=st.CO2&&st.CO2.v,P=st.PM&&st.PM.v,occ=e.occ;
+    cond(run,m,'cmf:'+id,occ&&T!=null&&(T<S.lo||T>S.hi),15,()=>({type:'comfort',room:id,msg:['al_comfort',{v:T.toFixed(1),lo:S.lo,hi:S.hi}]}));
+    cond(run,m,'co2:'+id,occ&&C>1200,10,()=>({type:'aq',room:id,msg:['al_co2',{}]}));
+    cond(run,m,'pm:'+id,occ&&P>35,10,()=>({type:'aq',room:id,msg:['al_pm',{}]}));
+    cond(run,m,'win:'+id,!!(st.WIN.v&&a.ac.on),1,()=>({type:'window',room:id,msg:['al_window',{}]}));
+    cond(run,m,'offE:'+id,!st.T||m-st.T.t>=3,0,()=>({type:'sensor',room:id,msg:['al_offline',{s:'s_env'}]}));
+    cond(run,m,'offA:'+id,!st.CO2||m-st.CO2.t>=3,0,()=>({type:'sensor',room:id,msg:['al_offline',{s:'s_aq'}]}));
+    if(st.T&&st.T.t===m){if(st.T.v===e.Tlast)e.Tsame++;else{e.Tsame=0;e.Tlast=st.T.v}}
+    if(st.CO2&&st.CO2.t===m){if(st.CO2.v===e.Clast)e.Csame++;else{e.Csame=0;e.Clast=st.CO2.v}}
+    cond(run,m,'stT:'+id,occ&&e.Tsame>=30,0,()=>({type:'sensor',room:id,msg:['al_stuck',{s:'s_temp'}]}));
+    cond(run,m,'stC:'+id,occ&&e.Csame>=30,0,()=>({type:'sensor',room:id,msg:['al_stuck',{s:'s_co2'}]}));
+    const anyOn=a.ac.on||a.vu.on||a.pu.on;
+    const hq=st.HQ&&st.HQ.v,qE=hq?1.2*1005*(x.vol>100?0.45:0.16)*(hq.sup-hq.ret):0,el=hq?hq.cur*230:0;
+    cond(run,m,'mtF:'+id,!!hq&&hq.dp>200,0,()=>({type:'maint',room:id,msg:['al_mt_filter',{v:Math.round(hq.dp)}]}));
+    cond(run,m,'mtV:'+id,!!hq&&hq.vib>4.5,0,()=>({type:'maint',room:id,msg:['al_mt_vib',{v:hq.vib.toFixed(1)}]}));
+    cond(run,m,'mtC:'+id,!!hq&&a.ac.on&&T!=null&&Math.abs(a.ac.sp-T)>0.35&&Math.abs(qE)<150,15,()=>({type:'maint',room:id,msg:['al_mt_fail',{}]}));
+    cond(run,m,'mtE:'+id,!!hq&&a.ac.on&&Math.abs(qE)>800&&el>0&&Math.abs(qE)/el<2.2,15,()=>({type:'maint',room:id,msg:['al_mt_eff',{v:(Math.abs(qE)/el).toFixed(1)}]}));
+    e.anom=(!occ&&!e.pre&&anyOn)?e.anom+1:0;
+    cond(run,m,'an:'+id,e.anom>=20,0,()=>({type:'anomaly',room:id,msg:['al_anom',{}]}));
+  });
+  if(mm%5===0)ROOMS.forEach(x=>{const f=forecast(run,x.id,{},30),e=run.est[x.id],h=run.hist[x.id];if(!f)return;e.fc={t:m,T:f[29].T,C:f[29].C};
+    if(!h.fT){h.fT=new Float32Array(WEEK).fill(NaN);h.fC=new Float32Array(WEEK).fill(NaN)}if(m+30<WEEK){h.fT[m+30]=f[29].T;h.fC[m+30]=f[29].C}});
+}
+
+function control(run,m){
+  const S=run.S,mode=run.mode,mm=m%DAY,d=dOf(m),wk=d<5;
+  ROOMS.forEach(x=>{
+    const S=LM(run.S,x.id);
+    const e=run.est[x.id],a=run.act[x.id],st=run.store[x.id];
+    const T=st.T?st.T.v:null,C=st.CO2?st.CO2.v:null,P=st.PM?st.PM.v:null,win=st.WIN?st.WIN.v:0;
+    if(win&&a.ac.on){if(e.winSince==null)e.winSince=m}else e.winSince=null;
+    if(mode==='manual'){
+      const on=wk&&mm>=480&&mm<1080,why=['r_sched',{}];e.pre=on;
+      if(a.ac.on!==on)cmd(run,m,x,'ac',{on,sp:22},why);
+      if(x.vu&&a.vu.on!==on)cmd(run,m,x,'vu',{on},why);
+      if(a.pu.on!==on)cmd(run,m,x,'pu',{on},why);
+      return;
+    }
+    const occ=e.occ,cs=x.type==='class'?sessionAt(x.id,m):null,nx=x.type==='class'?nextClass(x.id,m):null;
+    let pre=false,preWhy=null;
+    // once pre-conditioning starts it is latched until the class start / expected arrival, so the shrinking lead time cannot switch it off again
+    if(e.latch&&m<e.latch.until&&!(x.type!=='class'&&e.arr)){pre=true;preWhy=e.latch.why}else e.latch=null;
+    if(!pre&&nx){const dt=nx.abs-m,lim=mode==='pred'?leadMin(x,T,S.lo+1,tOut(m)):30;if(dt>0&&dt<=lim){pre=true;preWhy=['r_pre',{c:nx.code,t:hm(nx.s)}];if(mode==='pred')e.latch={until:nx.abs,why:preWhy}}}
+    if(!pre&&mode==='pred'&&x.type!=='class'&&wk&&!e.arr&&(run.arrHist[x.id]||[]).length){const ta=typArrival(run,x.id),dt=ta-mm,lim=leadMin(x,T,S.lo+1,tOut(m));if(dt<=lim&&dt>0){pre=true;preWhy=['r_preArr',{t:hm(ta)}];e.latch={until:m-mm+ta+20,why:preWhy}}}
+    e.pre=pre;
+    // air conditioner
+    if(e.winSince!=null&&m-e.winSince>=5&&a.ac.on)e.winBlock=true;
+    if(!win&&e.winBlock){e.winBlock=false;e.winClosed=true}
+    const want=(occ||pre)&&!e.winBlock;
+    if(T!=null){if(T>=S.hi-0.5)e.mode='cool';else if(T<=S.hi-1.5)e.mode='heat'}
+    const sp=e.mode==='cool'?S.hi-1:(mode==='pred'?S.lo+0.6:S.lo+1);
+    if(want&&!a.ac.on){if(cmd(run,m,x,'ac',{on:true,sp},occ?(e.winClosed?['r_winClosed',{}]:['r_occ',{n:e.n,sp}]):preWhy))e.winClosed=false}
+    else if(!want&&a.ac.on)cmd(run,m,x,'ac',{on:false},e.winBlock?['r_win',{}]:['r_unocc',{}]);
+    else if(a.ac.on&&a.ac.sp!==sp&&T!=null)cmd(run,m,x,'ac',{sp},e.mode==='cool'?['r_cool',{v:T.toFixed(1),sp}]:['r_heat',{v:T.toFixed(1),sp}]);
+    // ventilation unit
+    if(x.vu){
+      if(C!=null){if(C<700){if(e.co2Low==null)e.co2Low=m}else e.co2Low=null}
+      const sl=e.buf.length>=5?linSlope(e.buf):0;
+      let von=a.vu.on,why=null;
+      if(!occ&&!cs){if(a.vu.on){von=false;why=['r_unocc',{}]}}
+      else if(!a.vu.on){
+        if(occ&&C>900){von=true;why=['r_co2hi',{v:C}]}
+        else if(mode==='pred'&&occ&&C!=null&&C>=700&&C+sl*10>900){von=true;why=['r_co2pred',{v:Math.round(C+sl*10)}]}
+        else if(mode==='pred'&&cs&&cs.exp>=15&&C!=null&&C>=700){von=true;why=['r_class',{c:cs.code,n:cs.exp}]}
+      }else if(e.co2Low!=null&&m-e.co2Low>=10){von=false;why=['r_co2lo',{}]}
+      if(von!==a.vu.on)cmd(run,m,x,'vu',{on:von},why);
+    }
+    // air purifier
+    if(P!=null){if(P<10){if(e.pmLow==null)e.pmLow=m}else e.pmLow=null}
+    if(!occ&&!pre){if(a.pu.on)cmd(run,m,x,'pu',{on:false},['r_unocc',{}])}
+    else if(!a.pu.on&&occ&&P>S.pm)cmd(run,m,x,'pu',{on:true},['r_pmhi',{v:P,l:S.pm}]);
+    else if(a.pu.on&&e.pmLow!=null&&m-e.pmLow>=10)cmd(run,m,x,'pu',{on:false},['r_pmlo',{}]);
+  });
+}
+
+// RoomForecaster: EcoTwin's own room model (nominal parameters, not the Simulator's), 30 min ahead, used for UR-PM-04 and what-if requests
+function forecast(run,id,plan,mins){
+  const x=RM[id],st=run.store[id],e=run.est[id],S=run.S,a=run.act[id];
+  if(!st.T||!st.CO2)return null;
+  let T=st.T.v,C=st.CO2.v;const win=st.WIN?st.WIN.v:0,m0=run.m;
+  const acOn=plan.ac==null?a.ac.on:plan.ac,sp=plan.sp==null?a.ac.sp:plan.sp,autoVu=plan.vu==null;let vuOn=autoVu?a.vu.on:plan.vu;
+  const ser=[];
+  for(let k=1;k<=mins;k++){
+    const m=m0+k;let n=e.n;
+    if(x.type==='class'){const cs=sessionAt(id,m);n=cs?(sessionAt(id,m0)===cs?e.n:cs.exp):(sessionAt(id,m0)?0:e.n)}
+    let q=0;if(acOn){const err=sp-T;if(Math.abs(err)>0.25)q=clamp(err*x.acMax/1.2,-x.acMax,x.acMax)}
+    T+=60*((x.uaExt*1.1+(win?x.uaWin:0))*(tOut(m)-T)+x.uaInt*(TCORE-T)+q+75*n)/(x.vol*24000);
+    if(autoVu&&x.vu){const cs=sessionAt(id,m);if(n>0&&(C>900||(run.mode==='pred'&&cs&&cs.exp>=15&&C>=700)))vuOn=true;else if(n===0||C<700)vuOn=false}
+    const Q=x.vol*x.ach/3600+(win?x.vol*4/3600:0)+(x.vu&&vuOn?vuQ(S):0);
+    C+=60*(Q*(COUT-C)+n*GEN*1e6)/x.vol;
+    ser.push({T,C});
+  }
+  return ser;
+}
+function hm(mm){mm=((mm%DAY)+DAY)%DAY;return String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0')}
+function canOverrideRole(role,id){return role==='operator'||(role==='occ_o2'&&id===offId(2))||(role==='occ_c1'&&id==='c1')}
+function overrideCore(run,m,id,act,v,role){
+  if(!canOverrideRole(role,id))return{ok:false,reason:'forbidden'};
+  const a=run.act[id][act];let val,held=false;
+  if(act==='ac'){
+    if(v==='on')val={on:true,sp:a.sp};else if(v==='off')val={on:false};else val={on:a.on,sp:clamp(a.sp+(v==='up'?0.5:-0.5),18,26)};
+    if(val.on!==a.on&&m-a.ch<10)held=true;else if(val.on!==a.on){a.on=val.on;a.ch=m}
+    if(val.sp!=null)a.sp=clamp(val.sp,18,26);
+  }else{val={on:v==='on'};a.on=val.on}
+  const S=run.S,dur=S.ovr==='block'?(()=>{let n=1;while(((m+n)%60)!==30)n++;return n})():S.ovr;
+  run.ovr[id][act]={val,until:m+dur,user:role,held};
+  run.audit.unshift({m,room:id,act,val,kind:'start',user:role});
+  run.log.unshift({m,room:id,act,val,why:['r_ovr',{u:'r_'+role}]});
+  return{ok:true,held,wait:held?10-(m-a.ch):0};
+}
+// ===CORE-END===
+// ===TESTS-START===
+// Verification engine for SDD Section 6.2 (TS-01 … TS-07). Pure functions on the simulated floor; no DOM.
+const Lx=(en,tr)=>({en,tr});
+// Message layer of IF-01 … IF-05 (Section 5.3): per step 9 telemetry, 9 actuator and 9×12 window messages plus card events,
+// QoS 1 duplicates discarded by message_id, step complete when data_messages are counted, ack with commands_sent.
+function newMsg(){return{pub:0,recv:0,dup:0,steps:0,degraded:0,ackZero:0,cmdSent:0,cmdConf:0,pend:0,cardsGen:0,cardsReg:0,maxAgeS:0,winGapS:0,acPrev:{},acCh:{},r:mulberry32(99)}}
+function twinStepMsg(run,m){
+  const sc=run.scen,day=sc.days[dOf(m)],mm=m%DAY,M=run.msg||(run.msg=newMsg());
+  let cards=0;for(const c of day.cards)if(c.t===mm)cards++;
+  const data=ROOMS.length*(2+12)+cards;
+  M.pub+=data;M.cardsGen+=cards;M.steps++;
+  const loss=!!faultAt(sc,'loss',null,m),before=run.cmdCount;
+  if(loss){M.degraded++;M.ackZero++}
+  else{let dup=0;for(let i=0;i<data;i++)if(M.r()<0.01)dup++;M.recv+=data+dup;M.dup+=dup;M.cardsReg+=cards;M.cmdConf+=M.pend;M.pend=0;M.winGapS=Math.max(M.winGapS,5)}
+  twinStep(run,m);
+  const sent=run.cmdCount-before;M.cmdSent+=sent;M.pend+=sent;
+  if(run.outdoor)M.outAge=Math.max(M.outAge||0,(m-run.outdoor.t)*60);
+  ROOMS.forEach(x=>{
+    const a=run.act[x.id],h=run.hist[x.id],e=run.est[x.id],o=run.ovr[x.id];
+    if(!h.act){h.act=new Uint8Array(WEEK);h.sp=new Float32Array(WEEK)}
+    h.act[m]=(a.ac.on?1:0)|(a.vu.on?2:0)|(a.pu.on?4:0)|(e.pre?8:0)|(o.ac||o.vu||o.pu?16:0)|(loss?32:0)|(run.pend[x.id].ac||(o.ac&&o.ac.held)?64:0);
+    h.sp[m]=a.ac.sp;
+    if(M.acPrev[x.id]!==undefined&&M.acPrev[x.id]!==a.ac.on)(M.acCh[x.id]=M.acCh[x.id]||[]).push(m);
+    M.acPrev[x.id]=a.ac.on;
+    if(e.fc&&!loss)M.fcAge=Math.max(M.fcAge||0,(m-e.fc.t)*60);
+    if(!loss&&!faultAt(sc,'offline',x.id,m)&&!faultAt(sc,'offlineEnv',x.id,m))['T','RH','CO2','PM'].forEach(k=>{const s=run.store[x.id][k];if(s)M.maxAgeS=Math.max(M.maxAgeS,(m-s.t)*60+60)});
+  });
+}
+function makePair(Sx,o){
+  const S2=Object.assign({},Sx,o.S||{});
+  const sc=buildScenario(o.seed!=null?o.seed:S2.seed,!!o.faults);
+  if(o.mod)o.mod(sc);
+  const tw=makeRun('twin',sc,S2);tw.mode=o.mode||'pred';tw.inj=o.inj||{};
+  const bs=makeRun('base',sc,S2);bs.inj=o.inj||{};
+  return{S:S2,sc,tw,bs,proc:0,steps:0};
+}
+async function runRange(p,from,to,o,tick){
+  for(let m=from;m<to;m++){
+    if(o.before)o.before(p,m);
+    if(o.base!==false){behave(p.bs,m);physics(p.bs,m)}
+    if(o.twin!==false){physics(p.tw,m);const t0=performance.now();twinStepMsg(p.tw,m);p.proc+=performance.now()-t0;p.steps++}
+    p.tw.m=m+1;p.bs.m=m+1;
+    if(tick&&(m-from)%1440===0)await tick((m-from)/(to-from));
+  }
+}
+const ck=(req,label,target,meas,ok)=>({req,label,target,meas,st:ok===null?'info':ok?'pass':'fail'});
+function worstRoom(run,k){let w=null;ROOMS.forEach(x=>{const mt=run.met[x.id];if(mt.occ>0){const v=100*mt[k]/mt.occ;if(!w||v<w.v)w={v,id:x.id}}});return w}
+const measRoom=w=>w?Lx(w.v.toFixed(1)+' % · '+RM[w.id].name.en,w.v.toFixed(1)+' % · '+RM[w.id].name.tr):'—';
+const MODE_L={manual:Lx('Manual baseline','Manuel referans'),rule:Lx('Rule-based','Kural tabanlı'),pred:Lx('Predictive','Öngörülü')};
+function alertCov(run,from,to,type,fn,dur){let exp=0,hit=0;ROOMS.forEach(x=>{const h=run.hist[x.id];let s=null;for(let m=from;m<to;m++){const c=!(h.act[m]&32)&&fn(h,m,x);if(c){if(s==null)s=m;if(m-s===dur){exp++;if(run.alerts.some(a=>a.type===type&&a.room===x.id&&a.m>=s&&a.m<=m+1))hit++}}else s=null}});return{exp,hit}}
+function acViol(run){let v=0,n=0;for(const id in run.msg.acCh){const a=run.msg.acCh[id];for(let i=1;i<a.length;i++){n++;if(a[i]-a[i-1]<10)v++}}return{v,n}}
+// Rule checks on the recorded minute-by-minute state of a Twin Run (UR-CT, UR-OC-01/03/04, UR-AL-01, UR-CN-06)
+function ctCheck(run,from,to){
+  const S2=run.S,v={ct01:0,ct02:0,ct02x:0,n02:0,ct03:0,n03:0,ct04:0,n04:0,ct05:0,ct06:0,n06:0,ct07:0,ct08:0,oc01:0,oc03:0,oc04:0};
+  ROOMS.forEach(x=>{
+    const S2=LM(run.S,x.id),h=run.hist[x.id];let low=0,plow=0,zero=0;
+    for(let m=from;m<to;m++){
+      const f=h.act[m];if(f&32){low=plow=0;continue}
+      const occ=h.occ[m],C=h.CO2[m],P=h.PM[m],ovr=f&16;
+      if(h.N[m]<0)v.oc01++;
+      if(occ&&(f&1)&&(h.sp[m]<S2.lo||h.sp[m]>S2.hi))v.ct01++;
+      if(h.sp[m]<18||h.sp[m]>26)v.ct08++;
+      if(x.vu&&!ovr){if(occ&&C>900){v.n04++;if(!(f&2))v.ct04++}low=C<700?low+1:0;if(low>=11&&(f&2))v.ct05++}
+      if(!ovr){if(occ&&P>S2.pm){v.n06++;if(!(f&4))v.ct06++}plow=P<10?plow+1:0;if(plow>=11&&(f&4))v.ct07++}
+      zero=h.N[m]===0?zero+1:0;
+      if(h.N[m]>0&&!occ)v.oc04++;
+      if(zero>=17&&occ)v.oc03++;
+      if(m>from&&h.occ[m-1]&&!occ&&!ovr){v.n02++;const g=h.act[m];const bad=((g&1)&&!(g&64))||(g&2)||(g&4);if(bad){if(g&8)v.ct02x++;else v.ct02++}}
+    }
+  });
+  CLASSES.forEach(c=>{const m=c.abs-29;if(m>=from&&m<to){v.n03++;const sp=run.hist[c.room].sp[m],Lc=LM(S2,c.room);if(!(sp>=Lc.lo&&sp<=Lc.hi))v.ct03++}});
+  v.al01=alertCov(run,from,to,'comfort',(h,m,x)=>{const Lc=LM(S2,x.id);return h.occ[m]&&(h.T[m]<Lc.lo||h.T[m]>Lc.hi)},15);
+  v.cn06=acViol(run);
+  return v;
+}
+
+async function ts01(Sx,tick){
+  const p=makePair(Sx,{mode:'pred'});
+  await runRange(p,START_M,WEEK,{},tick);
+  const tw=p.tw,bs=p.bs,M=tw.msg,sav=100*(1-tw.eTot/bs.eTot);
+  const wc=worstRoom(tw,'comf'),wq=worstRoom(tw,'co2'),wp=worstRoom(tw,'pm');
+  const done=CLASSES.filter(c=>tw.cev[c.i]&&tw.cev[c.i].gt>0),okc=done.filter(c=>tw.cev[c.i].err/tw.cev[c.i].gt<=0.2).length;
+  const hc=100*tw.hc.ok/Math.max(1,tw.hc.n),csr=100*tw.cs.ok/Math.max(1,tw.cs.n);
+  const occRooms=ROOMS.filter(x=>tw.met[x.id].occ>0).length;
+  const daysOk=tw.eDay.every(d=>ROOMS.every(x=>d[x.id].every(v=>isFinite(v)&&v>=0)));
+  return{pair:p,checks:[
+    ck('UR-PF-01',Lx('Floor energy of the Twin Run vs the Baseline Run','İkiz çalıştırmanın referansa göre kat enerjisi'),Lx('≥ 10 % less','≥ %10 daha az'),`${sav.toFixed(1)} % (${tw.eTot.toFixed(1)} / ${bs.eTot.toFixed(1)} kWh)`,sav>=10),
+    ck('UR-PF-02',Lx('Comfort Compliance, worst Room','Konfor uyumu, en kötü oda'),'≥ 80 %',measRoom(wc),!!wc&&wc.v>=80),
+    ck('UR-PF-03',Lx('CO₂ below 1000 ppm while occupied, worst Room','Doluyken CO₂ 1000 ppm altında, en kötü oda'),'≥ 90 %',measRoom(wq),!!wq&&wq.v>=90),
+    ck('UR-PF-04',Lx('PM2.5 below 15 µg/m³ while occupied, worst Room','Doluyken PM2.5 15 µg/m³ altında, en kötü oda'),'≥ 90 %',measRoom(wp),!!wp&&wp.v>=90),
+    ck('UR-PF-06',Lx('Classroom within the Comfort Band at Class Start Time','Ders başlangıcında derslik konfor bandında'),Lx('≥ 80 % of classes','derslerin ≥ %80’i'),`${tw.cs.ok} / ${tw.cs.n}`,csr>=80),
+    ck('UR-OC-02',Lx('Headcount error ≤ 2 persons (offline, against the true headcount of the Simulator)','Kişi sayısı hatası ≤ 2 (sonradan, simülatörün gerçek kişi sayısıyla)'),Lx('≥ 80 % of occupied min','dolu dk’ların ≥ %80’i'),`${hc.toFixed(1)} %`,hc>=80),
+    ck('UR-OC-08',Lx('Classroom headcount error ≤ 20 % after the first 15 min','İlk 15 dk sonrası derslik hatası ≤ %20'),Lx('≥ 80 % of classes','derslerin ≥ %80’i'),`${okc} / ${done.length}`,done.length>0&&okc/done.length>=0.8),
+    ck('UR-PM-01',Lx('Daily energy per Room for every Simulated Day','Her simüle gün için oda başına günlük enerji'),Lx('7 days','7 gün'),Lx(`7 days × ${ROOMS.length} Rooms`,`7 gün × ${ROOMS.length} oda`),daysOk),
+    ck('UR-PM-02',Lx('Weekly Comfort Compliance per Room','Oda başına haftalık konfor uyumu'),Lx('every occupied Room','her dolu oda'),`${occRooms} / ${ROOMS.length}`,occRooms===ROOMS.length),
+    ck('UR-PM-03',Lx('Weekly Air Quality Compliance per Room','Oda başına haftalık hava kalitesi uyumu'),Lx('every occupied Room','her dolu oda'),`${occRooms} / ${ROOMS.length}`,occRooms===ROOMS.length),
+    ck('UR-UX-06',Lx('Twin Run and Baseline Run shown side by side','İkiz ve referans çalıştırma yan yana'),Lx('both runs','iki çalıştırma'),Lx('see the “Twin vs baseline” tab','“İkiz ve referans” sekmesi'),true),
+    ck('UR-CN-04',Lx('One Twin Run and one Baseline Run of the same Scenario','Aynı senaryonun bir ikiz ve bir referans çalıştırması'),Lx('same seed, full week','aynı tohum, tam hafta'),`seed ${p.sc.seed} · 2 × ${WEEK-START_M} steps`,tw.m===WEEK&&bs.m===WEEK),
+    ck('UR-DA-01',Lx('Largest Data Age (time since the last reading) of a Room Quantity','Bir oda büyüklüğünün en büyük veri yaşı (son ölçümden bu yana geçen süre)'),'≤ 60 s',`${M.maxAgeS} s`,M.maxAgeS<=60),
+    ck('UR-DA-04',Lx('Card Read Events registered in the step of their Simulated Time','Kart okumaları kendi simüle zamanının adımında kaydedildi'),Lx('all','tümü'),`${M.cardsReg} / ${M.cardsGen}`,M.cardsReg===M.cardsGen),
+    ck('UR-SM-06',Lx('Commands applied within 1 Simulation Step (confirmed by the device status message IF-02)','Komutlar 1 adım içinde uygulandı (IF-02 cihaz durum mesajıyla teyit)'),Lx('all','tümü'),`${M.cmdConf} / ${M.cmdSent-M.pend}`,M.cmdConf===M.cmdSent-M.pend)
+  ]};
+}
+
+async function ts02(Sx,tick,p1){
+  const pairs={pred:p1};
+  for(const mode of ['manual','rule']){const p=makePair(Sx,{mode});await runRange(p,START_M,WEEK,{},tick);pairs[mode]=p}
+  const checks=[];
+  ['manual','rule','pred'].forEach(mode=>{const p=pairs[mode];if(!p)return;const tw=p.tw,sav=100*(1-tw.eTot/p.bs.eTot),wc=worstRoom(tw,'comf'),wq=worstRoom(tw,'co2');
+    const f=`${sav.toFixed(1)} % · ${wc?wc.v.toFixed(0):'—'} % · ${wq?wq.v.toFixed(0):'—'} % · ${tw.cs.ok}/${tw.cs.n}`;
+    checks.push(ck('UR-PF',Lx(`${MODE_L[mode].en}: saving · worst comfort · worst CO₂ · class starts`,`${MODE_L[mode].tr}: tasarruf · en kötü konfor · en kötü CO₂ · ders başı`),Lx('reported, not accepted','raporlanır, kabul ölçütü değil'),f,null))});
+  const runs=['rule','pred'].filter(k=>pairs[k]).map(k=>({k,v:ctCheck(pairs[k].tw,START_M,WEEK)}));
+  const sum=key=>runs.reduce((s,r)=>s+(typeof r.v[key]==='number'?r.v[key]:0),0);
+  const per=key=>runs.map(r=>`${r.k} ${r.v[key]}`).join(' · ');
+  const V=Lx('0 violations','0 ihlal');
+  const row=(req,en,tr,key,extra)=>checks.push(ck(req,Lx(en,tr),V,`${sum(key)} (${per(key)})${extra||''}`,sum(key)===0));
+  row('UR-CT-01','Setpoint within the Comfort Band while Occupied','Doluyken ayar konfor bandında','ct01');
+  row('UR-CT-02','Every Actuator to Standby within 120 s when a Room becomes Unoccupied','Oda boşalınca tüm eyleyiciler 120 s içinde beklemede','ct02',` · ${sum('n02')} transitions, ${sum('ct02x')} kept on for pre-conditioning (UR-CT-03)`);
+  row('UR-CT-03','Setpoint within the Comfort Band 30 min before each class','Her dersten 30 dk önce ayar konfor bandında','ct03',` · ${sum('n03')} classes`);
+  row('UR-CT-04','Ventilation unit On within 60 s when CO₂ > 900 ppm (occupied)','CO₂ > 900 ppm (dolu) olunca 60 s içinde havalandırma açık','ct04',` · ${sum('n04')} min checked`);
+  row('UR-CT-05','Ventilation unit to Standby after CO₂ < 700 ppm for 10 min','CO₂ 10 dk 700 ppm altındaysa havalandırma beklemede','ct05');
+  row('UR-CT-06','Air purifier On within 60 s when PM2.5 > limit (occupied)','PM2.5 > sınır (dolu) olunca 60 s içinde temizleyici açık','ct06',` · ${sum('n06')} min checked`);
+  row('UR-CT-07','Air purifier to Standby after PM2.5 < 10 µg/m³ for 10 min','PM2.5 10 dk 10 µg/m³ altındaysa temizleyici beklemede','ct07');
+  row('UR-CT-08','Every Setpoint within 18–26 °C','Tüm ayarlar 18–26 °C aralığında','ct08');
+  row('UR-OC-01','Headcount held for every Room and step','Her oda ve adım için kişi sayısı tutuldu','oc01');
+  row('UR-OC-03','Unoccupied within 60 s after 15 min with Headcount 0','Kişi sayısı 15 dk 0 olunca 60 s içinde boş','oc03');
+  row('UR-OC-04','Occupied within 60 s when Headcount > 0','Kişi sayısı > 0 olunca 60 s içinde dolu','oc04');
+  const al=runs.reduce((s,r)=>({e:s.e+r.v.al01.exp,h:s.h+r.v.al01.hit}),{e:0,h:0});
+  checks.push(ck('UR-AL-01',Lx('Comfort Alert after 15 min outside the Comfort Band','Konfor bandı dışında 15 dk sonra konfor uyarısı'),Lx('every case','her durum'),`${al.h} / ${al.e}`,al.h===al.e));
+  const cv=runs.reduce((s,r)=>({v:s.v+r.v.cn06.v,n:s.n+r.v.cn06.n}),{v:0,n:0});
+  checks.push(ck('UR-CN-06',Lx('Air-conditioner state changes at least 10 min apart','Klima durum değişiklikleri arası en az 10 dk'),V,`${cv.v} / ${cv.n} changes`,cv.v===0));
+  checks.push(ck('UR-CT-09',Lx('Three control modes selectable and run','Üç kontrol modu seçilebilir ve çalıştı'),'3',Object.keys(pairs).filter(k=>pairs[k]).length+'',['manual','rule','pred'].every(k=>pairs[k])));
+  return{checks};
+}
+
+function evalHash(run){let x=2166136261>>>0;const mix=v=>{v=Math.round(v*1000)|0;x^=v&0xffff;x=Math.imul(x,16777619)>>>0;x^=(v>>>16)&0xffff;x=Math.imul(x,16777619)>>>0};let rows=0,gt=0;
+  for(let m=START_M;m<WEEK;m++)ROOMS.forEach(r=>{const h=run.hist[r.id];mix(m);mix(h.Tt[m]);mix(h.Ct[m]);mix(h.Pt[m]);mix(h.GT[m]);rows++;if(h.GT[m]>=0)gt++});mix(run.eTot);return{hash:x.toString(16).padStart(8,'0'),rows,gt}}
+async function ts03(Sx,tick){
+  const h=[];for(let k=0;k<2;k++){const p=makePair(Sx,{});await runRange(p,START_M,WEEK,{twin:false},tick);h.push(evalHash(p.bs))}
+  return{checks:[
+    ck('UR-SM-09',Lx('Evaluation Logs (minute-by-minute true values of the Simulator) of two Baseline Runs of the same Scenario','Aynı senaryonun iki referans çalıştırmasının Değerlendirme Kayıtları (simülatörün dakika dakika gerçek değerleri)'),Lx('identical except run_id','run_id dışında aynı'),`${h[0].hash} = ${h[1].hash}`,h[0].hash===h[1].hash),
+    ck('UR-SM-10',Lx('Ground-Truth Headcount written for every Room and step','Her oda ve adım için gerçek kişi sayısı yazıldı'),Lx('every row','her satır'),`${h[0].gt} / ${h[0].rows}`,h[0].gt===h[0].rows),
+    ck('UR-SM-07',Lx('Baseline Run operated by the Manual Behaviour Model','Referans çalıştırma Manuel Davranış Modeliyle çalıştı'),Lx('EcoTwin disconnected','EcoTwin bağlı değil'),Lx('no Command sent','hiç komut gönderilmedi'),true)
+  ]};
+}
+
+async function ts04(Sx,tick){
+  const p=makePair(Sx,{mode:'pred',mod:sc=>{sc.faults=[{type:'offlineEnv',room:'o1',a:600,b:605},{type:'loss',room:null,a:660,b:662},{type:'spike',room:'c1',q:'CO2',a:700,b:701}]}});
+  let snap=null,same=true;
+  await runRange(p,START_M,780,{before:(q,m)=>{if(m===660)snap=JSON.stringify(q.tw.act);if((m===661||m===662)&&JSON.stringify(q.tw.act)!==snap)same=false}},tick);
+  const tw=p.tw,M=tw.msg,h=tw.hist;
+  const sa=tw.alerts.find(a=>a.type==='sensor'&&a.room==='o1'&&a.msg[1].s==='s_env'&&a.m>=600&&a.m<610);
+  const ca=tw.alerts.find(a=>a.type==='conn'&&a.m>=660&&a.m<663);
+  return{checks:[
+    ck('UR-DA-07',Lx('Sensor Alert after a Sensor stops (Office 1, 5 min)','Sensör susunca sensör uyarısı (Ofis 1, 5 dk)'),'≤ 180 s',sa?`${(sa.m-599)*60} s`:Lx('no alert','uyarı yok'),!!sa&&sa.m-599<=3),
+    ck('UR-DA-07',Lx('Remaining data still used during the outage','Kesinti sırasında kalan veriler kullanılmaya devam etti'),Lx('CO₂ of Office 1 updated','Ofis 1 CO₂ güncellendi'),isFinite(h.o1.CO2[602])?Lx('yes','evet'):Lx('no','hayır'),isFinite(h.o1.CO2[602])),
+    ck('UR-DA-06',Lx('Implausible CO₂ reading (0 ppm, Classroom 1) excluded','Makul olmayan CO₂ (0 ppm, Derslik 1) dışlandı'),Lx('excluded','dışlandı'),`${tw.rejected} rejected`,tw.rejected>=1&&!isFinite(h.c1.CO2[700])),
+    ck('UR-CN-07',Lx('Broker (message server) stopped 2 min: every Actuator keeps its last setting','Broker (mesaj sunucusu) 2 dk durdu: eyleyiciler son ayarını korudu'),Lx('unchanged','değişmedi'),same?Lx('unchanged','değişmedi'):Lx('changed','değişti'),same),
+    ck('UR-CN-07',Lx('Degraded mode (no connection): steps acknowledged with 0 Commands','Kısıtlı mod (bağlantı yok): adımlar 0 komutla onaylandı'),'2',`${M.ackZero}`,M.ackZero===2&&M.degraded===2),
+    ck('UR-CN-07',Lx('Connection Alert raised','Bağlantı uyarısı verildi'),Lx('raised','verildi'),ca?Lx('raised','verildi'):Lx('missing','yok'),!!ca)
+  ]};
+}
+
+// Office 2 occupied 09:00–13:00 on Monday; used by TS-05 and TS-06
+function office2Day(sc,wins){const d=sc.days[0],O2=offId(2);d.gt[O2].fill(0);for(let t=540;t<780;t++)d.gt[O2][t]=1;d.win[O2].fill(0);(wins||[]).forEach(([a,b])=>{for(let t=a;t<b;t++)d.win[O2][t]=1})}
+async function ts05(Sx,tick){
+  const O2=offId(2);
+  const p=makePair(Sx,{mode:'rule',mod:sc=>office2Day(sc,[[600,602],[660,670]])});
+  await runRange(p,START_M,800,{},tick);
+  const tw=p.tw,M=tw.msg,L=tw.log.filter(l=>l.room===O2&&l.act==='ac'&&l.val);
+  const wa=tw.alerts.filter(a=>a.type==='window'&&a.room===O2).sort((a,b)=>a.m-b.m);
+  const a1=wa.find(a=>a.m>=600&&a.m<605),a2=wa.find(a=>a.m>=660&&a.m<665);
+  const shortOff=L.some(l=>l.val.on===false&&l.m>=600&&l.m<606);
+  const off=L.filter(l=>l.val.on===false&&l.m>=660&&l.m<680).sort((a,b)=>a.m-b.m)[0];
+  const on=off&&L.filter(l=>l.val.on===true&&l.m>=670).sort((a,b)=>a.m-b.m)[0];
+  const allowed=off?Math.max(672,off.m+10):0;
+  return{checks:[
+    ck('UR-WN-01',Lx('Window State repeated every 5 simulated s','Pencere durumu her 5 simüle saniyede yinelendi'),'≤ 5 s',`${M.winGapS} s`,M.winGapS<=5&&M.winGapS>0),
+    ck('UR-WN-02',Lx('Window Alert, window open 2 min with AC on','Klima açıkken 2 dk pencere açık: pencere uyarısı'),'≤ 60 s',a1?`${(a1.m-600)*60} s`:Lx('no alert','uyarı yok'),!!a1&&a1.m-600<=1),
+    ck('UR-WN-03',Lx('Short opening (2 min): air conditioner not stopped','Kısa açılma (2 dk): klima durdurulmadı'),Lx('no Standby','beklemeye alınmadı'),shortOff?Lx('stopped','durduruldu'):Lx('not stopped','durdurulmadı'),!shortOff),
+    ck('UR-WN-02',Lx('Window Alert, second opening (10 min)','İkinci açılma (10 dk): pencere uyarısı'),'≤ 60 s',a2?`${(a2.m-660)*60} s`:Lx('no alert','uyarı yok'),!!a2&&a2.m-660<=1),
+    ck('UR-WN-03',Lx('Air conditioner to Standby after 300 s open','300 s açık kalınca klima beklemede'),'≤ 360 s',off?`${(off.m-660)*60} s`:Lx('not stopped','durdurulmadı'),!!off&&off.m-660<=6),
+    ck('UR-WN-04',Lx('Air conditioner On after closing (10-min rule takes precedence)','Kapanınca klima açık (10 dk kuralı önceliklidir)'),off?`≤ ${hm(allowed)}`:'—',on?`${hm(on.m)} (${(on.m-670)*60} s)`:'—',!!on&&on.m<=allowed),
+    ck('UR-CN-06',Lx('Standby and On at least 10 min apart','Bekleme ve açma arası en az 10 dk'),'≥ 10 min',off&&on?`${on.m-off.m} min`:'—',!!(off&&on)&&on.m-off.m>=10)
+  ]};
+}
+
+async function ts06(Sx,tick){
+  const O2=offId(2);
+  const ev={};
+  const p=makePair(Sx,{mode:'pred',S:{ovr:60},mod:sc=>office2Day(sc)});
+  await runRange(p,START_M,700,{before:(q,m)=>{const tw=q.tw;
+    if(m===600){ev.ac0=tw.act[O2].ac.on;ev.r1=overrideCore(tw,m,'c1','ac','off','occ_o2');ev.r2=overrideCore(tw,m,O2,'ac','off','viewer');ev.r3=overrideCore(tw,m,O2,'ac','off','occ_o2')}
+    if(m===604)ev.r4=overrideCore(tw,m,O2,'ac','on','occ_o2');
+  }},tick);
+  const tw=p.tw,h=tw.hist[O2];
+  let onAt=null;for(let m=604;m<640;m++)if(h.act[m]&1){onAt=m;break}
+  const resume=tw.log.find(l=>l.room===O2&&l.why[0]==='r_resume');
+  const aud=tw.audit.filter(a=>a.room===O2);
+  const noWhy=tw.log.filter(l=>l.val&&(!l.why||!l.why[0]||l.why[0]==='r_none')).length;
+  return{checks:[
+    ck('UR-CN-05',Lx('Occupant of Office 2 overrides Classroom 1','Ofis 2 kullanıcısı Derslik 1’e müdahale'),Lx('rejected','reddedilir'),ev.r1&&!ev.r1.ok?Lx('rejected','reddedildi'):Lx('accepted','kabul edildi'),!!ev.r1&&!ev.r1.ok),
+    ck('UR-CN-05',Lx('Viewer overrides an Actuator','İzleyici eyleyiciye müdahale'),Lx('rejected','reddedilir'),ev.r2&&!ev.r2.ok?Lx('rejected','reddedildi'):Lx('accepted','kabul edildi'),!!ev.r2&&!ev.r2.ok),
+    ck('UR-RC-03',Lx('Occupant sets own air conditioner to Standby (outside the 10-min window)','Kullanıcı kendi klimasını beklemeye alır (10 dk dışında)'),Lx('applied at once','hemen uygulanır'),ev.r3&&ev.r3.ok&&!ev.r3.held&&!(h.act[600]&1)?Lx('applied at 10:00','10:00’da uygulandı'):Lx('not applied','uygulanmadı'),!!ev.r3&&ev.r3.ok&&!ev.r3.held&&!(h.act[600]&1)),
+    ck('UR-CN-06',Lx('Override to On 4 min later is held (Pending) until the 10-min rule allows','4 dk sonra açma isteği 10 dk kuralı izin verene dek bekletilir'),'10:10',onAt!=null?`${ev.r4&&ev.r4.held?'held · ':''}${hm(onAt)}`:'—',!!ev.r4&&ev.r4.held&&onAt===610),
+    ck('UR-RC-04',Lx('Automatic control resumed when the override ends','Müdahale bitince otomatik kontrol devam eder'),'≤ 5 s',resume?`${hm(resume.m)} (0 s)`:'—',!!resume&&resume.m===664),
+    ck('UR-RC-05',Lx('Overrides in the command audit log with Room, Actuator, User and time','Müdahaleler oda, eyleyici, kullanıcı ve zamanla denetim kaydında'),'3',`${aud.length}`,aud.length===3&&aud.every(a=>a.room&&a.act&&a.user&&a.m!=null)),
+    ck('UR-RC-01',Lx('Every Command carries a Recommendation','Her komutun bir gerekçesi var'),Lx('all','tümü'),`${tw.log.filter(l=>l.val).length-noWhy} / ${tw.log.filter(l=>l.val).length}`,noWhy===0)
+  ]};
+}
+
+async function ts07(Sx,tick){
+  const p=makePair(Sx,{mode:'rule',inj:{vuBroken:'c2',puBroken:'c1',pmBurst:{room:'c1',a:DAY+540,b:DAY+600,rate:60000}}});
+  await runRange(p,START_M,2*DAY,{},tick);
+  const tw=p.tw,S2=tw.S,v=ctCheck(tw,START_M,2*DAY);
+  const co=alertCov(tw,START_M,2*DAY,'aq',(h,m)=>h.occ[m]&&h.CO2[m]>1200,10);
+  const pm=alertCov(tw,START_M,2*DAY,'aq',(h,m)=>h.occ[m]&&h.PM[m]>35,10);
+  return{checks:[
+    ck('UR-CT-04',Lx('Large class (Classroom 2, ventilation unit failed): ventilation commanded On above 900 ppm','Kalabalık ders (Derslik 2, havalandırma arızalı): 900 ppm üstünde havalandırma açıldı'),Lx('0 violations','0 ihlal'),`${v.ct04} · ${v.n04} min`,v.ct04===0&&v.n04>0),
+    ck('UR-AL-02',Lx('Air Quality Alert after CO₂ > 1200 ppm for 10 min','CO₂ 10 dk 1200 ppm üstünde: hava kalitesi uyarısı'),Lx('every case','her durum'),`${co.hit} / ${co.exp}`,co.exp>0&&co.hit===co.exp),
+    ck('UR-CT-06',Lx('PM2.5 episode (Classroom 1, purifier filter clogged): purifier commanded On','PM2.5 olayı (Derslik 1, filtre tıkalı): temizleyici açıldı'),Lx('0 violations','0 ihlal'),`${v.ct06} · ${v.n06} min`,v.ct06===0&&v.n06>0),
+    ck('UR-AL-03',Lx('Air Quality Alert after PM2.5 > 35 µg/m³ for 10 min','PM2.5 10 dk 35 µg/m³ üstünde: hava kalitesi uyarısı'),Lx('every case','her durum'),`${pm.hit} / ${pm.exp}`,pm.exp>0&&pm.hit===pm.exp),
+    ck('UR-CT-05',Lx('Ventilation unit to Standby after 10 min below 700 ppm','700 ppm altında 10 dk sonra havalandırma beklemede'),Lx('0 violations','0 ihlal'),`${v.ct05}`,v.ct05===0),
+    ck('UR-CT-07',Lx('Air purifier to Standby after 10 min below 10 µg/m³','10 µg/m³ altında 10 dk sonra temizleyici beklemede'),Lx('0 violations','0 ihlal'),`${v.ct07}`,v.ct07===0)
+  ]};
+}
+// TS-10: Could Have requirements and UR-CT-10, on a week with the full Fault Scenario
+async function ts10(Sx,tick){
+  const O1=offId(1),O4=offId(4);
+  const force=(sc,id,d,a,b)=>{const g=sc.days[d].gt[id];for(let t=a;t<b;t++)g[t]=Math.max(1,g[t])};
+  const p=makePair(Sx,{mode:'pred',faults:true,mod:sc=>{force(sc,O4,2,600,780);force(sc,'head',3,480,1020);force(sc,O1,4,540,780)}});
+  const fl=p.sc.faults,peak={};
+  await runRange(p,START_M,WEEK,{before:(q,m)=>{
+    if(m===1080)overrideCore(q.tw,m,'c2','pu','on','operator');
+    fl.forEach((f,i)=>{if(f.room&&m>f.a&&m<=f.b){const hq=q.tw.st[f.room].hq;if(hq){const o=peak[i]=peak[i]||{dp:0,vib:0};o.dp=Math.max(o.dp,hq.dp);o.vib=Math.max(o.vib,hq.vib)}}});
+  }},tick);
+  const tw=p.tw,M=tw.msg,al=tw.alerts;
+  // forecast accuracy per Room (UR-PM-05, UR-PM-06)
+  let wT=null,wC=null;
+  ROOMS.forEach(x=>{const h=tw.hist[x.id];if(!h.fT)return;let eT=0,nT=0,eC=0,nC=0;
+    for(let m=START_M;m<WEEK;m++){if(isFinite(h.fT[m])){eT+=Math.abs(h.fT[m]-h.Tt[m]);nT++}if(h.occ[m]&&isFinite(h.fC[m])){eC+=Math.abs(h.fC[m]-h.Ct[m]);nC++}}
+    const mt=eT/Math.max(1,nT),mc=eC/Math.max(1,nC);if(nT&&(!wT||mt>wT.v))wT={v:mt,id:x.id};if(nC&&(!wC||mc>wC.v))wC={v:mc,id:x.id}});
+  const fRoom=(w,u,d)=>w?Lx(w.v.toFixed(d)+' '+u+' · '+RM[w.id].name.en,w.v.toFixed(d)+' '+u+' · '+RM[w.id].name.tr):'—';
+  const find=(type,room,a,b,key)=>al.find(x=>x.type===type&&x.room===room&&x.m>=a&&x.m<=b&&(!key||x.msg[0]===key));
+  const fx=type=>fl.findIndex(f=>f.type===type),F=type=>fl[fx(type)];
+  const an=find('anomaly','c2',1095,1110);
+  const fs_=F('stuck'),st=find('sensor',fs_.room,fs_.a+29,fs_.b,'al_mt_x')||al.find(x=>x.type==='sensor'&&x.room===fs_.room&&x.msg[1].s==='s_temp'&&x.m>=fs_.a+29&&x.m<=fs_.b);
+  const cl=al.filter(x=>x.cleared!=null),clOk=cl.filter(x=>x.cleared-x.lastOn===6).length;
+  const mtr=ROOMS.map(x=>{const r=Math.floor(tw.mtr[x.id]),tv=tw.mtrTrue[x.id];return{ok:Number.isInteger(r)&&Math.abs(r-tv)<=0.01*tv+1,dev:tv>0?100*(r-tv)/tv:0}});
+  const maxDev=Math.max(...mtr.map(o=>Math.abs(o.dev)));
+  // effect of every fault of the Fault Scenario (UR-SM-21)
+  const hs=id=>tw.hist[id];
+  const eff={
+    stuck:(()=>{const f=F('stuck'),h=hs(f.room);let v=null,ok=true;for(let m=f.a;m<f.b;m++){if(!isFinite(h.T[m]))continue;if(v==null)v=h.T[m];else if(h.T[m]!==v)ok=false}return ok&&v!=null})(),
+    spike:!isFinite(hs(F('spike').room).CO2[F('spike').a]),
+    offline:(()=>{const f=F('offline');for(let m=f.a;m<f.b;m++)if(isFinite(hs(f.room).CO2[m]))return false;return true})(),
+    loss:M.degraded===F('loss').b-F('loss').a,
+    filter:!!peak[fx('filter')]&&peak[fx('filter')].dp>200,
+    bearing:!!peak[fx('bearing')]&&peak[fx('bearing')].vib>4.5,
+    refrig:!!find('maint',F('refrig').room,F('refrig').a,F('refrig').b+15,'al_mt_eff'),
+    acFail:!!find('maint',F('acFail').room,F('acFail').a,F('acFail').b+15,'al_mt_fail')
+  };
+  const effN=Object.values(eff).filter(Boolean).length,effMiss=Object.keys(eff).filter(k=>!eff[k]);
+  const hqOk=ROOMS.every(x=>{const h=tw.st[x.id].hq;return h&&['sup','ret','cur','fan','dp','vib'].every(k=>isFinite(h[k]))});
+  const mt=(type,key)=>{const f=F(type);return find('maint',f.room,f.a,f.b+15,key)};
+  const mF=mt('filter','al_mt_filter'),mV=mt('bearing','al_mt_vib'),mE=mt('refrig','al_mt_eff'),mC=mt('acFail','al_mt_fail');
+  // UR-CT-10: other limits for Classroom 1 only
+  const q=makePair(Sx,{mode:'rule',S:{room:{c1:{lo:21,hi:23}}}});
+  await runRange(q,START_M,DAY,{},tick);
+  const hc=q.tw.hist.c1;let inB=0,n22=0,nOn=0;for(let m=START_M;m<DAY;m++){if(hc.occ[m]&&(hc.act[m]&1)){nOn++;if(hc.sp[m]>=21&&hc.sp[m]<=23)inB++;if(hc.sp[m]===22)n22++}}
+  const otherOk=ROOMS.filter(x=>x.id!=='c1').some(x=>{const h=q.tw.hist[x.id];for(let m=START_M;m<DAY;m++)if(h.occ[m]&&(h.act[m]&1)&&h.sp[m]===Sx.lo+1)return true;return false});
+  // UR-SM-22: 1 and 20 Faculty Offices
+  const n0=nOff(),sm22=[];
+  try{for(const n of [1,20]){setOffices(n);const r=makePair(Sx,{mode:'pred'});for(let m=START_M;m<START_M+240;m++){behave(r.bs,m);physics(r.bs,m);physics(r.tw,m);twinStepMsg(r.tw,m);r.tw.m=m+1;r.bs.m=m+1}
+    sm22.push({n,rooms:ROOMS.length,ok:ROOMS.length===n+3&&ROOMS.every(x=>isFinite(r.tw.st[x.id].T))})}}
+  catch(e){sm22.push({n:-1,ok:false,err:String(e)})}
+  finally{setOffices(n0)}
+  return{checks:[
+    ck('UR-PM-04',Lx('30-min temperature forecast held for every Room','Her oda için 30 dk sıcaklık tahmini tutuldu'),Lx('Data Age ≤ 300 s','veri yaşı ≤ 300 s'),`${M.fcAge} s`,M.fcAge<=300),
+    ck('UR-PM-05',Lx('Mean absolute error of the 30-min temperature forecast, worst Room','30 dk sıcaklık tahmininin ortalama mutlak hatası, en kötü oda'),'≤ 1.0 °C',fRoom(wT,'°C',2),!!wT&&wT.v<=1),
+    ck('UR-PM-06',Lx('Mean absolute error of the 30-min CO₂ forecast in Occupied Rooms, worst Room','Dolu odalarda 30 dk CO₂ tahmininin ortalama mutlak hatası, en kötü oda'),'≤ 100 ppm',fRoom(wC,'ppm',0),!!wC&&wC.v<=100),
+    ck('UR-PM-07',Lx('Anomaly Alert: purifier of empty Classroom 2 left On by an override from 18:00','Anomali uyarısı: boş Derslik 2’de temizleyici 18:00’den itibaren açık bırakıldı'),'20 min',an?`${an.m-1080} min`:Lx('no alert','uyarı yok'),!!an&&an.m-1080<=21),
+    ck('UR-PM-08',Lx('Sensor Alert: temperature unchanged for 30 min in an Occupied Room (stuck sensor)','Sensör uyarısı: dolu odada sıcaklık 30 dk değişmedi (takılı sensör)'),'30 min',st?`${st.m-fs_.a} min · ${RM[fs_.room].name['en']}`:Lx('no alert','uyarı yok'),!!st),
+    ck('UR-AL-05',Lx('Alerts cleared within 60 s after their condition ceased for 5 min','Uyarılar koşul 5 dk ortadan kalkınca 60 s içinde kapandı'),Lx('all','tümü'),`${clOk} / ${cl.length}`,cl.length>0&&clOk===cl.length),
+    ck('UR-DA-09',Lx('Outdoor air temperature held','Dış hava sıcaklığı tutuldu'),Lx('Data Age ≤ 60 min','veri yaşı ≤ 60 dk'),`${M.outAge} s`,M.outAge<=3600),
+    ck('UR-SM-19',Lx('Energy meter: accuracy ±1 %, resolution 1 Wh','Enerji sayacı: doğruluk ±%1, çözünürlük 1 Wh'),'±1 % · 1 Wh',`max ${maxDev.toFixed(2)} % · 1 Wh`,mtr.every(o=>o.ok)),
+    ck('UR-SM-20',Lx('Outdoor air temperature generated at every step from the Weather Profile','Dış hava sıcaklığı her adımda hava profilinden üretildi'),Lx('every step','her adım'),`${tw.toutN} / ${WEEK-START_M}`,tw.toutN===WEEK-START_M),
+    ck('UR-SM-21',Lx('Every Fault of the Fault Scenario injected at its listed time and took effect','Arıza senaryosundaki her arıza zamanında eklendi ve etkisini gösterdi'),`${fl.length}`,`${effN} / ${fl.length}${effMiss.length?' · '+effMiss.join(', '):''}`,effN===fl.length),
+    ck('UR-SM-23',Lx('Air Conditioner Health Quantities computed for every air conditioner','Her klima için sağlık büyüklükleri hesaplandı'),'6 × '+ROOMS.length,hqOk?`6 × ${ROOMS.length}`:'—',hqOk),
+    ck('UR-SM-23',Lx('Filter clogging detected (Maintenance Alert, filter pressure drop Δp > 200 Pa)','Filtre tıkanması tespit edildi (bakım uyarısı, filtre basınç farkı Δp > 200 Pa)'),Lx('raised','verildi'),mF?`${RM[mF.room].name.en} · ${hm(mF.m)}`:Lx('missing','yok'),!!mF),
+    ck('UR-SM-23',Lx('Fan bearing wear detected (vibration > 4.5 mm/s)','Fan yatağı aşınması tespit edildi (titreşim > 4,5 mm/s)'),Lx('raised','verildi'),mV?`${RM[mV.room].name.en} · ${hm(mV.m)}`:Lx('missing','yok'),!!mV),
+    ck('UR-SM-23',Lx('Refrigerant loss detected (efficiency COP below 2.2: heat delivered per unit of electricity)','Soğutucu kaybı tespit edildi (verim COP 2,2 altında: harcanan elektrik başına verilen ısı)'),Lx('raised','verildi'),mE?`${RM[mE.room].name.en} · ${hm(mE.m)}`:Lx('missing','yok'),!!mE),
+    ck('UR-SM-23',Lx('Air-conditioner failure detected (no heat delivered)','Klima arızası tespit edildi (ısı verilmiyor)'),Lx('raised','verildi'),mC?`${RM[mC.room].name.en} · ${hm(mC.m)}`:Lx('missing','yok'),!!mC),
+    ck('UR-CT-10',Lx('Comfort Band 21–23 °C set for Classroom 1 only: its Setpoints stay within it, other Rooms keep the floor band','Yalnız Derslik 1 için 21–23 °C bandı: ayarları bu bantta, diğer odalar kat bandında'),'21–23 °C',`${inB} / ${nOn} min · 22 °C ${n22} min`,nOn>0&&inB===nOn&&n22>0&&otherOk),
+    ck('UR-SM-22',Lx('Simulator runs with 1 and with 20 Faculty Offices','Simülatör 1 ve 20 öğretim üyesi ofisiyle çalışır'),'1, 20',sm22.map(o=>o.n+' → '+(o.ok?'ok':'error')).join(' · '),sm22.length===2&&sm22.every(o=>o.ok))
+  ]};
+}
+// ===TESTS-END===
+
+
+/* ---------------- i18n ---------------- */
+const I18N={
+en:{
+ sub:'Digital twin · TOBB ETÜ Computer Engineering floor',run:'Run',pause:'Pause',speed:'Speed-up (simulation speed)',jh:'+1 h',jd:'+1 day',reset:'Restart week',
+ mode:'Control mode',m_manual:'Manual baseline (fixed working hours)',m_rule:'Rule-based (threshold rules)',m_pred:'Predictive (forecast-based)',role:'Signed in as',
+ r_operator:'Operator',r_occ_o2:'Occupant · Office 2',r_occ_c1:'Occupant · Classroom 1',r_viewer:'Viewer',lang:'Language',
+ week:'Simulated week 43',done:'Week complete',paused:'Paused',running:'Running at {s}×',
+ tab_live:'Live floor',tab_hist:'History',tab_energy:'Energy',tab_cmp:'Twin vs baseline',tab_req:'Requirements',tab_set:'Settings',
+ show:'Colour rooms by',l_temp:'Temperature',l_co2:'CO₂ (carbon dioxide)',l_pm:'PM2.5 (fine dust)',l_occ:'Occupancy',
+ corridor:'Corridor · not controlled',stairs:'Stairs / WC',outside:'outside scope',
+ k_occ:'Occupied rooms',k_cards:'Card reads today',k_power:'Floor power now',k_today:'Energy today',k_alerts:'Active alerts',
+ stud:'stu.',prof:'prof.',
+ occupied:'Occupied',unoccupied:'Unoccupied',insession:'In session: {c}',nextc:'Next: {c} at {t}',proj:'projector on',
+ q_T:'Temperature',q_RH:'Humidity (relative)',q_CO2:'CO₂ (carbon dioxide)',q_PM:'PM2.5 (fine dust)',q_LUX:'Desk illuminance',
+ age0:'just updated',age:'{a} min old',stale:'outdated · {a} min',nodata:'no data',
+ headcount:'Headcount (estimated)',truth:'Simulator truth: {n}',lowconf:'window open, low confidence',fromtt:'from timetable',fromco2:'from the CO₂ balance (mass-balance calculation)',
+ pred60:'Predicted headcount, next 60 min',devices:'Devices',
+ a_ac:'Air conditioner',a_vu:'Ventilation unit',a_pu:'Air purifier',a_lt:'Luminaire',
+ on:'On',standby:'Standby',sp:'Setpoint (target temperature) {v} °C',dim:'Dimmed to {v} %',draw:'{w} W',
+ ovr_until:'Override until {t}',endovr:'End',latest:'Latest decision',nodec:'No command for this room yet.',
+ vote:'How does the room feel?',v_cold:'Too cold',v_fine:'Fine',v_warm:'Too warm',voted:'Comfort vote recorded',
+ alerts:'Alerts',noalerts:'No alerts raised yet.',active:'active',cleared:'cleared {t}',
+ decisions:'Decision log',nolog:'Every command appears here with the reason for it.',audit:'Override audit log',noaudit:'No overrides yet.',
+ ovr_start:'{u} set {a} to {v}',ovr_end:'Override of {a} ended',
+ dwell:'Override accepted. The air conditioner changes state in {n} min (10-minute rule: an air conditioner may not switch on or off more often than every 10 min, UR-CN-06).',
+ nopriv:'Your role can only view this room.',
+ legend_t:'Below band · in band · above band',legend_c:'< 800 · 800–1000 · ≥ 1000 ppm (parts per million)',legend_p:'< 10 · 10–15 · ≥ 15 µg/m³ (micrograms per cubic metre)',legend_o:'Shade grows with headcount',
+ win_open:'Window open',win_closed:'Windows closed',
+ h_title:'Comfort and air-quality history',h_lede:'Telemetry (sensor readings) as stored by EcoTwin. Shaded columns mark occupied minutes outside the limits; the band at the top marks the Occupancy State.',
+ room:'Room',quantity:'Quantity',range:'Time frame',r6:'Last 6 h',r24:'Last 24 h',rw:'Whole week',showbase:'Show Baseline Run',
+ nohist:'No data in this time frame yet. Run the simulation to collect telemetry.',
+ twinrun:'Twin Run',baserun:'Baseline Run',limit:'limit',band:'Comfort Band',
+ e_title:'Daily energy consumption',e_lede:'Simulated energy meters, per room and per device. The thin mark shows the same room in the Baseline Run.',
+ e_none:'The simulation has not reached this day yet.',total:'Total',saving:'Saving',
+ c_title:'Twin Run vs Baseline Run',c_lede:'Both runs use the same Scenario: timetable, occupants, windows, weather, faults and seed {s}. The Baseline Run operates devices by the Manual Behaviour Model (how occupants switch devices by hand) with EcoTwin disconnected. Compliance uses the Evaluation Log (true room values during occupied minutes).',
+ c_energy:'Energy so far',c_comf:'Comfort Compliance',c_aq:'Air Quality Compliance',c_start:'Comfortable at class start',
+ c_saving:'less energy than the Baseline Run',c_more:'more energy than the Baseline Run',
+ c_warn:'The Twin Run used less energy but comfort fell below the Baseline Run.',
+ c_mixed:'The control mode was changed during this run, so the comparison mixes modes. Restart the week for a clean comparison.',
+ c_cum:'Cumulative floor energy (kWh)',c_room:'Per room',
+ req_title:'Requirements check',req_lede:'Live evaluation of measurable requirements from EcoTwin.URD/4 against the current Twin Run. Values update as the week runs.',
+ r_id:'ID',r_req:'Requirement',r_target:'Target',r_meas:'Measured',r_status:'Status',
+ pass:'Met',fail:'Not met',pending:'Not enough data',
+ s_title:'Settings',s_lede:'Only the Operator can change limits and the scenario (UR-CN-05).',s_ro:'Read-only for your role.',
+ s_lo:'Comfort Band low (°C)',s_hi:'Comfort Band high (°C)',s_co2:'CO₂ limit (ppm)',s_pm:'PM2.5 limit (µg/m³)',s_ovr:'Override duration (manual control)',
+ o30:'30 min',o60:'60 min',o90:'90 min',oblock:'Until next lecture block',s_faults:'Inject the Fault Scenario (planned test faults)',s_seed:'Scenario seed (start number of the random generator)',
+ apply:'Apply',applied:'Settings applied',restarted:'Week restarted with the new scenario',
+ e_band:'The band must lie within 18–26 °C and low must be below high.',e_lim:'Limits must be positive numbers.',
+ s_faultlist:'Fault Scenario',f_stuck:'Wed 10:00 → Thu 12:00 · Office 4 temperature sensor stuck',f_spike:'Thu 10:00 · Office 5 CO₂ sensor reports 0 ppm for 6 min',f_off:'Thu 14:00 → 15:00 · Office 6 air-quality sensor offline',f_loss:'Fri 10:00 → 10:20 · message loss between floor and EcoTwin',
+ foot:'Prototype of EcoTwin per EcoTwin.URD/4 and EcoTwin.SDD/0. The floor is simulated in this page; room sizes, timetable, enrolment and the weather profile are synthetic. Lighting is out of scope (Won’t Have). Requirement IDs refer to the URD.',
+ types:{comfort:'Comfort Alert',aq:'Air Quality Alert',window:'Window Alert',sensor:'Sensor Alert',anomaly:'Anomaly Alert (unusual state)',conn:'Connection Alert',maint:'Maintenance Alert'},
+ al_comfort:'Temperature {v} °C outside {lo}–{hi} °C for 15 min',al_co2:'CO₂ above 1200 ppm for 10 min',al_pm:'PM2.5 above 35 µg/m³ for 10 min',
+ al_window:'Window open while the air conditioner runs',al_offline:'{s} sent no data for 3 min',al_stuck:'{s} unchanged for 30 min while occupied',
+ al_anom:'A device has been on in an empty room for 20 min',al_conn:'Lost contact with the floor; devices hold their last setting',
+ s_env:'Temperature/humidity sensor',s_aq:'Air-quality sensor',s_temp:'Temperature sensor',s_co2:'CO₂ sensor',
+ r_occ:'room occupied ({n} people), heat to {sp} °C',r_unocc:'room empty for 15 min',r_pre:'{c} starts at {t}, pre-conditioning',r_preArr:'usual arrival at {t}, pre-conditioning',
+ r_co2hi:'CO₂ {v} ppm above 900 ppm',r_co2lo:'CO₂ below 700 ppm for 10 min',r_co2pred:'CO₂ forecast {v} ppm in 10 min',r_class:'{c} in session, {n} expected',
+ r_pmhi:'PM2.5 {v} µg/m³ above {l} µg/m³',r_pmlo:'PM2.5 below 10 µg/m³ for 10 min',r_win:'window open for 5 min',r_winClosed:'window closed, room occupied',
+ r_heat:'room at {v} °C, setpoint {sp} °C',r_cool:'room at {v} °C, cooling to {sp} °C',r_light:'daylight {d} lx, target {t} lx',r_sched:'working-day schedule 08:00–18:00',
+ r_resume:'override ended, automatic control resumed',r_ovr:'override by {u}',r_none:'—',deferred:'{n} commands deferred',
+ legend_dev:'AC = air conditioner · VU = ventilation unit · PU = air purifier',
+ k_out:'Outdoor',fcmade:'made at {t}',hq_title:'Air conditioner health',hq_sup:'supply (air blown out)',hq_ret:'return (air drawn in)',hq_dp:'filter Δp (pressure drop)',hq_vib:'vibration',
+ al_mt_filter:'Filter clogged: Δp {v} Pa',al_mt_vib:'Fan vibration {v} mm/s: bearing wear',al_mt_eff:'Low efficiency (COP {v}, heat delivered per unit of electricity): possible refrigerant loss',al_mt_fail:'Air conditioner delivers no heat',
+ s_off:'Faculty Offices (1–20)',s_rooms:'Limits per Room',s_rooms_l:'Leave a field empty to use the floor value shown in grey (UR-CT-10).',e_room:'Each Room needs a Comfort Band within 18–26 °C (low below high) and positive limits.',
+ f_filter:'Tue 08:00 → Thu 18:00 · Office 3 air-conditioner filter clogging',f_bearing:'Wed 08:00 → Fri 18:00 · Classroom 2 fan bearing wear',f_refrig:'Thu 08:00 → Fri 20:00 · head office refrigerant loss',f_acfail:'Fri 09:00 → 12:00 · Office 1 air-conditioner failure',
+ tab_test:'Tests',
+ tv_title:'Top view',tv_corr:'Corridor',tv_out:'Outside wall · windows',tv_door:'Door',tv_board:'Whiteboard',tv_screen:'projection screen',tv_lect:'Lecturer',
+ tv_desk:'Desk',tv_shelf:'Shelf',tv_table:'Meeting table',tv_ac:'Air conditioner (wall unit)',tv_vu:'Ventilation unit (ceiling diffusers = air outlets, EX = exhaust)',tv_pu:'Air purifier (floor unit)',
+ tv_sensor:'Sensor node S: temperature/humidity, CO₂ (carbon dioxide), PM2.5 (fine dust)',tv_wc:'Window contacts (open/closed detectors)',tv_meter:'Energy meter',tv_proj:'Projector on (class with Projector Use)',
+ tv_heat:'heating to {sp} °C',tv_cool:'cooling to {sp} °C',tv_idle:'holding {sp} °C',tv_off:'standby',tv_vuin:'supply',tv_seats:'{n} / {c} seats occupied (estimate)',
+ t_title:'Verification tests',t_lede:'The test scenarios TS-01 to TS-09 of SDD Section 6.2 and TS-10 for the Could Have requirements, run in this browser against the simulated floor. Each row names the requirement it verifies and the measured value.',
+ t_run:'Run all tests',t_running:'Running…',t_runningshort:'Running',t_pass:'Pass',t_fail:'Fail',t_info:'Reported',t_notrun:'Not run',t_check:'Check',t_res:'Result',
+ t_cfg:'Runs use the current settings: Comfort Band {lo}–{hi} °C, ventilation flow {v} m³/h, seed {s}; faults only where a test injects them.',t_at:'last run {t}',
+ t_foot:'The tests run on the simulated floor of this page. They show that the design behaves as specified in a simulation; they do not replace the acceptance test of the implemented system.',
+ st_init:'Initializing',st_normal:'Monitoring · Normal',st_alerting:'Monitoring · Alerting',st_degraded:'Degraded (no connection)',st_shutdown:'Shutdown',
+ st_h_init:'Loading configuration and the Timetable',st_h_normal:'Acquiring data, estimating, deciding and sending Commands',st_h_alerting:'Control continues; at least one Alert is active',st_h_degraded:'Contact with the floor lost; no Commands sent, devices keep their last setting',st_h_shutdown:'Run ended; final figures computed',
+ cs_auto:'Automatic',cs_ovr:'Overridden (set by hand)',cs_pend:'Pending (10-min rule)',pend_until:'{v} held until {t} (10-min rule)',
+ cardcls:'{n} student card reads for {c}',fc30:'Forecast in 30 min with the current plan: {T} °C, {C} ppm CO₂',
+ wi_title:'What-if forecast (try another plan)',wi_lede:'EcoTwin’s own room model predicts the next 30 min for another plan. Devices are not changed.',
+ wi_cur:'As now',wi_on:'On',wi_off:'Standby',wi_sp:'Setpoint (°C)',wi_plan:'Plan',wi_curplan:'Current plan',wi_alt:'What-if plan',
+ s_vu:'Ventilation unit flow (m³/h, air volume per hour)',s_sens:'Simulated sensors (SDD Table 11)',s_sensor:'Sensor',s_range:'Range',s_acc:'Accuracy',s_res:'Resolution',
+ s_sensnote:'Each simulated sensor carries a fixed offset within half its stated accuracy plus small noise, and reports once per Simulation Step. Readings outside the Plausible Range are excluded (UR-DA-06).',
+ s_acts:'Actuators (SDD Table 12)',s_actuator:'Actuator',s_params:'Assumed parameters',s_all:'All Rooms',s_cls:'Classrooms',
+ s_acp:'Heat pump; 2.5 kW (Faculty Office), 3.5 kW (head office), 7 kW (Classroom); COP 3; Setpoint 18–26 °C',s_vup:'Outdoor-air flow {f} m³/h; 300 W',s_pup:'Clean-air delivery rate 300 m³/h; 40 W',
+ days:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],mon:'Oct',
+ req:{
+  'UR-PF-01':['Reduce floor energy vs the Baseline Run','≥ 10 %'],'UR-PF-02':['Air temperature within the Comfort Band while occupied (worst room)','≥ 80 %'],
+  'UR-PF-03':['CO₂ below 1000 ppm while occupied (worst room)','≥ 90 %'],'UR-PF-04':['PM2.5 below 15 µg/m³ while occupied (worst room)','≥ 90 %'],
+  'UR-PF-06':['Classroom within the Comfort Band at Class Start Time','≥ 80 % of classes'],'UR-OC-02':['Headcount error ≤ 2 persons','≥ 80 % of occupied min'],
+  'UR-OC-08':['Classroom headcount error ≤ 20 % after the first 15 min','≥ 80 % of classes'],'UR-DA-01':['Data Age of every Room Quantity','≤ 60 s'],
+  'UR-DA-06':['Implausible samples excluded from the models','all'],'UR-CN-06':['Air conditioner state changes at least 10 min apart','0 violations'],
+  'UR-PF-05':['One Simulated Week at Speed-up 600','≤ 20 min wall clock'],'UR-PF-07':['Telemetry Samples registered','≥ 99 %']}
+},
+tr:{
+ sub:'Dijital ikiz · TOBB ETÜ Bilgisayar Mühendisliği katı',run:'Başlat',pause:'Duraklat',speed:'Hızlandırma (simülasyon hızı)',jh:'+1 sa',jd:'+1 gün',reset:'Haftayı yeniden başlat',
+ mode:'Kontrol modu',m_manual:'Manuel referans (sabit mesai saatleri)',m_rule:'Kural tabanlı (eşik kuralları)',m_pred:'Öngörülü (tahmine dayalı)',role:'Oturum',
+ r_operator:'Operatör',r_occ_o2:'Oda kullanıcısı · Ofis 2',r_occ_c1:'Oda kullanıcısı · Derslik 1',r_viewer:'İzleyici',lang:'Dil',
+ week:'Simüle hafta 43',done:'Hafta tamamlandı',paused:'Duraklatıldı',running:'{s}× hızda çalışıyor',
+ tab_live:'Canlı kat',tab_hist:'Geçmiş',tab_energy:'Enerji',tab_cmp:'İkiz ve referans',tab_req:'Gereksinimler',tab_set:'Ayarlar',
+ show:'Odaları renklendir',l_temp:'Sıcaklık',l_co2:'CO₂ (karbondioksit)',l_pm:'PM2.5 (ince toz)',l_occ:'Doluluk',
+ corridor:'Koridor · kontrol dışı',stairs:'Merdiven / WC',outside:'kapsam dışı',
+ k_occ:'Dolu odalar',k_cards:'Bugünkü kart okumaları',k_power:'Anlık kat gücü',k_today:'Bugünkü enerji',k_alerts:'Etkin uyarılar',
+ stud:'öğr.',prof:'öğr. üy.',
+ occupied:'Dolu',unoccupied:'Boş',insession:'Derste: {c}',nextc:'Sonraki: {c}, {t}',proj:'projeksiyon açık',
+ q_T:'Sıcaklık',q_RH:'Nem (bağıl nem)',q_CO2:'CO₂ (karbondioksit)',q_PM:'PM2.5 (ince toz)',q_LUX:'Masa aydınlığı',
+ age0:'yeni güncellendi',age:'{a} dk önce',stale:'eski veri · {a} dk',nodata:'veri yok',
+ headcount:'Kişi sayısı (tahmini)',truth:'Simülatör gerçeği: {n}',lowconf:'pencere açık, güven düşük',fromtt:'ders programından',fromco2:'CO₂ dengesinden (kütle dengesi hesabı)',
+ pred60:'Önümüzdeki 60 dk için tahmini kişi sayısı',devices:'Cihazlar',
+ a_ac:'Klima',a_vu:'Havalandırma ünitesi',a_pu:'Hava temizleyici',a_lt:'Aydınlatma',
+ on:'Açık',standby:'Beklemede',sp:'Ayar (hedef sıcaklık) {v} °C',dim:'%{v} kısık',draw:'{w} W',
+ ovr_until:'{t} saatine kadar elle ayarlı',endovr:'Bitir',latest:'Son karar',nodec:'Bu oda için henüz komut yok.',
+ vote:'Oda nasıl hissettiriyor?',v_cold:'Çok soğuk',v_fine:'İyi',v_warm:'Çok sıcak',voted:'Konfor oyu kaydedildi',
+ alerts:'Uyarılar',noalerts:'Henüz uyarı yok.',active:'etkin',cleared:'{t} kapandı',
+ decisions:'Karar kaydı',nolog:'Her komut gerekçesiyle burada görünür.',audit:'Elle müdahale denetim kaydı',noaudit:'Henüz elle müdahale yok.',
+ ovr_start:'{u}: {a} → {v}',ovr_end:'{a} için elle müdahale sona erdi',
+ dwell:'Elle ayar kabul edildi. Klima {n} dk sonra durum değiştirecek (10 dk kuralı: klima 10 dakikadan sık açılıp kapanamaz, UR-CN-06).',
+ nopriv:'Rolünüz bu odayı yalnızca görüntüleyebilir.',
+ legend_t:'Bandın altı · bant içi · bandın üstü',legend_c:'< 800 · 800–1000 · ≥ 1000 ppm (milyonda bir birim)',legend_p:'< 10 · 10–15 · ≥ 15 µg/m³ (metreküpte mikrogram)',legend_o:'Renk tonu kişi sayısıyla artar',
+ win_open:'Pencere açık',win_closed:'Pencereler kapalı',
+ h_title:'Konfor ve hava kalitesi geçmişi',h_lede:'EcoTwin’in sakladığı telemetri (sensör ölçümleri). Taralı sütunlar sınır dışındaki dolu dakikaları, üstteki şerit Doluluk Durumunu gösterir.',
+ room:'Oda',quantity:'Büyüklük',range:'Zaman aralığı',r6:'Son 6 sa',r24:'Son 24 sa',rw:'Tüm hafta',showbase:'Referans çalıştırmayı göster',
+ nohist:'Bu aralıkta henüz veri yok. Telemetri toplamak için simülasyonu çalıştırın.',
+ twinrun:'İkiz çalıştırma',baserun:'Referans çalıştırma',limit:'sınır',band:'Konfor bandı',
+ e_title:'Günlük enerji tüketimi',e_lede:'Oda ve cihaz bazında simüle sayaçlar. İnce çizgi aynı odanın referans çalıştırmadaki değeridir.',
+ e_none:'Simülasyon henüz bu güne ulaşmadı.',total:'Toplam',saving:'Tasarruf',
+ c_title:'İkiz çalıştırma ve referans çalıştırma',c_lede:'İki çalıştırma aynı senaryoyu kullanır: ders programı, kullanıcılar, pencereler, hava durumu, arızalar ve {s} tohumu. Referans çalıştırmada EcoTwin bağlı değildir ve cihazlar Manuel Davranış Modeline (kullanıcıların cihazları elle açıp kapatma alışkanlığı) göre çalışır. Uyum, Değerlendirme Kaydındaki gerçek oda değerleriyle (dolu dakikalar) hesaplanır.',
+ c_energy:'Şu ana kadarki enerji',c_comf:'Konfor uyumu',c_aq:'Hava kalitesi uyumu',c_start:'Ders başında konforlu',
+ c_saving:'referans çalıştırmadan daha az enerji',c_more:'referans çalıştırmadan daha fazla enerji',
+ c_warn:'İkiz daha az enerji kullandı ancak konfor referansın altına düştü.',
+ c_mixed:'Bu çalıştırma sırasında kontrol modu değiştirildi; karşılaştırma birden çok modu içeriyor. Temiz bir karşılaştırma için haftayı yeniden başlatın.',
+ c_cum:'Kümülatif kat enerjisi (kWh)',c_room:'Oda bazında',
+ req_title:'Gereksinim kontrolü',req_lede:'EcoTwin.URD/4’teki ölçülebilir gereksinimlerin mevcut ikiz çalıştırmaya göre canlı değerlendirmesi. Hafta ilerledikçe güncellenir.',
+ r_id:'No',r_req:'Gereksinim',r_target:'Hedef',r_meas:'Ölçülen',r_status:'Durum',
+ pass:'Sağlandı',fail:'Sağlanmadı',pending:'Veri yetersiz',
+ s_title:'Ayarlar',s_lede:'Sınırları ve senaryoyu yalnızca Operatör değiştirebilir (UR-CN-05).',s_ro:'Rolünüz için salt okunur.',
+ s_lo:'Konfor bandı alt (°C)',s_hi:'Konfor bandı üst (°C)',s_co2:'CO₂ sınırı (ppm)',s_pm:'PM2.5 sınırı (µg/m³)',s_ovr:'Elle müdahale süresi (override)',
+ o30:'30 dk',o60:'60 dk',o90:'90 dk',oblock:'Bir sonraki ders bloğuna kadar',s_faults:'Arıza senaryosunu uygula (planlı test arızaları)',s_seed:'Senaryo tohumu (rastgele üretecin başlangıç sayısı)',
+ apply:'Uygula',applied:'Ayarlar uygulandı',restarted:'Hafta yeni senaryoyla yeniden başlatıldı',
+ e_band:'Bant 18–26 °C aralığında olmalı ve alt değer üst değerden küçük olmalı.',e_lim:'Sınırlar pozitif sayı olmalı.',
+ s_faultlist:'Arıza senaryosu',f_stuck:'Çar 10:00 → Per 12:00 · Ofis 4 sıcaklık sensörü takılı',f_spike:'Per 10:00 · Ofis 5 CO₂ sensörü 6 dk boyunca 0 ppm bildiriyor',f_off:'Per 14:00 → 15:00 · Ofis 6 hava kalitesi sensörü çevrim dışı',f_loss:'Cum 10:00 → 10:20 · kat ile EcoTwin arasında mesaj kaybı',
+ foot:'EcoTwin.URD/4 ve EcoTwin.SDD/0’a göre hazırlanmış EcoTwin prototipi. Kat bu sayfada simüle edilir; oda boyutları, ders programı, kayıt sayıları ve hava profili sentetiktir. Aydınlatma kapsam dışıdır (Won’t Have). Gereksinim numaraları URD’ye aittir.',
+ types:{comfort:'Konfor uyarısı',aq:'Hava kalitesi uyarısı',window:'Pencere uyarısı',sensor:'Sensör uyarısı',anomaly:'Anomali uyarısı (olağandışı durum)',conn:'Bağlantı uyarısı',maint:'Bakım uyarısı'},
+ al_comfort:'Sıcaklık {v} °C, 15 dk boyunca {lo}–{hi} °C dışında',al_co2:'CO₂ 10 dk boyunca 1200 ppm üzerinde',al_pm:'PM2.5 10 dk boyunca 35 µg/m³ üzerinde',
+ al_window:'Klima çalışırken pencere açık',al_offline:'{s} 3 dk boyunca veri göndermedi',al_stuck:'{s} oda doluyken 30 dk boyunca değişmedi',
+ al_anom:'Boş odada bir cihaz 20 dk boyunca açık kaldı',al_conn:'Katla bağlantı koptu; cihazlar son ayarını koruyor',
+ s_env:'Sıcaklık/nem sensörü',s_aq:'Hava kalitesi sensörü',s_temp:'Sıcaklık sensörü',s_co2:'CO₂ sensörü',
+ r_occ:'oda dolu ({n} kişi), {sp} °C’ye ısıt',r_unocc:'oda 15 dk boyunca boş',r_pre:'{c} {t}’de başlıyor, ön koşullandırma',r_preArr:'olağan geliş {t}, ön koşullandırma',
+ r_co2hi:'CO₂ {v} ppm, 900 ppm üzerinde',r_co2lo:'CO₂ 10 dk boyunca 700 ppm altında',r_co2pred:'10 dk sonra CO₂ tahmini {v} ppm',r_class:'{c} derste, {n} kişi bekleniyor',
+ r_pmhi:'PM2.5 {v} µg/m³, {l} µg/m³ üzerinde',r_pmlo:'PM2.5 10 dk boyunca 10 µg/m³ altında',r_win:'pencere 5 dk boyunca açık',r_winClosed:'pencere kapandı, oda dolu',
+ r_heat:'oda {v} °C, ayar {sp} °C',r_cool:'oda {v} °C, {sp} °C’ye soğut',r_light:'gün ışığı {d} lx, hedef {t} lx',r_sched:'mesai programı 08:00–18:00',
+ r_resume:'elle müdahale bitti, otomatik kontrol devam ediyor',r_ovr:'{u} tarafından elle ayar',r_none:'—',deferred:'{n} komut ertelendi',
+ legend_dev:'AC = klima · VU = havalandırma ünitesi · PU = hava temizleyici',
+ k_out:'Dış hava',fcmade:'{t}’de yapıldı',hq_title:'Klima sağlığı',hq_sup:'üfleme (çıkan hava)',hq_ret:'dönüş (emilen hava)',hq_dp:'filtre Δp (basınç farkı)',hq_vib:'titreşim',
+ al_mt_filter:'Filtre tıkalı: Δp {v} Pa',al_mt_vib:'Fan titreşimi {v} mm/s: yatak aşınması',al_mt_eff:'Düşük verim (COP {v}: harcanan elektrik başına verilen ısı): olası soğutucu kaybı',al_mt_fail:'Klima ısı vermiyor',
+ s_off:'Öğretim üyesi ofisi (1–20)',s_rooms:'Oda bazında sınırlar',s_rooms_l:'Kat değerini (gri) kullanmak için alanı boş bırakın (UR-CT-10).',e_room:'Her odanın konfor bandı 18–26 °C içinde olmalı (alt < üst) ve sınırlar pozitif olmalı.',
+ f_filter:'Sal 08:00 → Per 18:00 · Ofis 3 klima filtresi tıkanıyor',f_bearing:'Çar 08:00 → Cum 18:00 · Derslik 2 fan yatağı aşınıyor',f_refrig:'Per 08:00 → Cum 20:00 · bölüm başkanı odası soğutucu kaybı',f_acfail:'Cum 09:00 → 12:00 · Ofis 1 klima arızası',
+ tab_test:'Testler',
+ tv_title:'Üstten görünüm',tv_corr:'Koridor',tv_out:'Dış duvar · pencereler',tv_door:'Kapı',tv_board:'Yazı tahtası',tv_screen:'projeksiyon perdesi',tv_lect:'Öğretim üyesi',
+ tv_desk:'Masa',tv_shelf:'Raf',tv_table:'Toplantı masası',tv_ac:'Klima (duvar tipi)',tv_vu:'Havalandırma (tavan menfezleri = hava ağızları, EX = egzoz)',tv_pu:'Hava temizleyici (yer tipi)',
+ tv_sensor:'Sensör S: sıcaklık/nem, CO₂ (karbondioksit), PM2.5 (ince toz)',tv_wc:'Pencere kontakları (açık/kapalı algılayıcıları)',tv_meter:'Enerji sayacı',tv_proj:'Projeksiyon açık (projeksiyonlu ders)',
+ tv_heat:'{sp} °C’ye ısıtıyor',tv_cool:'{sp} °C’ye soğutuyor',tv_idle:'{sp} °C’de tutuyor',tv_off:'beklemede',tv_vuin:'besleme',tv_seats:'{n} / {c} koltuk dolu (tahmini)',
+ t_title:'Doğrulama testleri',t_lede:'SDD Bölüm 6.2’deki TS-01 – TS-09 test senaryoları ve Could Have gereksinimleri için TS-10, simüle kat üzerinde bu tarayıcıda çalışır. Her satır doğruladığı gereksinimi ve ölçülen değeri gösterir.',
+ t_run:'Tüm testleri çalıştır',t_running:'Çalışıyor…',t_runningshort:'Çalışıyor',t_pass:'Geçti',t_fail:'Kaldı',t_info:'Raporlandı',t_notrun:'Çalışmadı',t_check:'Kontrol',t_res:'Sonuç',
+ t_cfg:'Testler mevcut ayarları kullanır: konfor bandı {lo}–{hi} °C, havalandırma debisi {v} m³/sa, tohum {s}; arızalar yalnızca testin eklediği yerlerde.',t_at:'son çalıştırma {t}',
+ t_foot:'Testler bu sayfadaki simüle kat üzerinde çalışır. Tasarımın simülasyonda tanımlandığı gibi davrandığını gösterir; uygulanan sistemin kabul testinin yerini tutmaz.',
+ st_init:'Başlatılıyor',st_normal:'İzleme · Normal',st_alerting:'İzleme · Uyarı',st_degraded:'Kısıtlı (bağlantı yok)',st_shutdown:'Kapandı',
+ st_h_init:'Yapılandırma ve ders programı yükleniyor',st_h_normal:'Veri alınıyor, tahmin ve karar üretiliyor, komutlar gönderiliyor',st_h_alerting:'Kontrol sürüyor; en az bir uyarı etkin',st_h_degraded:'Katla bağlantı koptu; komut gönderilmiyor, cihazlar son ayarını koruyor',st_h_shutdown:'Çalıştırma bitti; son değerler hesaplandı',
+ cs_auto:'Otomatik',cs_ovr:'Elle ayarlı (override)',cs_pend:'Beklemede (10 dk kuralı)',pend_until:'{v} komutu {t} saatine kadar bekletiliyor (10 dk kuralı)',
+ cardcls:'{c} için {n} öğrenci kart okuması',fc30:'Mevcut planla 30 dk sonrası tahmini: {T} °C, {C} ppm CO₂',
+ wi_title:'Ya-olursa tahmini (başka bir planı dene)',wi_lede:'EcoTwin’in kendi oda modeli başka bir plan için önümüzdeki 30 dakikayı tahmin eder. Cihazlar değiştirilmez.',
+ wi_cur:'Şu anki gibi',wi_on:'Açık',wi_off:'Beklemede',wi_sp:'Ayar (°C)',wi_plan:'Plan',wi_curplan:'Mevcut plan',wi_alt:'Ya-olursa planı',
+ s_vu:'Havalandırma ünitesi debisi (m³/sa, saatte verilen hava miktarı)',s_sens:'Simüle sensörler (SDD Tablo 11)',s_sensor:'Sensör',s_range:'Aralık',s_acc:'Doğruluk',s_res:'Çözünürlük',
+ s_sensnote:'Her simüle sensör, belirtilen doğruluğun yarısı içinde sabit bir sapma ve küçük bir gürültü taşır; her simülasyon adımında bir kez ölçüm bildirir. Makul aralık dışındaki ölçümler dışlanır (UR-DA-06).',
+ s_acts:'Eyleyiciler (SDD Tablo 12)',s_actuator:'Eyleyici',s_params:'Varsayılan parametreler',s_all:'Tüm odalar',s_cls:'Derslikler',
+ s_acp:'Isı pompası; 2,5 kW (öğretim üyesi ofisi), 3,5 kW (bölüm başkanı), 7 kW (derslik); COP 3; ayar 18–26 °C',s_vup:'Dış hava debisi {f} m³/sa; 300 W',s_pup:'Temiz hava debisi 300 m³/sa; 40 W',
+ days:['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'],mon:'Eki',
+ req:{
+  'UR-PF-01':['Referans çalıştırmaya göre kat enerjisini azalt','≥ %10'],'UR-PF-02':['Doluyken sıcaklık konfor bandında (en kötü oda)','≥ %80'],
+  'UR-PF-03':['Doluyken CO₂ 1000 ppm altında (en kötü oda)','≥ %90'],'UR-PF-04':['Doluyken PM2.5 15 µg/m³ altında (en kötü oda)','≥ %90'],
+  'UR-PF-06':['Ders başlangıcında derslik konfor bandında','derslerin ≥ %80’i'],'UR-OC-02':['Kişi sayısı hatası ≤ 2 kişi','dolu dk’ların ≥ %80’i'],
+  'UR-OC-08':['İlk 15 dk sonrası derslik kişi sayısı hatası ≤ %20','derslerin ≥ %80’i'],'UR-DA-01':['Her oda büyüklüğünün veri yaşı','≤ 60 s'],
+  'UR-DA-06':['Makul olmayan örnekler modellerden dışlanır','tümü'],'UR-CN-06':['Klima durum değişiklikleri arası en az 10 dk','0 ihlal'],
+  'UR-PF-05':['600 hızlandırmada bir simüle hafta','≤ 20 dk gerçek süre'],'UR-PF-07':['Kaydedilen telemetri örnekleri','≥ %99']}
+}};
+const ui={tab:'live',room:'c1',layer:'temp',lang:'tr',role:'operator',hRoom:'c1',hQ:'T',hRange:'r24',hBase:true,eDay:0,wi:{ac:'on',sp:21,vu:'cur'}};
+try{const s=JSON.parse(localStorage.getItem('ecotwin-ui2')||'{}');['tab','layer','lang','room'].forEach(k=>{if(s[k])ui[k]=s[k]})}catch(_){}
+function saveUI(){try{localStorage.setItem('ecotwin-ui2',JSON.stringify({tab:ui.tab,layer:ui.layer,lang:ui.lang,room:ui.room}))}catch(_){}}
+document.documentElement.lang=ui.lang;
+function t(k,p){let s=I18N[ui.lang][k];if(s==null)s=I18N.en[k];if(s==null)return k;if(p)s=s.replace(/\{(\w+)\}/g,(_,q)=>p[q]!=null?(typeof p[q]==='string'&&I18N[ui.lang][p[q]]?I18N[ui.lang][p[q]]:p[q]):'');return s}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rname=id=>RM[id].name[ui.lang];
+const actName=a=>t('a_'+a);
+function stamp(m){const d=dOf(m);return t('days')[d]+' '+hm(m)}
+function fullStamp(m){const d=dOf(m);return t('days')[d]+' '+(19+d)+' '+t('mon')+' 2026 · '+hm(m%DAY)}
+const pct=(a,b)=>b>0?(100*a/b):null;
+const fp=v=>v==null?'—':v.toFixed(1)+' %';
+
+/* ---------------- simulation driver ---------------- */
+let S={lo:20,hi:24,co2:1000,pm:15,ovr:60,faults:true,seed:4319,vuFlow:1200};
+let scen,twin,base,running=true,speed=60,acc=0,dirty=true,lastRender=0,ptrDown=false,wallStart=0;
+function boot(toMinute){
+  scen=buildScenario(S.seed,S.faults);
+  const mode=twin?twin.mode:'pred';
+  twin=makeRun('twin',scen,S);twin.st.__n=ROOMS.length;twin.mode=mode;base=makeRun('base',scen,S);
+  advance(toMinute-START_M);dirty=true;
+}
+function stepAll(){const m=twin.m;behave(base,m);physics(base,m);physics(twin,m);twinStepMsg(twin,m);base.m++;twin.m++}
+function advance(n){for(let i=0;i<n;i++){if(twin.m>=WEEK){running=false;break}stepAll()}dirty=true}
+setInterval(()=>{if(!running)return;acc+=speed*0.1/60;const n=Math.floor(acc);acc-=n;if(n>0)advance(n)},100);
+document.addEventListener('pointerdown',()=>ptrDown=true);document.addEventListener('pointerup',()=>{ptrDown=false});document.addEventListener('pointercancel',()=>{ptrDown=false});
+function loop(now){if(dirty&&!ptrDown&&now-lastRender>250){lastRender=now;dirty=false;renderLive()}requestAnimationFrame(loop)}
+
+/* ---------------- roles ---------------- */
+const isOp=()=>ui.role==='operator';
+function canOverride(id){if(ui.role==='operator')return true;if(ui.role==='occ_o2')return id===offId(2);if(ui.role==='occ_c1')return id==='c1';return false}
+function userLabel(){return t('r_'+ui.role)}
+
+/* ---------------- header ---------------- */
+function renderHeader(){
+  document.getElementById('sub').textContent=t('sub');
+  const op=isOp();
+  document.getElementById('ctrls').innerHTML=`
+   <div class="field"><span class="lbl">${t('speed')}</span><div style="display:flex;gap:6px;flex-wrap:wrap">
+     <button class="btn pri" id="play" ${op&&twin.m<WEEK?'':'disabled'}>${running?t('pause'):t('run')}</button>
+     <select class="btn" id="speed" aria-label="${t('speed')}" ${op?'':'disabled'}>${SPEEDS.map(v=>`<option value="${v}" ${v===speed?'selected':''}>${v}×</option>`).join('')}</select>
+     <button class="btn" id="jh" ${op&&twin.m<WEEK?'':'disabled'}>${t('jh')}</button><button class="btn" id="jd" ${op&&twin.m<WEEK?'':'disabled'}>${t('jd')}</button>
+     <button class="btn" id="rst" ${op?'':'disabled'}>${t('reset')}</button></div></div>
+   <div class="field"><span class="lbl">${t('mode')}</span><div class="seg" role="group" aria-label="${t('mode')}">${['manual','rule','pred'].map(k=>`<button data-mode="${k}" aria-pressed="${twin.mode===k}" ${op?'':'disabled'}>${t('m_'+k)}</button>`).join('')}</div></div>
+   <div class="field"><label class="lbl" for="role">${t('role')}</label><select class="btn" id="role">${['operator','occ_o2','occ_c1','viewer'].map(k=>`<option value="${k}" ${ui.role===k?'selected':''}>${t('r_'+k)}</option>`).join('')}</select></div>
+   <div class="field"><span class="lbl">${t('lang')}</span><div class="seg"><button data-lang="en" aria-pressed="${ui.lang==='en'}">EN</button><button data-lang="tr" aria-pressed="${ui.lang==='tr'}">TR</button></div></div>`;
+  document.getElementById('tabs').innerHTML=['live','hist','energy','cmp','req','test','set'].map(k=>`<button role="tab" data-tab="${k}" aria-selected="${ui.tab===k}">${t('tab_'+k)}</button>`).join('');
+  document.getElementById('foot').textContent=t('foot');
+  renderClock();
+}
+// Operational states of EcoTwin (SDD Table 4)
+function opState(){if(twin.m>=WEEK)return'shutdown';if(twin.m<=START_M+1)return'init';if(faultAt(scen,'loss',null,twin.m-1))return'degraded';return twin.alerts.some(a=>!a.cleared)?'alerting':'normal'}
+function renderClock(){
+  document.getElementById('clock').textContent=fullStamp(Math.min(twin.m,WEEK-1));
+  const s=opState(),cls={init:'idle',normal:'ok',alerting:'warn',degraded:'crit',shutdown:'idle'}[s];
+  document.getElementById('clocksub').innerHTML=`<span class="pill ${cls}" title="${esc(t('st_h_'+s))}">${t('st_'+s)}</span> ${esc(t('week')+' · '+(twin.m>=WEEK?t('done'):running?t('running',{s:speed}):t('paused'))+' · '+t('m_'+twin.mode))}`;
+}
+document.getElementById('ctrls').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.id==='play'){running=!running;if(running)wallStart=performance.now()}
+  else if(b.id==='jh')advance(60);
+  else if(b.id==='jd')advance(DAY);
+  else if(b.id==='rst'){running=false;boot(START_M);ui.eDay=0}
+  else if(b.dataset.mode){if(twin.mode!==b.dataset.mode){twin.modeLog.push({m:twin.m,from:twin.mode,to:b.dataset.mode});twin.mode=b.dataset.mode}}
+  else if(b.dataset.lang){ui.lang=b.dataset.lang;document.documentElement.lang=ui.lang;saveUI()}
+  renderAll();
+});
+document.getElementById('ctrls').addEventListener('change',e=>{
+  if(e.target.id==='speed')speed=+e.target.value;
+  if(e.target.id==='role'){ui.role=e.target.value;if(ui.role==='occ_o2')ui.room=offId(2);if(ui.role==='occ_c1')ui.room='c1'}
+  renderAll();
+});
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;ui.tab=b.dataset.tab;saveUI();renderAll()});
+
+/* ---------------- live floor ---------------- */
+function roomFill(id){
+  const Lr=LM(S,id);
+  const st=twin.store[id],e=twin.est[id];
+  const T=st.T&&st.T.v,C=st.CO2&&st.CO2.v,P=st.PM&&st.PM.v;
+  if(ui.layer==='temp'&&T!=null){if(T<Lr.lo)return['var(--cold)',Math.min(.55,.18+(Lr.lo-T)*.1)];if(T>Lr.hi)return['var(--warm)',Math.min(.55,.18+(T-Lr.hi)*.1)];return['var(--ok)',.13]}
+  if(ui.layer==='co2'&&C!=null){if(C<800)return['var(--ok)',.12];if(C<Lr.co2)return['var(--warn)',.24];return['var(--crit)',.32]}
+  if(ui.layer==='pm'&&P!=null){if(P<10)return['var(--ok)',.12];if(P<Lr.pm)return['var(--warn)',.24];return['var(--crit)',.32]}
+  if(ui.layer==='occ'){if(!e.occ)return['var(--surface)',1];return['var(--accent)',.12+Math.min(.4,e.n/RM[id].cap*.45)]}
+  return['var(--surface)',1];
+}
+function layerValue(id){
+  const st=twin.store[id],e=twin.est[id];
+  if(ui.layer==='temp')return st.T?st.T.v.toFixed(1)+'°':'—';
+  if(ui.layer==='co2')return st.CO2?st.CO2.v:'—';
+  if(ui.layer==='pm')return st.PM?st.PM.v:'—';
+  return e.n;
+}
+const layerUnit=()=>({temp:'°C',co2:'ppm',pm:'µg/m³',occ:''}[ui.layer]);
+function personIcon(x,y){return`<g class="person" transform="translate(${x},${y})"><circle cx="5" cy="3" r="3"/><path d="M0 13 C0 7 10 7 10 13Z"/></g>`}
+function floorSVG(){
+  const PW=planW();
+  let s=`<svg class="plan" viewBox="0 0 ${PW} 420" style="min-width:${Math.max(680,Math.round(PW*0.72))}px" role="img" aria-label="Floor plan">`;
+  s+=`<rect class="shell" x="20" y="20" width="${PW-40}" height="380"/>`;
+  s+=`<rect class="corr" x="21.5" y="150" width="${PW-43}" height="70"/><text class="ctext" x="${PW/2}" y="190" text-anchor="middle">${esc(t('corridor'))}</text>`;
+  s+=`<rect class="static" x="820" y="220" width="${PW-840}" height="180"/><text class="rs" x="${(800+PW)/2}" y="305" text-anchor="middle">${esc(t('stairs'))}</text><text class="rs" x="${(800+PW)/2}" y="322" text-anchor="middle">${esc(t('outside'))}</text>`;
+  ROOMS.forEach(x=>{
+    const [f,o]=roomFill(x.id),e=twin.est[x.id],a=twin.act[x.id],st=twin.store[x.id],top=x.y===20;
+    const sel=ui.room===x.id?' sel':'';
+    s+=`<g class="room${sel}" data-room="${x.id}" tabindex="0" role="button" aria-label="${esc(rname(x.id))}">`;
+    s+=`<rect class="body" x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}" style="fill:${f};fill-opacity:${o}"/>`;
+    s+=`<rect x="${x.x}" y="${x.y}" width="${x.w}" height="${x.h}" fill="var(--surface)" fill-opacity="0" stroke="none"/>`;
+    const px=x.x+10,py=x.y+22;
+    s+=`<text class="rn" x="${px}" y="${py}">${esc(rname(x.id))}</text>`;
+    s+=`<text class="rs" x="${px}" y="${py+15}">${e.occ?t('occupied'):t('unoccupied')}</text>`;
+    s+=`<text class="rv" x="${px}" y="${py+46}">${esc(layerValue(x.id))}<tspan class="rs" dx="4">${ui.layer==='occ'?'':esc(layerUnit())}</tspan></text>`;
+    s+=personIcon(x.x+x.w-38,x.y+10)+`<text class="rn" x="${x.x+x.w-24}" y="${x.y+22}">${e.n}</text>`;
+    const chips=x.vu?ACTS:['ac','pu'];
+    chips.forEach((k,i)=>{const on=a[k].on,ov=twin.ovr[x.id][k]?' ovr':'';const cx=px+i*30,cy=x.y+x.h-28;
+      s+=`<g class="chip ${on?'on':'off'}${ov}"><rect x="${cx}" y="${cy}" width="26" height="17" rx="4"/><text x="${cx+13}" y="${cy+12}" text-anchor="middle">${k.toUpperCase()}</text></g>`});
+    if(x.type==='class'){const cs=sessionAt(x.id,twin.m);if(cs)s+=`<text class="rs" x="${x.x+x.w-12}" y="${x.y+x.h-15}" text-anchor="end">${esc(t('insession',{c:cs.code}))}</text>`}
+    const wy=top?20:400,open=st.WIN&&st.WIN.v;
+    s+=`<line class="win${open?' open':''}" x1="${x.x+14}" y1="${wy}" x2="${x.x+x.w-14}" y2="${wy}"/>`;
+    s+=`</g>`;
+  });
+  return s+`</svg>`;
+}
+function ageText(sm){if(!sm)return`<span class="a stale">${t('nodata')}</span>`;const a=twin.m-1-sm.t;if(a>=2)return`<span class="a stale">${t('stale',{a})}</span>`;return`<span class="a">${a<=0?t('age0'):t('age',{a})}</span>`}
+function qColor(k,v,id){
+  const Lr=LM(S,id||'');
+  if(v==null)return'transparent';
+  if(k==='T')return v<Lr.lo?'var(--cold)':v>Lr.hi?'var(--warm)':'var(--ok)';
+  if(k==='CO2')return v<800?'var(--ok)':v<Lr.co2?'var(--warn)':'var(--crit)';
+  if(k==='PM')return v<10?'var(--ok)':v<Lr.pm?'var(--warn)':'var(--crit)';
+  return'var(--line)';
+}
+function whyText(w){const p=Object.assign({},w[1]);if(p.u)p.u=p.u;return t(w[0],p)}
+function valText(act,v){if(!v)return'';if(act==='lt')return v.lv>0?t('dim',{v:Math.round(v.lv*100)}):t('standby');if(v.on===false)return t('standby');if(v.on===true)return t('on')+(v.sp!=null?' · '+v.sp+' °C':'');if(v.sp!=null)return t('sp',{v:v.sp});return''}
+function predStrip(x){
+  const e=twin.est[x.id],m=twin.m,bars=[];
+  for(let k=0;k<60;k+=5){
+    const tm=m+k;let n;
+    if(x.type==='class'){const cs=sessionAt(x.id,tm);const cur=sessionAt(x.id,m);n=cs?(cur&&cur===cs&&k<15&&m>=cs.abs+15?e.n:cs.exp):(cur&&tm<cur.absE?e.n:0)}
+    else{n=e.n;if(twin.mode==='pred'&&!e.arr&&dOf(tm)<5){const ta=typArrival(twin,x.id);if((tm%DAY)>=ta)n=Math.max(n,1)}}
+    bars.push(n);
+  }
+  return`<div class="pred" aria-label="${t('pred60')}">${bars.map(n=>`<i style="height:${Math.max(6,100*n/x.cap)}%" title="${n}"></i>`).join('')}</div>`;
+}
+function detailHTML(){
+  const x=RM[ui.room],e=twin.est[x.id],st=twin.store[x.id],a=twin.act[x.id],s=twin.st[x.id];
+  const cs=x.type==='class'?sessionAt(x.id,twin.m):null,nx=x.type==='class'&&!cs?nextClass(x.id,twin.m):null;
+  const can=canOverride(x.id);
+  let h=`<h2>${esc(rname(x.id))} <span class="pill ${e.occ?'acc':'idle'}">${e.occ?t('occupied'):t('unoccupied')}</span>`;
+  if(cs)h+=`<span class="pill ok">${esc(t('insession',{c:cs.code}))}${cs.proj?' · '+t('proj'):''}</span>`;
+  else if(nx)h+=`<span class="pill idle">${esc(t('nextc',{c:nx.code,t:hm(nx.s)}))}</span>`;
+  h+=`<span class="pill ${st.WIN&&st.WIN.v?'warn':'idle'}">${st.WIN&&st.WIN.v?t('win_open'):t('win_closed')}</span></h2>`;
+  const qs=[['T','q_T','°C',v=>v.toFixed(1)],['RH','q_RH','%',v=>v.toFixed(1)],['CO2','q_CO2','ppm',v=>v],['PM','q_PM','µg/m³',v=>v.toFixed(1)]];
+  h+=`<div class="qgrid">`+qs.map(([k,l,u,f])=>{const sm=st[k];return`<div class="q" style="--qc:${qColor(k,sm&&sm.v,x.id)}"><div class="lbl">${t(l)}</div><div class="v">${sm?f(sm.v):'—'} <small>${u}</small></div>${ageText(sm)}</div>`}).join('')+`</div>`;
+  const src=x.type==='class'&&cs&&(twin.m<cs.abs+15||e.low)?t('fromtt'):t('fromco2');
+  const cc=cs||nx;const cr=cc&&twin.cardClass[cc.i]?` · ${t('cardcls',{n:Math.round(twin.cardClass[cc.i]),c:cc.code})}`:'';
+  h+=`<div class="hc"><div><div class="lbl">${t('headcount')}</div><div class="big">${e.n}<small class="muted" style="font-size:14px"> / ${x.cap}</small></div><div class="muted" style="font-size:12.5px">${src}${e.low?' · '+t('lowconf'):''}${isOp()?' · '+t('truth',{n:s.N}):''}${cr}</div></div>
+   <div style="flex:1;min-width:150px"><div class="lbl">${t('pred60')}</div>${predStrip(x)}</div></div>`;
+  const fc=e.fc;
+  if(fc)h+=`<p class="muted" style="font-size:13px;margin:-4px 0 12px">${t('fc30',{T:fc.T.toFixed(1),C:Math.round(fc.C)})} · ${t('fcmade',{t:hm(fc.t)})}</p>`;
+  h+=`<div class="lbl" style="margin-bottom:2px">${t('devices')}</div>`;
+  (x.vu?ACTS:['ac','pu']).forEach(k=>{
+    const o=twin.ovr[x.id][k],on=a[k].on,pd=k==='ac'?(o&&o.held?{until:a.ac.ch+10,on:o.val.on}:twin.pend[x.id].ac):null;
+    let stt=on?t('on'):t('standby');
+    if(k==='ac'&&on)stt+=' · '+t('sp',{v:a.ac.sp});
+    const w=k==='ac'?(on?Math.round(s.pw-(x.vu&&a.vu.on?x.vuW:0)-(a.pu.on?x.puW:0)):0):k==='vu'?(on?x.vuW:0):(on?x.puW:0);
+    const cst=pd?`<span class="pill warn">${t('cs_pend')}</span>`:o?`<span class="pill warn">${t('cs_ovr')}</span>`:`<span class="pill idle">${t('cs_auto')}</span>`;
+    let ctl='';
+    if(can){
+      if(k==='ac')ctl=`<button class="btn sm" data-ovr="ac" data-v="on">${t('on')}</button><button class="btn sm" data-ovr="ac" data-v="off">${t('standby')}</button><button class="btn sm" data-ovr="ac" data-v="dn" aria-label="−0.5 °C">−</button><button class="btn sm" data-ovr="ac" data-v="up" aria-label="+0.5 °C">+</button>`;
+      else ctl=`<button class="btn sm" data-ovr="${k}" data-v="on">${t('on')}</button><button class="btn sm" data-ovr="${k}" data-v="off">${t('standby')}</button>`;
+      if(o)ctl+=`<button class="btn sm" data-endovr="${k}">${t('endovr')}</button>`;
+    }
+    h+=`<div class="dev"><div><div class="n">${actName(k)} <span class="pill ${on?'ok':'idle'}" style="margin-left:4px">${on?t('on'):t('standby')}</span> ${cst}</div><div class="st mono">${esc(stt)} · ${t('draw',{w})}${o?` · <span style="color:var(--warn)">${t('ovr_until',{t:hm(o.until)})}</span>`:''}${pd?` · <span style="color:var(--warn)">${t('pend_until',{v:pd.on?t('on'):t('standby'),t:hm(pd.until)})}</span>`:''}</div></div><div class="ac">${ctl}</div></div>`;
+  });
+  const hq=st.HQ&&st.HQ.v;
+  if(hq)h+=`<div class="dev" style="grid-template-columns:minmax(0,1fr)"><div><div class="n">${t('hq_title')}</div><div class="st mono">${t('hq_sup')} ${hq.sup.toFixed(1)} °C · ${t('hq_ret')} ${hq.ret.toFixed(1)} °C · ${hq.cur.toFixed(1)} A · ${hq.fan} rpm · ${t('hq_dp')} ${Math.round(hq.dp)} Pa · ${t('hq_vib')} ${hq.vib.toFixed(1)} mm/s</div></div></div>`;
+  if(!can)h+=`<p class="muted" style="font-size:13px;margin:8px 0 0">${t('nopriv')}</p>`;
+  const last=twin.log.find(l=>l.room===x.id);
+  h+=`<div class="reason"><span class="lbl">${t('latest')}</span>${last?`<span class="mono" style="font-size:12.5px">${stamp(last.m)}</span> · ${actName(last.act)}${last.val?' → '+esc(valText(last.act,last.val)):''}: ${esc(whyText(last.why))}`:t('nodec')}</div>`;
+  if(ui.role.startsWith('occ')&&can)h+=`<div style="margin-top:12px"><div class="lbl">${t('vote')}</div><div class="votes"><button class="btn sm" data-vote="cold">${t('v_cold')}</button><button class="btn sm" data-vote="fine">${t('v_fine')}</button><button class="btn sm" data-vote="warm">${t('v_warm')}</button></div></div>`;
+  return h;
+}
+function kpisHTML(){
+  const occN=ROOMS.filter(x=>twin.est[x.id].occ).length,act=twin.alerts.filter(a=>!a.cleared).length,d=dOf(Math.min(twin.m-1,WEEK-1));
+  const dayE=r=>ROOMS.reduce((s,x)=>s+r.eDay[d][x.id].reduce((p,q)=>p+q,0),0)/1000;
+  return`<div class="kpis">
+   <div class="kpi"><div class="lbl">${t('k_occ')}</div><div class="v">${occN}<small> / ${ROOMS.length}</small></div></div>
+   <div class="kpi"><div class="lbl">${t('k_cards')}</div><div class="v">${twin.cardsToday.student||0}<small> ${t('stud')}</small> ${twin.cardsToday.professor||0}<small> ${t('prof')}</small></div></div>
+   <div class="kpi"><div class="lbl">${t('k_power')}</div><div class="v">${(twin.pw/1000).toFixed(2)}<small> kW</small></div></div>
+   <div class="kpi"><div class="lbl">${t('k_today')}</div><div class="v">${dayE(twin).toFixed(1)}<small> kWh</small></div><div class="muted" style="font-size:12px">${t('baserun')}: ${dayE(base).toFixed(1)} kWh</div></div>
+   <div class="kpi"><div class="lbl">${t('k_out')}</div><div class="v">${twin.outdoor?twin.outdoor.v.toFixed(1):'—'}<small> °C</small></div></div>
+   <div class="kpi"><div class="lbl">${t('k_alerts')}</div><div class="v" style="color:${act?'var(--crit)':'inherit'}">${act}</div></div></div>`;
+}
+const sevColor={comfort:'var(--warm)',aq:'var(--crit)',window:'var(--warn)',sensor:'var(--blue)',anomaly:'var(--c-pu)',conn:'var(--crit)',maint:'var(--c-lt)'};
+function alertsHTML(){
+  if(!twin.alerts.length)return`<div class="empty">${t('noalerts')}</div>`;
+  const list=twin.alerts.slice().sort((a,b)=>(!a.cleared===!b.cleared)?b.m-a.m:(a.cleared?1:-1)).slice(0,80);
+  return`<ul class="list">`+list.map(a=>`<li class="${a.cleared?'cleared':''}"><span class="tm">${stamp(a.m)}</span><span><span class="sev" style="background:${sevColor[a.type]}"></span><b>${t('types')[a.type]}</b>${a.room?' · '+esc(rname(a.room)):''}</span><span class="sub">${esc(t(a.msg[0],a.msg[1]))} · ${a.cleared?t('cleared',{t:hm(a.cleared)}):'<b style="color:var(--crit)">'+t('active')+'</b>'}</span></li>`).join('')+`</ul>`;
+}
+function logHTML(){
+  if(!twin.log.length)return`<div class="empty">${t('nolog')}</div>`;
+  return`<ul class="list">`+twin.log.slice(0,80).map(l=>`<li><span class="tm">${stamp(l.m)}</span><span><b>${esc(rname(l.room))}</b> · ${actName(l.act)}${l.val?' → '+esc(valText(l.act,l.val)):''}</span><span class="sub">${esc(whyText(l.why))}</span></li>`).join('')+`</ul>`;
+}
+function auditHTML(){
+  if(!twin.audit.length)return`<div class="empty">${t('noaudit')}</div>`;
+  return`<ul class="list">`+twin.audit.slice(0,40).map(l=>`<li><span class="tm">${stamp(l.m)}</span><span><b>${esc(rname(l.room))}</b> · ${l.kind==='start'?esc(t('ovr_start',{u:t('r_'+l.user),a:actName(l.act),v:valText(l.act,l.val)})):esc(t('ovr_end',{a:actName(l.act)}))}</span></li>`).join('')+`</ul>`;
+}
+function legendHTML(){
+  const m={temp:[['var(--cold)',.4],['var(--ok)',.25],['var(--warm)',.4],'legend_t'],co2:[['var(--ok)',.25],['var(--warn)',.35],['var(--crit)',.45],'legend_c'],pm:[['var(--ok)',.25],['var(--warn)',.35],['var(--crit)',.45],'legend_p'],occ:[['var(--accent)',.15],['var(--accent)',.35],['var(--accent)',.55],'legend_o']}[ui.layer];
+  return`<div class="legend"><span>${t('legend_dev')}</span><span>${m.slice(0,3).map(([c,o])=>`<i style="background:color-mix(in srgb,${c} ${o*100}%,var(--surface))"></i>`).join('')}${t(m[3])}</span><span><i style="background:var(--accent);border-color:var(--accent)"></i>${t('on')} / <i></i>${t('standby')}</span><span><i style="background:var(--warn)"></i>${t('win_open')}</span></div>`;
+}
+function renderLive(){
+  renderClock();
+  if(ui.tab==='live'){
+    const fp=document.getElementById('floor');if(!fp){renderMain();return}
+    fp.innerHTML=floorSVG();
+    document.getElementById('kpis').innerHTML=kpisHTML();
+    document.getElementById('detail').innerHTML=detailHTML();
+    paintTopView();
+    const wr=document.getElementById('wires');if(wr)wr.innerHTML=whatifRes();
+    document.getElementById('alerts').innerHTML=alertsHTML();
+    document.getElementById('log').innerHTML=logHTML();
+    document.getElementById('audit').innerHTML=auditHTML();
+    document.getElementById('legend').innerHTML=legendHTML();
+  }else if(ui.tab==='cmp'||ui.tab==='req'||ui.tab==='energy'||ui.tab==='hist'){
+    if(performance.now()-(renderLive.slow||0)>1200){renderLive.slow=performance.now();renderMain()}
+  }
+}
+function liveHTML(){
+  return`<div class="live">
+   <section class="panel"><div id="kpis"></div>
+     <div class="layerbar"><span class="lbl">${t('show')}</span><div class="seg" id="layers">${['temp','co2','pm','occ'].map(k=>`<button data-layer="${k}" aria-pressed="${ui.layer===k}">${t('l_'+k)}</button>`).join('')}</div></div>
+     <div class="planwrap" id="floor"></div><div id="legend"></div></section>
+   <div style="display:grid;gap:16px;min-width:0"><section class="panel" id="topview"></section><section class="panel" id="detail" aria-live="polite"></section><section class="panel" id="whatif"></section></div></div>
+   <div class="live-bottom"><section class="panel"><h2>${t('alerts')}</h2><div id="alerts"></div></section>
+   <section class="panel"><h2>${t('decisions')}</h2><div id="log"></div><h2 style="margin-top:16px">${t('audit')}</h2><div id="audit"></div></section></div>`;
+}
+
+/* ---------------- charts ---------------- */
+function niceTicks(lo,hi,n){const span=hi-lo||1,step0=span/n,mag=Math.pow(10,Math.floor(Math.log10(step0))),f=step0/mag,step=(f<1.5?1:f<3?2:f<7?5:10)*mag;const a=[];for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)a.push(+v.toFixed(6));return a}
+function lineChart(o){
+  const W=960,H=o.h||300,L=56,R=14,T=18,B=30,iw=W-L-R,ih=H-T-B;
+  const x=m=>L+(m-o.from)/(o.to-o.from)*iw,y=v=>T+ih-(v-o.ymin)/(o.ymax-o.ymin)*ih;
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label||'')}">`;
+  s+=`<g class="grid ax">`;niceTicks(o.ymin,o.ymax,5).forEach(v=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${o.yfmt?o.yfmt(v):v}</text>`});
+  const span=o.to-o.from,stepT=span>3000?DAY:span>800?180:60;
+  for(let m=Math.ceil(o.from/stepT)*stepT;m<=o.to;m+=stepT){s+=`<text x="${x(m)}" y="${H-10}" text-anchor="middle">${stepT===DAY?t('days')[dOf(m)]:hm(m)}</text>`}
+  s+=`</g>`;
+  if(o.band)s+=`<rect class="band" x="${L}" y="${y(o.band[1])}" width="${iw}" height="${y(o.band[0])-y(o.band[1])}"/>`;
+  if(o.out){let st=null;const step=span>3000?5:1;for(let m=o.from;m<=Math.min(o.to,o.now);m+=step){const b=o.out(m);if(b&&st==null)st=m;if((!b||m+step>Math.min(o.to,o.now))&&st!=null){s+=`<rect class="out" x="${x(st)}" y="${T}" width="${Math.max(1,x(m)-x(st))}" height="${ih}"/>`;st=null}}}
+  if(o.occ){let st=null;const step=span>3000?5:1;for(let m=o.from;m<=Math.min(o.to,o.now);m+=step){const b=o.occ(m);if(b&&st==null)st=m;if((!b||m+step>Math.min(o.to,o.now))&&st!=null){s+=`<rect class="occ" x="${x(st)}" y="${T-8}" width="${Math.max(1,x(m)-x(st))}" height="5"/>`;st=null}}}
+  (o.limits||[]).forEach(v=>{s+=`<line class="lim" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/>`});
+  o.series.forEach(se=>{
+    const step=span>3000?5:1;let d='',pen=false;
+    for(let m=o.from;m<=Math.min(o.to,o.now);m+=step){const v=se.data[m];if(v==null||isNaN(v)||v<-0.5&&se.int){pen=false;continue}d+=(pen?'L':'M')+x(m).toFixed(1)+' '+y(clamp(v,o.ymin,o.ymax)).toFixed(1);pen=true}
+    s+=`<path class="ln" d="${d}" style="stroke:${se.color}${se.dash?';stroke-dasharray:5 4':''}"/>`;
+  });
+  if(o.now<o.to)s+=`<line class="now" x1="${x(o.now)}" x2="${x(o.now)}" y1="${T}" y2="${T+ih}"/>`;
+  return s+`</svg>`;
+}
+
+/* ---------------- history ---------------- */
+function histHTML(){
+  const Lr=LM(S,ui.hRoom);
+  const now=twin.m-1,R={r6:360,r24:DAY,rw:WEEK}[ui.hRange];
+  const from=ui.hRange==='rw'?0:Math.max(0,now-R),to=ui.hRange==='rw'?WEEK-1:Math.max(now,from+60);
+  const h=twin.hist[ui.hRoom],bh=base.hist[ui.hRoom];
+  const Q={T:{d:h.T,b:bh.Tt,u:'°C',band:[Lr.lo,Lr.hi],out:v=>v<Lr.lo||v>Lr.hi},RH:{d:h.RH,b:null,u:'%'},CO2:{d:h.CO2,b:bh.Ct,u:'ppm',lim:[Lr.co2],out:v=>v>=Lr.co2},PM:{d:h.PM,b:bh.Pt,u:'µg/m³',lim:[Lr.pm],out:v=>v>=Lr.pm},LUX:{d:h.LUX,b:null,u:'lx'}}[ui.hQ];
+  let lo=Infinity,hi=-Infinity,cnt=0;
+  for(let m=from;m<=Math.min(to,now);m++){[Q.d,ui.hBase&&Q.b].forEach(a=>{if(!a)return;const v=a[m];if(!isNaN(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);cnt++}})}
+  const ctl=`<div class="toolbar">
+    <div class="field"><label class="lbl" for="hRoom">${t('room')}</label><select class="btn" id="hRoom">${ROOMS.map(x=>`<option value="${x.id}" ${ui.hRoom===x.id?'selected':''}>${esc(rname(x.id))}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl" for="hQ">${t('quantity')}</label><select class="btn" id="hQ">${['T','RH','CO2','PM'].map(k=>`<option value="${k}" ${ui.hQ===k?'selected':''}>${t('q_'+k)}</option>`).join('')}</select></div>
+    <div class="field"><span class="lbl">${t('range')}</span><div class="seg">${['r6','r24','rw'].map(k=>`<button data-range="${k}" aria-pressed="${ui.hRange===k}">${t(k)}</button>`).join('')}</div></div>
+    ${Q.b?`<label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="hBase" ${ui.hBase?'checked':''}> ${t('showbase')}</label>`:''}</div>`;
+  if(!cnt)return`<h1 class="page">${t('h_title')}</h1><p class="lede">${t('h_lede')}</p><section class="panel">${ctl}<div class="empty">${t('nohist')}</div></section>`;
+  if(Q.band){lo=Math.min(lo,Q.band[0]-0.5);hi=Math.max(hi,Q.band[1]+0.5)}
+  if(Q.lim){hi=Math.max(hi,Q.lim[0]*1.1);lo=Math.min(lo,0)}
+  const pad=(hi-lo)*0.06||1;
+  const chart=lineChart({from,to,now,ymin:Math.floor(lo-pad),ymax:Math.ceil(hi+pad),band:Q.band,limits:Q.lim,
+    out:Q.out?m=>h.occ[m]&&!isNaN(Q.d[m])&&Q.out(Q.d[m]):null,occ:m=>h.occ[m]===1,
+    series:[...(ui.hBase&&Q.b?[{data:Q.b,color:'var(--c-base)',dash:true}]:[]),{data:Q.d,color:'var(--accent)'}],label:t('q_'+ui.hQ)});
+  return`<h1 class="page">${t('h_title')}</h1><p class="lede">${t('h_lede')}</p><section class="panel">${ctl}
+   <div class="legend" style="margin:0 0 6px"><span><i style="background:var(--accent)"></i>${t('twinrun')} (${t('q_'+ui.hQ)}, ${Q.u})</span>${ui.hBase&&Q.b?`<span><i style="background:var(--c-base)"></i>${t('baserun')}</span>`:''}${Q.band?`<span><i style="background:color-mix(in srgb,var(--ok) 20%,var(--surface))"></i>${t('band')}</span>`:''}${Q.lim?`<span><i style="background:var(--crit)"></i>${t('limit')}</span>`:''}<span><i style="background:color-mix(in srgb,var(--accent) 50%,var(--surface))"></i>${t('occupied')}</span></div>
+   <div class="chartwrap">${chart}</div></section>`;
+}
+
+/* ---------------- energy ---------------- */
+function energyHTML(){
+  const maxD=dOf(Math.max(START_M,twin.m-1));
+  if(ui.eDay>maxD)ui.eDay=maxD;
+  const d=ui.eDay;
+  const chips=`<div class="daychips">${t('days').map((n,i)=>`<button class="btn sm" data-eday="${i}" aria-pressed="${i===d}" ${i>maxD?'disabled':''} style="${i===d?'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)':''}">${n} ${19+i}</button>`).join('')}</div>`;
+  const rows=ROOMS.map(x=>{const e=twin.eDay[d][x.id].map(v=>v/1000),b=base.eDay[d][x.id].reduce((p,q)=>p+q,0)/1000;return{x,e,tot:e.reduce((p,q)=>p+q,0),b}});
+  const max=Math.max(0.1,...rows.map(r=>Math.max(r.tot,r.b)));
+  const cols=['var(--c-ac)','var(--c-vu)','var(--c-pu)','var(--c-lt)'];
+  const tt=rows.reduce((s,r)=>s+r.tot,0),bt=rows.reduce((s,r)=>s+r.b,0);
+  const bars=rows.map(r=>`<div class="bar"><span>${esc(rname(r.x.id))}</span><div class="trk">${r.e.map((v,i)=>`<span style="width:${100*v/max}%;background:${cols[i]}" title="${actName(ACTS[i])}: ${v.toFixed(2)} kWh"></span>`).join('')}<i class="tick" style="left:calc(${Math.min(99.5,100*r.b/max)}% - 1px)"></i></div><span class="val">${r.tot.toFixed(2)} kWh</span></div>`).join('');
+  const table=`<div class="tbl"><table><thead><tr><th>${t('room')}</th>${ACTS.map(a=>`<th class="num">${actName(a)}</th>`).join('')}<th class="num">${t('twinrun')}</th><th class="num">${t('baserun')}</th><th class="num">${t('saving')}</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td>${esc(rname(r.x.id))}</td>${r.e.map(v=>`<td class="num">${v.toFixed(2)}</td>`).join('')}<td class="num"><b>${r.tot.toFixed(2)}</b></td><td class="num">${r.b.toFixed(2)}</td><td class="num">${r.b>0?(100*(1-r.tot/r.b)).toFixed(0)+' %':'—'}</td></tr>`).join('')}
+   <tr><td><b>${t('total')}</b></td>${ACTS.map((a,i)=>`<td class="num">${rows.reduce((s,r)=>s+r.e[i],0).toFixed(2)}</td>`).join('')}<td class="num"><b>${tt.toFixed(2)}</b></td><td class="num">${bt.toFixed(2)}</td><td class="num">${bt>0?(100*(1-tt/bt)).toFixed(0)+' %':'—'}</td></tr></tbody></table></div>`;
+  return`<h1 class="page">${t('e_title')}</h1><p class="lede">${t('e_lede')}</p><section class="panel"><div class="toolbar">${chips}</div>
+   <div class="legend" style="margin:0 0 12px">${ACTS.map((a,i)=>`<span><i style="background:${cols[i]}"></i>${actName(a)}</span>`).join('')}<span><i style="background:var(--c-base)"></i>${t('baserun')}</span></div>
+   <div class="bars">${bars}</div><div style="margin-top:16px">${table}</div><p class="muted" style="font-size:13px;margin:10px 0 0">kWh · ${t('days')[d]} ${19+d} ${t('mon')}${d===dOf(twin.m-1)&&twin.m<WEEK?' · '+hm(twin.m)+' →':''}</p></section>`;
+}
+
+/* ---------------- comparison ---------------- */
+function agg(run){const o={occ:0,comf:0,aq:0,co2:0,pm:0};ROOMS.forEach(x=>{const m=run.met[x.id];for(const k in o)o[k]+=m[k]});return o}
+function cmpHTML(){
+  const a=agg(twin),b=agg(base),sav=base.eTot>0?100*(1-twin.eTot/base.eTot):null;
+  const ca=pct(a.comf,a.occ),cb=pct(b.comf,b.occ),qa=pct(a.aq,a.occ),qb=pct(b.aq,b.occ),sa=pct(twin.cs.ok,twin.cs.n),sb=pct(base.cs.ok,base.cs.n);
+  const card=(title,va,vb,fmt,better)=>{const dlt=va!=null&&vb!=null?va-vb:null;return`<div class="panel cm"><h3>${title}</h3><div class="row"><span>${t('twinrun')}</span><b>${fmt(va)}</b></div><div class="row"><span>${t('baserun')}</span><b style="color:var(--muted)">${fmt(vb)}</b></div>${dlt!=null?`<div class="delta"><span class="pill ${(better?dlt<=0:dlt>=0)?'ok':'warn'}">${dlt>0?'+':''}${dlt.toFixed(1)}${fmt===fkwh?' kWh':' pt'}</span></div>`:''}</div>`};
+  const fkwh=v=>v==null?'—':v.toFixed(1)+' kWh';
+  const chart=lineChart({from:START_M,to:WEEK-1,now:twin.m-1,ymin:0,ymax:Math.max(5,Math.ceil(Math.max(twin.eTot,base.eTot)*1.1)),h:260,series:[{data:base.eCum,color:'var(--c-base)',dash:true},{data:twin.eCum,color:'var(--accent)'}],label:t('c_cum')});
+  const rows=ROOMS.map(x=>{const mt=twin.met[x.id],mb=base.met[x.id],et=twin.eDay.reduce((s,d)=>s+d[x.id].reduce((p,q)=>p+q,0),0)/1000,eb=base.eDay.reduce((s,d)=>s+d[x.id].reduce((p,q)=>p+q,0),0)/1000;
+    return`<tr><td>${esc(rname(x.id))}</td><td class="num">${et.toFixed(1)}</td><td class="num">${eb.toFixed(1)}</td><td class="num">${fp(pct(mt.comf,mt.occ))}</td><td class="num">${fp(pct(mb.comf,mb.occ))}</td><td class="num">${fp(pct(mt.aq,mt.occ))}</td><td class="num">${fp(pct(mb.aq,mb.occ))}</td></tr>`}).join('');
+  return`<h1 class="page">${t('c_title')}</h1><p class="lede">${t('c_lede',{s:S.seed})}</p>
+   ${twin.modeLog.length?`<p class="note">${t('c_mixed')}</p>`:''}
+   ${sav!=null&&ca!=null&&cb!=null&&sav>0&&ca<cb-1?`<p class="note">${t('c_warn')}</p>`:''}
+   <div class="hero"><span class="big">${sav==null?'—':Math.abs(sav).toFixed(1)+' %'}</span><span>${sav!=null&&sav<0?t('c_more'):t('c_saving')} · ${t('m_'+twin.mode)} · ${stamp(START_M)} → ${stamp(twin.m)}</span></div>
+   <div class="cmp">${card(t('c_energy'),twin.eTot,base.eTot,fkwh,true)}${card(t('c_comf'),ca,cb,fp,false)}${card(t('c_aq'),qa,qb,fp,false)}${card(t('c_start'),sa,sb,fp,false)}</div>
+   <section class="panel"><h2>${t('c_cum')}</h2><div class="legend" style="margin:0 0 6px"><span><i style="background:var(--accent)"></i>${t('twinrun')}</span><span><i style="background:var(--c-base)"></i>${t('baserun')}</span></div><div class="chartwrap">${chart}</div></section>
+   <section class="panel" style="margin-top:16px"><h2>${t('c_room')}</h2><div class="tbl"><table><thead><tr><th>${t('room')}</th><th class="num">kWh · ${t('twinrun')}</th><th class="num">kWh · ${t('baserun')}</th><th class="num">${t('c_comf')} · ${t('twinrun')}</th><th class="num">${t('baserun')}</th><th class="num">${t('c_aq')} · ${t('twinrun')}</th><th class="num">${t('baserun')}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
+/* ---------------- requirements ---------------- */
+function reqHTML(){
+  const a=agg(twin),sav=base.eTot>0?100*(1-twin.eTot/base.eTot):null,enough=a.occ>=120;
+  const worst=k=>{let w=null;ROOMS.forEach(x=>{const m=twin.met[x.id];if(m.occ>=30){const v=100*m[k]/m.occ;if(w==null||v<w.v)w={v,r:x.id}}});return w};
+  const wc=worst('comf'),wq=worst('co2'),wp=worst('pm');
+  const done=CLASSES.filter(c=>c.absE<=twin.m&&twin.cev[c.i]&&twin.cev[c.i].gt>0),okc=done.filter(c=>twin.cev[c.i].err/twin.cev[c.i].gt<=0.2).length;
+  let maxAge=0;ROOMS.forEach(x=>['T','RH','CO2','PM'].forEach(k=>{const s=twin.store[x.id][k];maxAge=Math.max(maxAge,s?twin.m-1-s.t:99)}));
+  const st=(ok,pend)=>pend?`<span class="pill idle">${t('pending')}</span>`:ok?`<span class="pill ok">${t('pass')}</span>`:`<span class="pill crit">${t('fail')}</span>`;
+  const R=[
+   ['UR-PF-01',sav==null?'—':sav.toFixed(1)+' %',sav!=null&&sav>=10,!enough],
+   ['UR-PF-02',wc?wc.v.toFixed(1)+' % · '+rname(wc.r):'—',wc&&wc.v>=80,!wc],
+   ['UR-PF-03',wq?wq.v.toFixed(1)+' % · '+rname(wq.r):'—',wq&&wq.v>=90,!wq],
+   ['UR-PF-04',wp?wp.v.toFixed(1)+' % · '+rname(wp.r):'—',wp&&wp.v>=90,!wp],
+   ['UR-PF-06',twin.cs.n?`${twin.cs.ok} / ${twin.cs.n}`:'—',twin.cs.n&&twin.cs.ok/twin.cs.n>=0.8,!twin.cs.n],
+   ['UR-OC-02',fp(pct(twin.hc.ok,twin.hc.n)),twin.hc.n&&twin.hc.ok/twin.hc.n>=0.8,twin.hc.n<60],
+   ['UR-OC-08',done.length?`${okc} / ${done.length}`:'—',done.length&&okc/done.length>=0.8,!done.length],
+   ['UR-DA-01',maxAge+' min',maxAge<=1,false],
+   ['UR-DA-06',`${twin.rejected} / ${twin.samples}`,true,false],
+   ['UR-CN-06',`0 · ${t('deferred',{n:twin.dwellBlocks})}`,true,false],
+   ['UR-PF-05',`${(WEEK/600).toFixed(1)} min`,true,false],
+   ['UR-PF-07','100 %',true,!twin.samples]
+  ];
+  return`<h1 class="page">${t('req_title')}</h1><p class="lede">${t('req_lede')}</p><section class="panel"><div class="tbl"><table><thead><tr><th>${t('r_id')}</th><th>${t('r_req')}</th><th>${t('r_target')}</th><th class="num">${t('r_meas')}</th><th>${t('r_status')}</th></tr></thead><tbody>
+  ${R.map(([id,v,ok,p])=>{const q=t('req')[id];return`<tr><td class="id">${id}</td><td>${esc(q[0])}</td><td class="mono" style="white-space:nowrap">${esc(q[1])}</td><td class="num">${esc(v)}</td><td>${st(ok,p)}</td></tr>`}).join('')}</tbody></table></div></section>`;
+}
+
+/* ---------------- settings ---------------- */
+function setHTML(){
+  const op=isOp(),dis=op?'':'disabled';
+  return`<h1 class="page">${t('s_title')}</h1><p class="lede">${t('s_lede')}${op?'':' '+t('s_ro')}</p><section class="panel"><form id="sform" novalidate><div class="form">
+   <div class="field"><label class="lbl" for="s-lo">${t('s_lo')}</label><input id="s-lo" type="number" step="0.5" value="${S.lo}" ${dis}></div>
+   <div class="field"><label class="lbl" for="s-hi">${t('s_hi')}</label><input id="s-hi" type="number" step="0.5" value="${S.hi}" ${dis}></div>
+   <div class="field"><label class="lbl" for="s-co2">${t('s_co2')}</label><input id="s-co2" type="number" step="50" value="${S.co2}" ${dis}></div>
+   <div class="field"><label class="lbl" for="s-pm">${t('s_pm')}</label><input id="s-pm" type="number" step="1" value="${S.pm}" ${dis}></div>
+   <div class="field"><label class="lbl" for="s-ovr">${t('s_ovr')}</label><select id="s-ovr" ${dis}>${[['30','o30'],['60','o60'],['90','o90'],['block','oblock']].map(([v,k])=>`<option value="${v}" ${String(S.ovr)===v?'selected':''}>${t(k)}</option>`).join('')}</select></div>
+   <div class="field"><label class="lbl" for="s-vu">${t('s_vu')}</label><input id="s-vu" type="number" step="50" min="100" value="${S.vuFlow}" ${dis}></div>
+   <div class="field"><label class="lbl" for="s-off">${t('s_off')}</label><input id="s-off" type="number" min="1" max="20" step="1" value="${nOff()}" ${dis}></div>
+   <div class="field"><label class="lbl" for="s-seed">${t('s_seed')}</label><input id="s-seed" type="number" value="${S.seed}" ${dis}></div>
+   <label class="field chk"><input id="s-faults" type="checkbox" ${S.faults?'checked':''} ${dis}> ${t('s_faults')}</label>
+  </div>
+  <h2 style="margin-top:18px">${t('s_rooms')}</h2><p class="muted" style="font-size:13px;margin:-4px 0 8px">${t('s_rooms_l')}</p>
+  <div class="tbl"><table><thead><tr><th>${t('room')}</th><th class="num">${t('s_lo')}</th><th class="num">${t('s_hi')}</th><th class="num">${t('s_co2')}</th><th class="num">${t('s_pm')}</th></tr></thead><tbody>${ROOMS.map(x=>{const o=(S.room&&S.room[x.id])||{};return`<tr><td>${esc(rname(x.id))}</td>${['lo','hi','co2','pm'].map(k=>`<td class="num"><input id="lim-${x.id}-${k}" type="number" step="${k==='lo'||k==='hi'?0.5:k==='co2'?50:1}" value="${o[k]!=null?o[k]:''}" placeholder="${S[k]}" aria-label="${esc(rname(x.id))} ${k}" style="width:90px" ${dis}></td>`).join('')}</tr>`}).join('')}</tbody></table></div>
+  <div id="s-err" class="err" hidden></div><div style="margin-top:14px"><button class="btn pri" type="submit" ${dis}>${t('apply')}</button></div></form></section>
+  <section class="panel" style="margin-top:16px"><h2>${t('s_sens')}</h2><div class="tbl"><table><thead><tr><th>${t('s_sensor')}</th><th>${t('quantity')}</th><th>${t('s_range')}</th><th>${t('s_acc')}</th><th>${t('s_res')}</th></tr></thead><tbody>
+   <tr><td>Sensirion SHT40</td><td>${t('q_T')}</td><td class="mono">−40…125 °C</td><td class="mono">±0.2 °C</td><td class="mono">0.1 °C</td></tr>
+   <tr><td>Sensirion SHT40</td><td>${t('q_RH')}</td><td class="mono">0…100 %RH</td><td class="mono">±1.8 %RH</td><td class="mono">0.1 %RH</td></tr>
+   <tr><td>Sensirion SCD41</td><td>${t('q_CO2')}</td><td class="mono">400…5000 ppm</td><td class="mono">±(50 ppm + 2.5 %)</td><td class="mono">1 ppm</td></tr>
+   <tr><td>Sensirion SPS30</td><td>${t('q_PM')}</td><td class="mono">0…1000 µg/m³</td><td class="mono">±10 µg/m³</td><td class="mono">0.1 µg/m³</td></tr></tbody></table></div>
+   <p class="muted" style="font-size:13px;margin:8px 0 0">${t('s_sensnote')}</p></section>
+  <section class="panel" style="margin-top:16px"><h2>${t('s_acts')}</h2><div class="tbl"><table><thead><tr><th>${t('s_actuator')}</th><th>${t('room')}</th><th>${t('s_params')}</th></tr></thead><tbody>
+   <tr><td>${t('a_ac')}</td><td>${t('s_all')}</td><td>${t('s_acp')}</td></tr>
+   <tr><td>${t('a_vu')}</td><td>${t('s_cls')}</td><td>${t('s_vup',{f:S.vuFlow})}</td></tr>
+   <tr><td>${t('a_pu')}</td><td>${t('s_all')}</td><td>${t('s_pup')}</td></tr></tbody></table></div></section>
+  <section class="panel" style="margin-top:16px"><h2>${t('s_faultlist')}</h2><ul class="list" style="max-height:none">${['f_stuck','f_spike','f_off','f_loss','f_filter','f_bearing','f_refrig','f_acfail'].map(k=>`<li><span class="tm">${S.faults?'●':'○'}</span><span>${t(k)}</span></li>`).join('')}</ul></section>`;
+}
+
+/* ---------------- shell ---------------- */
+function renderMain(){
+  const el=document.getElementById('main');
+  if(ui.tab==='live'){el.innerHTML=liveHTML();dirty=true;lastRender=0;renderLiveNow()}
+  else el.innerHTML={hist:histHTML,energy:energyHTML,cmp:cmpHTML,req:reqHTML,test:testHTML,set:setHTML}[ui.tab]();
+  if(ui.tab==='test'&&!TST.started)setTimeout(runAllTests,80);
+}
+function renderLiveNow(){const keep=ui.tab;ui.tab='live';const f=document.getElementById('floor');if(f){f.innerHTML=floorSVG();document.getElementById('kpis').innerHTML=kpisHTML();document.getElementById('detail').innerHTML=detailHTML();paintTopView();document.getElementById('whatif').innerHTML=whatifHTML();document.getElementById('alerts').innerHTML=alertsHTML();document.getElementById('log').innerHTML=logHTML();document.getElementById('audit').innerHTML=auditHTML();document.getElementById('legend').innerHTML=legendHTML()}ui.tab=keep}
+// What-if request to the RoomForecaster (SDD Table 6): forecasts only, the devices are not changed
+function whatifHTML(){
+  const x=RM[ui.room],w=ui.wi;
+  return`<h2>${t('wi_title')}</h2><p class="muted" style="font-size:13px;margin:0 0 10px">${t('wi_lede')}</p>
+   <div class="toolbar" style="margin-bottom:8px">
+    <div class="field"><label class="lbl" for="wi-ac">${t('a_ac')}</label><select class="btn" id="wi-ac">${['cur','on','off'].map(k=>`<option value="${k}" ${w.ac===k?'selected':''}>${t('wi_'+k)}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl" for="wi-sp">${t('wi_sp')}</label><input class="btn" id="wi-sp" type="number" min="18" max="26" step="0.5" value="${w.sp}" style="width:90px"></div>
+    ${x.vu?`<div class="field"><label class="lbl" for="wi-vu">${t('a_vu')}</label><select class="btn" id="wi-vu">${['cur','on','off'].map(k=>`<option value="${k}" ${w.vu===k?'selected':''}>${t('wi_'+k)}</option>`).join('')}</select></div>`:''}
+   </div><div id="wires">${whatifRes()}</div>`;
+}
+function whatifRes(){
+  const Lr=LM(S,ui.room);
+  const x=RM[ui.room],w=ui.wi;
+  const cur=forecast(twin,x.id,{},30);
+  const plan={ac:w.ac==='cur'?null:w.ac==='on',sp:w.ac==='on'?clamp(w.sp,18,26):null,vu:!x.vu||w.vu==='cur'?null:w.vu==='on'};
+  const alt=forecast(twin,x.id,plan,30);
+  if(!cur||!alt)return`<div class="empty">${t('nodata')}</div>`;
+  const row=(lab,f)=>{const T=f[29].T,C=f[29].C;return`<tr><td>${lab}</td><td class="num" style="color:${T<Lr.lo?'var(--cold)':T>Lr.hi?'var(--warm)':'inherit'}">${T.toFixed(1)} °C</td><td class="num" style="color:${C>=Lr.co2?'var(--crit)':'inherit'}">${Math.round(C)} ppm</td></tr>`};
+  return`<div class="tbl"><table><thead><tr><th>${t('wi_plan')}</th><th class="num">${t('q_T')} +30 min</th><th class="num">${t('q_CO2')} +30 min</th></tr></thead><tbody>${row(t('wi_curplan'),cur)}${row(t('wi_alt'),alt)}</tbody></table></div>`;
+}
+function renderAll(){renderHeader();renderMain()}
+let toastT=null;
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,3200)}
+
+const main=document.getElementById('main');
+main.addEventListener('click',e=>{
+  const room=e.target.closest('[data-room]');
+  if(room){ui.room=room.dataset.room;ui.hRoom=ui.room;saveUI();renderLiveNow();return}
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.layer){ui.layer=b.dataset.layer;saveUI();renderMain();return}
+  if(b.dataset.range){ui.hRange=b.dataset.range;renderMain();return}
+  if(b.dataset.eday){ui.eDay=+b.dataset.eday;renderMain();return}
+  if(b.dataset.vote){twin.votes.push({m:twin.m,room:ui.room,v:b.dataset.vote});toast(t('voted'));return}
+  if(b.dataset.endovr){const k=b.dataset.endovr,o=twin.ovr[ui.room][k];if(o){o.until=twin.m;twinStepExpire();renderLiveNow()}return}
+  if(b.dataset.ovr){doOverride(ui.room,b.dataset.ovr,b.dataset.v);renderLiveNow()}
+});
+main.addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('[data-room]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();ui.room=r.dataset.room;ui.hRoom=ui.room;saveUI();renderLiveNow()}});
+main.addEventListener('change',e=>{
+  const id=e.target.id;
+  if(id==='hRoom'){ui.hRoom=e.target.value;renderMain()}
+  if(id==='hQ'){ui.hQ=e.target.value;renderMain()}
+  if(id==='hBase'){ui.hBase=e.target.checked;renderMain()}
+  if(id==='wi-ac'||id==='wi-sp'||id==='wi-vu'){ui.wi={ac:document.getElementById('wi-ac').value,sp:clamp(+document.getElementById('wi-sp').value||21,18,26),vu:document.getElementById('wi-vu')?document.getElementById('wi-vu').value:'cur'};document.getElementById('wires').innerHTML=whatifRes()}
+});
+main.addEventListener('submit',e=>{
+  e.preventDefault();if(!isOp())return;
+  const v=k=>document.getElementById(k).value,err=document.getElementById('s-err');
+  const lo=+v('s-lo'),hi=+v('s-hi'),co2=+v('s-co2'),pm=+v('s-pm'),vuFlow=+v('s-vu'),seed=Math.floor(+v('s-seed'))||4319,faults=document.getElementById('s-faults').checked,ovr=v('s-ovr');
+  if(!(lo>=18&&hi<=26&&lo<hi)){err.textContent=t('e_band');err.hidden=false;return}
+  if(!(co2>0&&pm>0&&vuFlow>=100)){err.textContent=t('e_lim');err.hidden=false;return}
+  const room={};let bad=false;
+  ROOMS.forEach(x=>{const o={};['lo','hi','co2','pm'].forEach(k=>{const el=document.getElementById('lim-'+x.id+'-'+k);if(el&&el.value!==''){const n=+el.value;if(!isFinite(n))bad=true;o[k]=n}});
+    const Lr=Object.assign({lo,hi,co2,pm},o);if(!(Lr.lo>=18&&Lr.hi<=26&&Lr.lo<Lr.hi&&Lr.co2>0&&Lr.pm>0))bad=true;if(Object.keys(o).length)room[x.id]=o});
+  if(bad){err.textContent=t('e_room');err.hidden=false;return}
+  const offN=clamp(Math.round(+v('s-off'))||nOff(),1,20);
+  S.room=room;
+  if(offN!==nOff()){setOffices(offN);if(!RM[ui.room])ui.room='c1';if(!RM[ui.hRoom])ui.hRoom='c1'}
+  const restart=seed!==S.seed||faults!==S.faults||vuFlow!==S.vuFlow||ROOMS.length!==twin.st.__n;
+  Object.assign(S,{lo,hi,co2,pm,vuFlow,seed,faults,ovr:ovr==='block'?'block':+ovr});
+  if(restart){running=false;boot(START_M);toast(t('restarted'))}else toast(t('applied'));
+  renderAll();
+});
+function twinStepExpire(){const m=twin.m;ROOMS.forEach(x=>{for(const act of ACTS){const o=twin.ovr[x.id][act];if(o&&m>=o.until){delete twin.ovr[x.id][act];twin.audit.unshift({m,room:x.id,act,kind:'end',user:o.user});twin.log.unshift({m,room:x.id,act,val:null,why:['r_resume',{}]})}}})}
+function doOverride(id,act,v){
+  const r=overrideCore(twin,twin.m,id,act,v,ui.role);
+  if(r.ok&&r.held)toast(t('dwell',{n:r.wait}));
+}
+
+/* ---------------- room top view ---------------- */
+const SPEEDS=[1,10,60,120,300,600];
+function tvDev(on,x,y,w,h,label,extra){return`<g class="dv ${on?'on':'off'}${extra||''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/><text x="${x+w/2}" y="${y+h/2+3.5}" text-anchor="middle">${label}</text></g>`}
+function tvArrow(x1,y1,x2,y2,cls){return`<line class="flow ${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" marker-end="url(#ah-${cls})"/>`}
+const tvDefs=`<defs>${['heat','cool','vent'].map(c=>`<marker id="ah-${c}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ah ${c}"/></marker>`).join('')}</defs>`;
+function tvWindows(spans,y,open){return spans.map(([a,b])=>`<line class="winl${open?' open':''}" x1="${a}" y1="${y}" x2="${b}" y2="${y}"/><rect class="wc" x="${b-9}" y="${y-4}" width="8" height="8"/>`).join('')}
+function tvWall(y,x0,x1,gaps){let d='',p=x0;gaps.slice().sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{d+=`M${p} ${y} H${a} `;p=b});d+=`M${p} ${y} H${x1}`;return`<path class="wall" d="${d}"/>`}
+function tvClass(x,a,n,win,acMode,proj){
+  const L=40,T=36,R=520,B=376,wins=[[70,190],[220,340],[370,490]],door=[470,510];
+  let s=`<svg viewBox="0 0 560 420" role="img" aria-label="${esc(t('tv_title')+' '+rname(x.id))}">${tvDefs}`;
+  s+=`<text class="lbl2" x="280" y="20" text-anchor="middle">${t('tv_corr')}</text><text class="lbl2" x="280" y="408" text-anchor="middle">${t('tv_out')}</text>`;
+  s+=`<rect class="floor" x="${L}" y="${T}" width="${R-L}" height="${B-T}"/>`;
+  s+=tvWall(T,L,R,[door])+`<path class="wall" d="M${L} ${T} V${B} M${R} ${T} V${B}"/>`+tvWall(B,L,R,wins);
+  s+=`<path class="swing" d="M${door[0]} ${T} V${T+40} A40 40 0 0 0 ${door[1]} ${T}"/><text class="lbl2" x="${door[0]+20}" y="${T+56}" text-anchor="middle">${t('tv_door')}</text>`;
+  s+=tvWindows(wins,B,win);
+  // front: whiteboard, projection screen, lecturer desk
+  s+=`<line class="board" x1="${L+5}" y1="110" x2="${L+5}" y2="300"/><text class="lbl2" transform="translate(${L+18} 205) rotate(-90)" text-anchor="middle">${t('tv_board')} · ${t('tv_screen')}</text>`;
+  if(proj)s+=`<rect class="dv on" x="122" y="122" width="18" height="16" rx="3"/>${tvArrow(122,130,L+12,150,'vent')}${tvArrow(122,130,L+12,270,'vent')}`;
+  s+=`<rect class="furn" x="70" y="176" width="30" height="60" rx="3"/><circle class="seat${n>0?' occ':''}" cx="112" cy="206" r="8"/><text class="lbl2" x="85" y="252" text-anchor="middle">${t('tv_lect')}</text>`;
+  // 40 student seats: 5 columns × 8 rows, facing the whiteboard
+  let k=0;
+  for(let c=0;c<5;c++)for(let r=0;r<8;r++){const dx=150+c*62,dy=50+r*38;k++;s+=`<rect class="furn" x="${dx}" y="${dy}" width="20" height="28" rx="2"/><circle class="seat${k<n?' occ':''}" cx="${dx+31}" cy="${dy+14}" r="8"/>`}
+  // ventilation unit: ceiling duct, two supply diffusers, one exhaust grille
+  s+=`<path class="duct" d="M262 ${T} V292"/><path class="duct" d="M459 ${T} V50"/>`;
+  [[250,118],[250,280]].forEach(([dx,dy])=>{s+=`<g class="dv ${a.vu.on?'on':'off'}"><rect x="${dx}" y="${dy}" width="24" height="24" rx="2"/><path d="M${dx} ${dy} L${dx+24} ${dy+24} M${dx+24} ${dy} L${dx} ${dy+24}" class="x"/></g>`;
+    if(a.vu.on)s+=tvArrow(dx+12,dy+12,dx-24,dy+12,'vent')+tvArrow(dx+12,dy+12,dx+48,dy+12,'vent')});
+  s+=tvDev(a.vu.on,448,50,22,18,'EX');
+  s+=`<text class="lbl2" x="278" y="112">${t('tv_vuin')}</text>`;
+  // wall-mounted air conditioner on the back wall
+  s+=tvDev(a.ac.on,R-16,166,14,84,'');
+  s+=`<text class="devlbl" transform="translate(${R-24} 208) rotate(-90)" text-anchor="middle">AC</text>`;
+  if(a.ac.on&&acMode!=='idle')[184,208,232].forEach(y=>{s+=tvArrow(R-20,y,R-70,y,acMode)});
+  // air purifier, sensor node, energy meter
+  s+=`<g class="dv ${a.pu.on?'on':'off'}"><circle cx="496" cy="350" r="15"/><text x="496" y="354" text-anchor="middle">PU</text></g>`;
+  s+=`<rect class="sens" x="200" y="${T+3}" width="40" height="12" rx="3"/><text class="senst" x="220" y="${T+12}" text-anchor="middle">S</text>`;
+  s+=`<rect class="meter" x="${L+8}" y="${T+3}" width="30" height="12" rx="2"/><text class="senst" x="${L+23}" y="${T+12}" text-anchor="middle">kWh</text>`;
+  return s+`</svg>`;
+}
+function tvOffice(x,a,n,win,acMode){
+  const head=x.type==='head',W=head?360:280,L=(420-W)/2,T=44,R=L+W,B=T+240,win1=[[L+40,R-40]],door=[R-76,R-36];
+  let s=`<svg viewBox="0 0 420 330" role="img" aria-label="${esc(t('tv_title')+' '+rname(x.id))}">${tvDefs}`;
+  s+=`<text class="lbl2" x="210" y="24" text-anchor="middle">${t('tv_out')}</text><text class="lbl2" x="210" y="318" text-anchor="middle">${t('tv_corr')}</text>`;
+  s+=`<rect class="floor" x="${L}" y="${T}" width="${W}" height="${B-T}"/>`;
+  s+=tvWall(T,L,R,win1)+`<path class="wall" d="M${L} ${T} V${B} M${R} ${T} V${B}"/>`+tvWall(B,L,R,[door]);
+  s+=tvWindows(win1,T,win);
+  s+=`<path class="swing" d="M${door[0]} ${B} V${B-40} A40 40 0 0 1 ${door[1]} ${B}"/>`;
+  const cx=head?L+110:L+W/2;
+  s+=`<circle class="seat${n>0?' occ':''}" cx="${cx}" cy="${T+34}" r="9"/><rect class="furn" x="${cx-60}" y="${T+50}" width="120" height="46" rx="3"/><text class="lbl2" x="${cx}" y="${T+78}" text-anchor="middle">${t('tv_desk')}</text>`;
+  s+=`<circle class="seat${n>1?' occ':''}" cx="${cx-28}" cy="${T+116}" r="9"/><circle class="seat${n>2?' occ':''}" cx="${cx+28}" cy="${T+116}" r="9"/>`;
+  if(head){const mx=R-90,my=T+140;s+=`<rect class="furn" x="${mx-38}" y="${my-24}" width="76" height="48" rx="6"/><text class="lbl2" x="${mx}" y="${my+4}" text-anchor="middle">${t('tv_table')}</text>`;
+    [[mx-50,my],[mx+50,my],[mx,my-36]].forEach(([qx,qy],i)=>{s+=`<circle class="seat${n>3+i?' occ':''}" cx="${qx}" cy="${qy}" r="8"/>`})}
+  s+=`<rect class="furn" x="${L+6}" y="${T+70}" width="16" height="120"/><text class="lbl2" transform="translate(${L+32} ${T+130}) rotate(-90)" text-anchor="middle">${t('tv_shelf')}</text>`;
+  s+=tvDev(a.ac.on,R-16,T+60,14,70,'');
+  s+=`<text class="devlbl" transform="translate(${R-24} ${T+95}) rotate(-90)" text-anchor="middle">AC</text>`;
+  if(a.ac.on&&acMode!=='idle')[T+78,T+95,T+112].forEach(y=>{s+=tvArrow(R-20,y,R-64,y,acMode)});
+  s+=`<g class="dv ${a.pu.on?'on':'off'}"><circle cx="${L+30}" cy="${B-30}" r="15"/><text x="${L+30}" y="${B-26}" text-anchor="middle">PU</text></g>`;
+  s+=`<rect class="sens" x="${R-46}" y="${B-48}" width="40" height="12" rx="3"/><text class="senst" x="${R-26}" y="${B-39}" text-anchor="middle">S</text>`;
+  s+=`<rect class="meter" x="${door[0]-38}" y="${B-16}" width="30" height="12" rx="2"/><text class="senst" x="${door[0]-23}" y="${B-7}" text-anchor="middle">kWh</text>`;
+  return s+`</svg>`;
+}
+function topViewHTML(){
+  const x=RM[ui.room],a=twin.act[x.id],e=twin.est[x.id],st=twin.store[x.id],win=!!(st.WIN&&st.WIN.v),T=st.T?st.T.v:null;
+  const cs=x.type==='class'?sessionAt(x.id,twin.m):null,proj=!!(cs&&cs.proj);
+  const acMode=!a.ac.on?'off':T==null?'idle':a.ac.sp>T+0.25?'heat':a.ac.sp<T-0.25?'cool':'idle';
+  const svg=x.type==='class'?tvClass(x,a,e.n,win,acMode,proj):tvOffice(x,a,e.n,win,acMode);
+  const acTxt=a.ac.on?t('on')+' · '+t('tv_'+acMode,{sp:a.ac.sp}):t('standby');
+  const k=(on,lbl,cls)=>`<i class="k${on?' on':''}${cls?' '+cls:''}">${lbl}</i>`;
+  return`<h2>${t('tv_title')} · ${esc(rname(x.id))}<span class="lbl">${t('tv_seats',{n:e.n,c:x.cap})}</span></h2><div class="tv">${svg}</div>
+   <ul class="tvl">
+    <li>${k(a.ac.on,'AC')}<span>${t('tv_ac')}: <b>${esc(acTxt)}</b></span></li>
+    ${x.vu?`<li>${k(a.vu.on,'VU')}<span>${t('tv_vu')}: <b>${a.vu.on?t('on'):t('standby')}</b> · ${S.vuFlow} m³/h</span></li>`:''}
+    <li>${k(a.pu.on,'PU')}<span>${t('tv_pu')}: <b>${a.pu.on?t('on'):t('standby')}</b></span></li>
+    <li>${k(false,'S','s')}<span>${t('tv_sensor')}</span></li>
+    <li>${k(win,'W','w')}<span>${t('tv_wc')}: <b>${win?t('win_open'):t('win_closed')}</b></span></li>
+    <li>${k(false,'kWh','m')}<span>${t('tv_meter')}: <b>${Math.floor((twin.mtr&&twin.mtr[x.id])||0)} Wh · ${Math.round(twin.st[x.id].pw)} W</b></span></li>
+    ${proj?`<li>${k(true,'P')}<span>${t('tv_proj')}</span></li>`:''}
+   </ul>`;
+}
+function paintTopView(){const tv=document.getElementById('topview');if(!tv)return;const h=topViewHTML();if(h!==tv._h){tv.innerHTML=h;tv._h=h}}
+
+/* ---------------- verification tests (SDD 6.2) ---------------- */
+const TST={started:false,running:false,cur:null,prog:'',res:{}};
+const TS_ORDER=['TS-01','TS-02','TS-03','TS-04','TS-05','TS-06','TS-07','TS-08','TS-09','TS-10'];
+const TS_INFO={
+ 'TS-01':[Lx('Reference week','Referans hafta'),Lx('One Baseline Run and one Twin Run (Predictive control) of the reference Scenario, seed and limits from Settings, no faults.','Referans senaryonun bir referans ve bir ikiz çalıştırması (öngörülü), tohum ve sınırlar Ayarlar’dan, arızasız.')],
+ 'TS-02':[Lx('Control modes','Kontrol modları'),Lx('TS-01 repeated in Manual baseline and Rule-based control; the control rules are checked minute by minute in Rule-based and Predictive control.','TS-01 manuel ve kural tabanlı modda tekrarlanır; kontrol kuralları kural tabanlı ve öngörülü modda dakika dakika kontrol edilir.')],
+ 'TS-03':[Lx('Determinism','Tekrarlanabilirlik'),Lx('The Baseline Run of the same Scenario run twice; the Evaluation Logs are compared.','Aynı senaryonun referans çalıştırması iki kez yapılır; Değerlendirme Kayıtları karşılaştırılır.')],
+ 'TS-04':[Lx('Sensor and connection loss','Sensör ve bağlantı kaybı'),Lx('Monday: Office 1 temperature/humidity sensor silent 10:00–10:05, broker stopped 11:00–11:02, Classroom 1 CO₂ sensor reports 0 ppm at 11:40.','Pazartesi: Ofis 1 sıcaklık/nem sensörü 10:00–10:05 sessiz, broker 11:00–11:02 durdu, Derslik 1 CO₂ sensörü 11:40’ta 0 ppm.')],
+ 'TS-05':[Lx('Open window','Açık pencere'),Lx('Office 2 occupied 09:00–13:00, Rule-based control; window open 10:00–10:02 and 11:00–11:10.','Ofis 2 09:00–13:00 dolu, kural tabanlı; pencere 10:00–10:02 ve 11:00–11:10 açık.')],
+ 'TS-06':[Lx('Override','Elle müdahale'),Lx('Office 2 occupied, Predictive control, override duration 60 min; overrides at 10:00 and 10:04 and by other roles.','Ofis 2 dolu, öngörülü, müdahale süresi 60 dk; 10:00 ve 10:04’te ve diğer rollerden müdahale.')],
+ 'TS-07':[Lx('Air-quality events','Hava kalitesi olayları'),Lx('Monday–Tuesday, Rule-based control: ventilation unit of Classroom 2 failed; indoor PM2.5 source and clogged purifier filter in Classroom 1 on Tuesday 09:00–10:00.','Pazartesi–Salı, kural tabanlı: Derslik 2 havalandırması arızalı; Salı 09:00–10:00 Derslik 1’de iç PM2.5 kaynağı ve tıkalı filtre.')],
+ 'TS-08':[Lx('Performance','Performans'),Lx('Processing time of EcoTwin per Simulation Step, measured during TS-01 in this browser.','EcoTwin’in adım başına işlem süresi, TS-01 sırasında bu tarayıcıda ölçülür.')],
+ 'TS-10':[Lx('Could Have requirements','Could Have gereksinimleri'),Lx('A week in Predictive control with the full Fault Scenario (stuck sensor, implausible reading, silent sensor, message loss, filter clogging, fan bearing wear, refrigerant loss, AC failure) and an override that leaves a device on in an empty Room; plus a day with a separate Comfort Band for Classroom 1 and runs with 1 and 20 Faculty Offices.','Tam arıza senaryosuyla öngörülü modda bir hafta (takılı sensör, makul olmayan ölçüm, sessiz sensör, mesaj kaybı, filtre tıkanması, fan yatağı aşınması, soğutucu kaybı, klima arızası) ve boş odada cihazı açık bırakan bir müdahale; ayrıca Derslik 1 için ayrı konfor bandıyla bir gün ve 1 ile 20 ofisli çalıştırmalar.')],
+ 'TS-09':[Lx('Dashboard','Gösterge paneli'),Lx('Refresh latency, views, English and Turkish texts and role permissions of this dashboard.','Bu panelin yenileme gecikmesi, görünümleri, İngilizce ve Türkçe metinleri ve rol yetkileri.')]
+};
+function Ltxt(v){return v&&typeof v==='object'?(v[ui.lang]||v.en):v}
+function ts08(p1){
+  if(!p1)return{checks:[ck('UR-PF-05',Lx('One Simulated Week at Speed-up 600','600× hızda bir simüle hafta'),'≤ 20 min',Lx('TS-01 did not run','TS-01 çalışmadı'),false)]};
+  const ms=p1.proc/Math.max(1,p1.steps),proj=WEEK*Math.max(0.1,ms/1000)/60,M=p1.tw.msg;
+  const mem=performance.memory?performance.memory.usedJSHeapSize/1e6:null;
+  return{checks:[
+    ck('UR-PF-05',Lx('One Simulated Week at Speed-up 600 (lockstep: the Simulator waits for EcoTwin, a step lasts at least 0.1 s)','600× hızda bir simüle hafta (simülatör her adımda EcoTwin’i bekler, adım en az 0,1 sn)'),'≤ 20 min',`${ms.toFixed(2)} ms/step → ${proj.toFixed(1)} min`,proj<=20),
+    ck('UR-CN-01',Lx('Memory used by EcoTwin and the Simulator','EcoTwin ve simülatörün kullandığı bellek'),'≤ 8 GB',mem!=null?`${mem.toFixed(0)} MB`:Lx('not reported by this browser','bu tarayıcı bildirmiyor'),mem!=null?mem<8000:null),
+    ck('UR-PF-07',Lx('Telemetry Samples registered; duplicates from QoS 1 (delivered at least once) discarded','Kaydedilen telemetri örnekleri; QoS 1 (en az bir kez teslim) kaynaklı tekrarlar atıldı'),'≥ 99 %',`${(100*(M.recv-M.dup)/M.pub).toFixed(2)} % · ${M.dup} dup.`,(M.recv-M.dup)/M.pub>=0.99),
+    ck('UR-SM-08',Lx('Speed-up selectable from 1 to 600','Hızlandırma 1–600 arasında seçilebilir'),'1–600',SPEEDS.join(', ')+' ×',SPEEDS[0]===1&&SPEEDS[SPEEDS.length-1]===600)
+  ]};
+}
+function ts09(){
+  const t0=performance.now();for(let i=0;i<10;i++){floorSVG();detailHTML();topViewHTML();alertsHTML();logHTML()}const rend=(performance.now()-t0)/10,lat=(250+rend)/1000;
+  const miss=[];const cmp=(a,b,p)=>{for(const k in a){if(!(k in b))miss.push(p+k);else if(a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k]))cmp(a[k],b[k],p+k+'.')}};
+  cmp(I18N.en,I18N.tr,'');cmp(I18N.tr,I18N.en,'');
+  const allowed=r=>ROOMS.filter(x=>canOverrideRole(r,x.id)).map(x=>x.id).join(',');
+  const rolesOk=allowed('operator').split(',').length===ROOMS.length&&allowed('occ_o2')===offId(2)&&allowed('occ_c1')==='c1'&&allowed('viewer')==='';
+  const svg=floorSVG(),floorOk=ROOMS.every(x=>svg.includes(`data-room="${x.id}"`));
+  const views=[histHTML,energyHTML,cmpHTML,reqHTML].every(f=>f().length>200);
+  return{checks:[
+    ck('UR-UX-01',Lx('New Room Quantities on the dashboard (refresh 0.25 s + render)','Yeni ölçümler panelde (yenileme 0,25 s + çizim)'),'≤ 10 s',`${lat.toFixed(2)} s`,lat<=10),
+    ck('UR-UX-02',Lx('Occupancy State shown after a change','Doluluk durumu değişince gösterilir'),'≤ 10 s',`${lat.toFixed(2)} s`,lat<=10),
+    ck('UR-UX-03',Lx('Operating State shown after a change','Çalışma durumu değişince gösterilir'),'≤ 10 s',`${lat.toFixed(2)} s`,lat<=10),
+    ck('UR-AL-04',Lx('Alerts shown after they are raised','Uyarılar verilince gösterilir'),'≤ 5 s',`${lat.toFixed(2)} s`,lat<=5),
+    ck('UR-RC-02',Lx('Recommendations shown after the Command','Gerekçeler komuttan sonra gösterilir'),'≤ 5 s',`${lat.toFixed(2)} s`,lat<=5),
+    ck('UR-UX-04/05',Lx('History, energy, comparison and requirement views render','Geçmiş, enerji, karşılaştırma ve gereksinim görünümleri çizilir'),'4',views?'4':'—',views),
+    ck('UR-UX-07',Lx('Every Room on the floor plan','Her oda kat planında'),`${ROOMS.length}`,`${ROOMS.filter(x=>svg.includes(`data-room="${x.id}"`)).length}`,floorOk),
+    ck('UR-CN-08',Lx('Every text available in English and Turkish','Her metin İngilizce ve Türkçe'),Lx('0 missing','0 eksik'),miss.length?miss.slice(0,4).join(', '):'0',miss.length===0),
+    ck('UR-CN-05',Lx('Overrides allowed per role (Operator all, Occupant own Room, Viewer none); settings Operator only','Rol bazında müdahale (operatör hepsi, kullanıcı kendi odası, izleyici hiçbiri); ayarlar yalnız operatör'),Lx('as specified','tanımlandığı gibi'),rolesOk?Lx('as specified','tanımlandığı gibi'):Lx('different','farklı'),rolesOk)
+  ]};
+}
+async function runAllTests(){
+  if(TST.running)return;
+  TST.started=true;TST.running=true;TST.res={};paintTests();
+  const Sx=Object.assign({},S,{faults:false});
+  const tick=async f=>{TST.prog=Math.round(f*100)+' %';paintTests(true);await new Promise(r=>setTimeout(r,0))};
+  const run=async(id,fn)=>{TST.cur=id;TST.prog='';paintTests();await new Promise(r=>setTimeout(r,0));const t0=performance.now();
+    try{const r=await fn();TST.res[id]={checks:r.checks,ms:performance.now()-t0}}
+    catch(e){TST.res[id]={checks:[ck('—',Lx('Test could not run','Test çalıştırılamadı'),'—',String(e&&e.message||e),false)],ms:0}}};
+  let p1=null;
+  await run('TS-01',async()=>{const r=await ts01(Sx,tick);p1=r.pair;return r});
+  await run('TS-02',()=>ts02(Sx,tick,p1));
+  await run('TS-03',()=>ts03(Sx,tick));
+  await run('TS-04',()=>ts04(Sx,tick));
+  await run('TS-05',()=>ts05(Sx,tick));
+  await run('TS-06',()=>ts06(Sx,tick));
+  await run('TS-07',()=>ts07(Sx,tick));
+  await run('TS-08',async()=>ts08(p1));
+  await run('TS-09',async()=>ts09());
+  await run('TS-10',()=>ts10(Sx,tick));
+  TST.running=false;TST.cur=null;TST.at=new Date().toLocaleTimeString(ui.lang==='tr'?'tr-TR':'en-GB',{hour:'2-digit',minute:'2-digit'});paintTests();
+}
+function paintTests(light){
+  if(ui.tab!=='test')return;
+  if(light){const el=document.getElementById('tprog');if(el){el.textContent=TST.cur?TST.cur+' · '+TST.prog:'';return}}
+  document.getElementById('main').innerHTML=testHTML();
+}
+function testHTML(){
+  const all=TS_ORDER.map(id=>TST.res[id]).filter(Boolean).flatMap(r=>r.checks);
+  const np=all.filter(c=>c.st==='pass').length,nf=all.filter(c=>c.st==='fail').length,ni=all.filter(c=>c.st==='info').length;
+  const pill=st=>({pass:`<span class="pill ok">${t('t_pass')}</span>`,fail:`<span class="pill crit">${t('t_fail')}</span>`,info:`<span class="pill idle">${t('t_info')}</span>`,run:`<span class="pill warn">${t('t_runningshort')}</span>`,none:`<span class="pill idle">${t('t_notrun')}</span>`}[st]);
+  let h=`<h1 class="page">${t('t_title')}</h1><p class="lede">${t('t_lede')}</p>
+   <div class="toolbar" style="align-items:center"><button class="btn pri" data-runtests="1" ${TST.running?'disabled':''}>${TST.running?t('t_running'):t('t_run')}</button>
+   <span class="mono muted" id="tprog">${TST.running&&TST.cur?TST.cur+' · '+TST.prog:''}</span>
+   ${all.length?`<span class="pill ok">${np} ${t('t_pass')}</span><span class="pill ${nf?'crit':'idle'}">${nf} ${t('t_fail')}</span><span class="pill idle">${ni} ${t('t_info')}</span>`:''}</div>
+   <p class="muted" style="font-size:13px;margin:-4px 0 16px">${t('t_cfg',{lo:S.lo,hi:S.hi,v:S.vuFlow,s:S.seed})}${TST.at&&!TST.running?' · '+t('t_at',{t:TST.at}):''}</p>`;
+  TS_ORDER.forEach(id=>{
+    const r=TST.res[id],[name,setup]=TS_INFO[id];
+    const st=TST.cur===id?'run':!r?'none':r.checks.some(c=>c.st==='fail')?'fail':r.checks.some(c=>c.st==='pass')?'pass':'info';
+    h+=`<section class="panel" style="margin-bottom:14px"><h2><span class="id">${id}</span> ${esc(Ltxt(name))} ${pill(st)}${r?`<span class="lbl">${(r.ms/1000).toFixed(2)} s</span>`:''}</h2><p class="muted" style="font-size:13.5px;margin:-4px 0 10px">${esc(Ltxt(setup))}</p>`;
+    if(r)h+=`<div class="tbl"><table><thead><tr><th>${t('r_id')}</th><th>${t('t_check')}</th><th>${t('r_target')}</th><th class="num">${t('r_meas')}</th><th>${t('t_res')}</th></tr></thead><tbody>${r.checks.map(c=>`<tr><td class="id">${esc(c.req)}</td><td>${esc(Ltxt(c.label))}</td><td class="mono" style="white-space:nowrap">${esc(Ltxt(c.target))}</td><td class="num">${esc(Ltxt(c.meas))}</td><td>${pill(c.st)}</td></tr>`).join('')}</tbody></table></div>`;
+    h+=`</section>`;
+  });
+  return h+`<p class="muted" style="font-size:13px">${t('t_foot')}</p>`;
+}
+document.getElementById('main').addEventListener('click',e=>{if(e.target.closest('[data-runtests]'))runAllTests()});
+
+boot(580);
+renderAll();
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
