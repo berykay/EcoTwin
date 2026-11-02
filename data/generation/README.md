@@ -23,6 +23,7 @@ Window state and energy are not generated.
 | `rooms.py` | The Gaussians of every Room. **This is the file to tune by hand.** |
 | `comfort.py` | Comfort score: ASHRAE 55 PMV/PPD × CO₂ factor × PM2.5 factor |
 | `gmm.py` | Standard GMM sampling, then clip/round to the sensor specs |
+| `timeseries.py` | Time series: season roll every 4 weeks, regime switching, AR(1) |
 | `generate.py` | Writes `data/generated/<room_id>.csv` (ignored by Git) |
 | `tests/` | unittest suite |
 
@@ -39,19 +40,46 @@ comfort_score = 100 × thermal × co2_factor × pm25_factor
 - `co2_factor`: 1 up to 800 ppm, 0.6 at 1200 ppm (alert limit), 0 at 2000 ppm.
 - `pm25_factor`: 1 up to 15 µg/m³, 0.6 at 35 µg/m³ (alert limit), 0 at 75 µg/m³.
 
+## Time series
+
+The default output is a time series (1 min steps, 12 weeks). It has three
+levels, slowest first:
+
+1. **Season (whole floor).** Every 4 weeks the rng picks the season the floor
+   heads to. Neighbouring seasons are likely and a winter ↔ summer jump is
+   rare (5 %), like a Lévy flight: mostly short steps, sometimes a long one.
+   The share of each season glides to the new season over about 3 days.
+2. **Regime (per Room).** A regime is one Gaussian of the Room. About every
+   2 hours the regime is drawn again, with probability = weight × share of its
+   season.
+3. **Values (per Room).** AR(1): every step pulls the values back towards the
+   regime mean and adds noise. Time constants: outdoor 3 h, temperature and
+   humidity 30 min, CO₂ 15 min, PM2.5 20 min. If the room stays in one regime,
+   the values have exactly that Gaussian's mean and covariance. When the regime
+   changes, the values glide; they never jump.
+
+All the numbers above are constants at the top of `timeseries.py`.
+
 ## Use
 
 ```bash
 pip install -r requirements.txt
-python generate.py --summary                  # score at each Gaussian's mean
-python generate.py --samples 5000 --seed 42   # writes the CSVs
+python generate.py --summary                       # score at each Gaussian's mean
+python generate.py --weeks 12 --seed 42            # time series CSVs
+python generate.py --independent --samples 5000    # independent samples instead
 python -m unittest discover -s tests
 ```
 
 Run these commands from `data/generation`.
 
-CSV columns: `room_id, component, season, outdoor_temperature_c, temperature_c,
-relative_humidity_pct, co2_ppm, pm25_ugm3, comfort_score`.
+Time-series columns: `step, simulated_at, room_id, season, regime,
+outdoor_temperature_c, temperature_c, relative_humidity_pct, co2_ppm,
+pm25_ugm3, comfort_score`. `season` is the season the floor is heading to in
+that 4-week block. `simulated_at` starts on Monday 2026-01-05 (Ankara time);
+the date is only a clock, and the seasons do not follow it.
+
+Independent-sample columns: `room_id, component, season, outdoor_temperature_c,
+temperature_c, relative_humidity_pct, co2_ppm, pm25_ugm3, comfort_score`.
 
 ## Tuning by hand
 
