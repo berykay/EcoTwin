@@ -3,6 +3,7 @@
 import csv
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -73,6 +74,8 @@ class RoomDefinitionTest(unittest.TestCase):
         """The hand check: comfortable situations must score high, others low."""
         for room_id, components in ROOMS.items():
             for c in components:
+                if not c.occupied:
+                    continue  # nobody in the room, so comfort is not checked
                 score = comfort_score(**c.mean)
                 with self.subTest(room=room_id, component=c.name, score=round(score, 1)):
                     if c.comfortable:
@@ -151,6 +154,13 @@ class SeasonPlanTest(unittest.TestCase):
             with self.subTest(room=room_id):
                 self.assertEqual({c.season for c in components}, set(timeseries.SEASONS))
 
+    def test_every_room_has_an_empty_regime_in_every_season(self):
+        # Otherwise the night rule would leave a Room with no regime to draw.
+        for room_id, components in ROOMS.items():
+            with self.subTest(room=room_id):
+                self.assertEqual({c.season for c in components if not c.occupied},
+                                 set(timeseries.SEASONS))
+
 
 class TimeSeriesTest(unittest.TestCase):
     def test_ar1_keeps_each_regime_distribution(self):
@@ -164,7 +174,8 @@ class TimeSeriesTest(unittest.TestCase):
                                                sigma, rtol=1e-9, atol=1e-9)
 
     def test_long_run_in_one_regime_matches_its_gaussian(self):
-        warm = SamplingTest.WARM
+        # An empty regime is allowed day and night, so the run never leaves it.
+        warm = replace(SamplingTest.WARM, occupied=False)
         mix = np.tile([0.0, 0.0, 1.0], (100_000, 1))   # summer only
         _, values = timeseries.simulate_room([warm], mix, 1, np.random.default_rng(7))
         for column, name in enumerate(VARIABLES):
@@ -180,6 +191,27 @@ class TimeSeriesTest(unittest.TestCase):
         second = timeseries.simulate_room(ROOMS["office-1"], mix, 1, np.random.default_rng(9))
         np.testing.assert_array_equal(first[0], second[0])
         np.testing.assert_array_equal(first[1], second[1])
+
+    def test_night_hours(self):
+        self.assertTrue(timeseries.is_night(0, 1))             # 00:00
+        self.assertTrue(timeseries.is_night(7 * 60 + 59, 1))   # 07:59
+        self.assertFalse(timeseries.is_night(8 * 60, 1))       # 08:00
+        self.assertFalse(timeseries.is_night(21 * 60 + 59, 1)) # 21:59
+        self.assertTrue(timeseries.is_night(22 * 60, 1))       # 22:00
+        self.assertTrue(timeseries.is_night(24 * 60 + 60, 1))  # next day 01:00
+        self.assertTrue(timeseries.is_night(5, 60))            # 05:00 with 1 h steps
+
+    def test_rooms_are_empty_at_night(self):
+        _, mix = timeseries.season_plan(14 * 24 * 60, 1, np.random.default_rng(13))
+        for room_id in ("office-1", "classroom-1"):
+            components = ROOMS[room_id]
+            regimes, _ = timeseries.simulate_room(components, mix, 1, np.random.default_rng(14))
+            occupied = [components[r].occupied for r in regimes]
+            with self.subTest(room=room_id):
+                self.assertTrue(any(occupied))  # people do come during the day
+                for step, is_occupied in enumerate(occupied):
+                    if timeseries.is_night(step, 1):
+                        self.assertFalse(is_occupied, f"occupied at night, step {step}")
 
     def test_values_change_smoothly_even_when_regimes_change(self):
         seasons, mix = timeseries.season_plan(20_000, 1, np.random.default_rng(10))

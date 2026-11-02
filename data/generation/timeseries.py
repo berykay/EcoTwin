@@ -11,6 +11,9 @@ Three levels, slowest first:
 2. Regime (per Room). A regime is one Gaussian (Component) of the Room. On
    average every MEAN_REGIME_MINUTES the regime is drawn again, with
    probability = Component weight x share of its season in the current mix.
+   Night rule: from NIGHT_START_HOUR to NIGHT_END_HOUR only empty regimes may
+   be drawn, and an occupied regime still running at NIGHT_START_HOUR is
+   ended right away. Step 0 is midnight.
 
 3. Values (per Room). Each step pulls the values back to the regime's mean and
    adds noise (AR(1)):
@@ -44,6 +47,8 @@ SEASON_TRANSITIONS = {
 }
 
 MEAN_REGIME_MINUTES = 120
+NIGHT_START_HOUR = 22
+NIGHT_END_HOUR = 8
 
 # How fast each variable returns to its regime mean (minutes).
 TIME_CONSTANT_MINUTES = {
@@ -80,6 +85,12 @@ def season_plan(steps, step_minutes, rng):
     return target_per_step, mix
 
 
+def is_night(step, step_minutes):
+    """True between NIGHT_START_HOUR and NIGHT_END_HOUR (step 0 is midnight)."""
+    hour = (step * step_minutes // 60) % 24
+    return hour >= NIGHT_START_HOUR or hour < NIGHT_END_HOUR
+
+
 def ar1_matrices(component, step_minutes):
     """(mean, B, N) of the AR(1) step for one regime (see module docstring)."""
     lower = np.linalg.cholesky(gmm.covariance(component))
@@ -98,11 +109,17 @@ def simulate_room(components, mix, step_minutes, rng):
     season_of = [SEASONS.index(c.season) for c in components]
     redraw_chance = step_minutes / MEAN_REGIME_MINUTES
 
-    def draw_regime(season_mix):
+    empty = np.array([not c.occupied for c in components])
+
+    def draw_regime(season_mix, night):
         chances = weights * season_mix[season_of]
+        if night:
+            chances = chances * empty
+        if chances.sum() == 0:
+            raise ValueError("no regime allowed: every season needs an empty Component")
         return rng.choice(len(components), p=chances / chances.sum())
 
-    regime = draw_regime(mix[0])
+    regime = draw_regime(mix[0], is_night(0, step_minutes))
     mean, _, _ = matrices[regime]
     x = rng.multivariate_normal(mean, gmm.covariance(components[regime]))
 
@@ -110,8 +127,10 @@ def simulate_room(components, mix, step_minutes, rng):
     values = np.empty((steps, len(VARIABLES)))
     for t in range(steps):
         if t > 0:
-            if rng.random() < redraw_chance:
-                regime = draw_regime(mix[t])
+            night = is_night(t, step_minutes)
+            occupied_at_night = night and components[regime].occupied
+            if occupied_at_night or rng.random() < redraw_chance:
+                regime = draw_regime(mix[t], night)
             mean, pull, noise = matrices[regime]
             x = mean + pull @ (x - mean) + noise @ rng.standard_normal(len(VARIABLES))
         regimes[t] = regime
