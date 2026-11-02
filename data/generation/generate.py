@@ -25,6 +25,7 @@ SAMPLE_COLUMNS = ["room_id", "component", "season", *VARIABLES, "comfort_score"]
 SERIES_COLUMNS = ["step", "simulated_at", "room_id", "season", "regime",
                   *VARIABLES, "comfort_score"]
 # A Monday at midnight, Ankara time. Seasons do not follow this date.
+# Must be midnight: timeseries.py counts the night hours from step 0.
 START_TIME = datetime(2026, 1, 5, tzinfo=timezone(timedelta(hours=3)))
 
 
@@ -72,7 +73,10 @@ def print_summary():
     for room_id, components in ROOMS.items():
         total = sum(c.weight for c in components)
         for c in components:
-            intended = "comfortable" if c.comfortable else "uncomfortable"
+            if not c.occupied:
+                intended = "empty"
+            else:
+                intended = "comfortable" if c.comfortable else "uncomfortable"
             score = comfort_score(**c.mean)
             print(f"{room_id:<12} {c.name:<26} {intended:<13} {c.weight / total:>6.2f} {score:>6.1f}")
 

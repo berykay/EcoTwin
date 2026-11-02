@@ -2,8 +2,11 @@
 
 Each Room has its own list of Components (Gaussians). A Component is one
 typical situation of the room, e.g. "winter, heated, comfortable" or
-"summer, AC off, hot and humid". Every Component says what we intend with
-`comfortable`; the tests check that the comfort score at its mean agrees.
+"summer, AC off, hot and humid". Every occupied Component says what we intend
+with `comfortable`; the tests check that the comfort score at its mean agrees.
+Empty Components (occupied=False) are not checked: nobody is there to feel it.
+Every Room needs an empty Component in every season, because at night only
+empty Components may be drawn (timeseries.py).
 
 All numbers are synthetic and hand-picked for an Ankara university floor.
 They are not measurements. Edit them here to tune the generated data;
@@ -34,6 +37,7 @@ class Component:
     std: dict
     # Correlations between pairs of variables; pairs not listed are 0.
     correlations: dict = field(default_factory=dict)
+    occupied: bool = True  # False = empty room in standby
 
 
 def tweak(component, weight=None, **mean_changes):
@@ -67,7 +71,7 @@ EMPTY = {("outdoor_temperature_c", "temperature_c"): 0.5}
 
 
 def component(name, season, weight, comfortable, correlations,
-              outdoor, temperature, humidity, co2, pm25):
+              outdoor, temperature, humidity, co2, pm25, occupied=True):
     """Short way to write a Component: each sensor is a (mean, std) pair."""
     pairs = dict(zip(VARIABLES, (outdoor, temperature, humidity, co2, pm25)))
     return Component(
@@ -78,8 +82,21 @@ def component(name, season, weight, comfortable, correlations,
         mean={key: pair[0] for key, pair in pairs.items()},
         std={key: pair[1] for key, pair in pairs.items()},
         correlations=correlations,
+        occupied=occupied,
     )
 
+
+# --- Empty room components (all rooms) ----------------------------------------
+# Standby: no people, so CO2 near outdoor level; AC off, so the room drifts
+# towards the outside. Outdoor values are a bit cooler: these cover the night.
+#                                                                 outdoor    temp        RH        CO2         PM2.5
+EMPTY_WINTER = component(
+    "winter_empty_standby", "winter", 0.10, False, EMPTY,         (-1, 5),   (19.0, 1.0), (40, 4), (440, 25),  (8, 3), occupied=False)
+EMPTY_SUMMER = component(
+    "summer_empty_standby", "summer", 0.10, False, EMPTY,         (22, 4),   (27.0, 1.0), (50, 5), (440, 25),  (8, 3), occupied=False)
+EMPTY_TRANSITION = component(
+    "transition_empty_standby", "transition", 0.10, False, EMPTY, (10, 4),   (20.5, 1.0), (45, 5), (440, 25),  (8, 3), occupied=False)
+EMPTY_ALL_SEASONS = [EMPTY_WINTER, EMPTY_SUMMER, EMPTY_TRANSITION]
 
 # --- Faculty office components ------------------------------------------------
 #                                                                 outdoor    temp        RH        CO2         PM2.5
@@ -105,6 +122,7 @@ OFFICE = [
     OFFICE_SUMMER_COOLED,
     OFFICE_SUMMER_HOT,
     OFFICE_TRANSITION,
+    *EMPTY_ALL_SEASONS,
 ]
 
 # --- Classroom components -----------------------------------------------------
@@ -119,8 +137,6 @@ CLASS_SUMMER_STUFFY = component(
     "summer_class_hot_stuffy", "summer", 0.07, False, OCCUPIED,   (33, 2.5), (29.0, 0.8), (55, 5), (1400, 200), (12, 3))
 CLASS_TRANSITION = component(
     "transition_class", "transition", 0.20, True, OCCUPIED,       (15, 4),   (24.0, 0.7), (44, 5), (750, 100),  (10, 3))
-CLASS_EMPTY = component(
-    "winter_empty_standby", "winter", 0.10, False, EMPTY,         (3, 5),    (19.0, 1.0), (40, 4), (440, 25),   (8, 3))
 
 CLASSROOM = [
     CLASS_WINTER,
@@ -128,8 +144,8 @@ CLASSROOM = [
     CLASS_SUMMER,
     CLASS_SUMMER_STUFFY,
     CLASS_TRANSITION,
-    CLASS_EMPTY,
     SMOG_EPISODE,
+    *EMPTY_ALL_SEASONS,
 ]
 
 # --- Rooms --------------------------------------------------------------------
@@ -143,6 +159,7 @@ ROOMS = {
         tweak(OFFICE_SUMMER_COOLED, weight=0.30),
         tweak(OFFICE_SUMMER_HOT, weight=0.05),
         OFFICE_TRANSITION,
+        *EMPTY_ALL_SEASONS,
     ],
     "office-1": OFFICE,
     # Occupant likes it warm.
@@ -163,6 +180,7 @@ ROOMS = {
         tweak(OFFICE_SUMMER_COOLED, weight=0.17),
         tweak(OFFICE_SUMMER_HOT, weight=0.15),
         OFFICE_TRANSITION,
+        *EMPTY_ALL_SEASONS,
     ],
     # Occupant keeps it cool.
     "office-5": [
