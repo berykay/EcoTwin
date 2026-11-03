@@ -8,6 +8,36 @@ code 2. Its packages (`models/`, `generators/`, `scenarios/`, `messaging/`,
 `tools/`) currently hold skeleton modules next to the demo files, which stay
 unchanged.
 
+## Baseline Run (offline, implemented)
+
+The deterministic floor physics and the Baseline Run of contract section 7 run
+without MQTT. From `simulator/`:
+
+```bash
+pip install -r requirements.txt
+python -m tools.make_mock_scenario     # (re)writes data/fixtures/mock-w46
+python -m tools.run_baseline           # writes data/generated/evaluation-logs/base-w46.csv
+python -m unittest discover -s tests
+```
+
+| Module | What |
+| --- | --- |
+| `scenarios/defaults.py` | Room and Actuator parameters (SDD Table 12, prototype values) |
+| `scenarios/loader.py` | Reads and checks the Scenario files (`file:line: problem` on errors) |
+| `models/thermal.py` | Two-node heat balance (room air + walls), exact solution per step |
+| `models/air.py` | CO₂, PM2.5 and humidity balances, exact solution per step |
+| `models/hvac.py` | Air flows and energy of air conditioner, ventilation unit, purifier |
+| `models/baseline.py` | Manual Behaviour Model: weekdays 08:00–18:00 on, AC at 22 °C |
+| `models/floor.py` | Room state, occupancy per step, the step loop |
+| `generators/evaluation_log.py` | Evaluation Log CSV of contract section 8 |
+| `tools/make_mock_scenario.py` | MOCK Scenario `mock-w46` (not real data) |
+| `tools/run_baseline.py` | Runs a Baseline Run and writes its Evaluation Log |
+
+The values are the true, noise-free room state. Occupancy and window events
+inside a step count for the whole step. Not modelled yet: sensors (noise,
+offset), solar gains, dehumidification by the air conditioner, faults, and the
+MQTT messages and lockstep of a Twin Run.
+
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning
 model. Each process starts at 22 °C and 1100 ppm CO₂ with ventilation off.
