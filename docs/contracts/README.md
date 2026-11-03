@@ -11,3 +11,7 @@ Gerçek occupancy/kişi sayısı yalnız ayrı bir değerlendirme etiketi olabil
 ## Çalışan örneğin dar sözleşmesi
 
 [Tek oda demo v1](demo-v1.md) yalnız örnek uygulamanın kullandığı API ve MQTT biçimini sabitler. Yukarıdaki genel ürün taslakları ayrı kalır.
+
+## Tam kat simülatörü
+
+[Simülatör sözleşmesi v1](simulator-v1.md), SDD'ye göre simülatör ile EcoTwin arasındaki MQTT topic'lerini, mesajları, lockstep kurallarını, Evaluation Log biçimini ve senaryo dosyalarını tanımlar. Backend tarafındaki karşılığı bu belgeye göre yazılmalıdır.
