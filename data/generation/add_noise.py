@@ -15,8 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gmm import SENSOR_LIMITS
-from sensor_noise import QUANTITIES, RoomNoise, noise_parameters
+from sensor_noise import QUANTITIES, SENSOR_LIMITS, RoomNoise, noise_parameters
 
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent.parent / "generated" / "measured"
 MEASURED = [f"measured_{q}" for q in QUANTITIES]
