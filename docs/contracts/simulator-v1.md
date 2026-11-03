@@ -127,7 +127,7 @@ Bir komut tek bir cihazı hedefler. Topic'teki `room_id` ve `actuator_id` gövde
   "source": "twin", "issued_at": "2026-11-09T09:02:00+03:00" }
 ```
 
-Simülatör bir komutu şu durumlarda uygulamaz ve loglar: cihaz yoksa ya da topic gövdeyle uyuşmuyorsa, `step` beklenen adım değilse (geç kalan komut), alan değerleri geçersizse ya da `setpoint_c` cihazın kabul ettiği 16–30 °C aralığının dışındaysa. Uygulanmayan komut sonraki IF-02 mesajında `last_command_id` olarak görünmez; CommandDispatcher bunu onay gelmemesi olarak görür. Aynı `command_id` aynı içerikle tekrar gelirse yok sayılır, farklı içerikle gelirse reddedilir.
+Simülatör bir komutu şu durumlarda uygulamaz ve loglar: cihaz yoksa ya da topic gövdeyle uyuşmuyorsa, `step` beklenen adım değilse (geç kalan komut), alan değerleri geçersizse ya da `setpoint_c` cihazın kabul ettiği 16–30 °C aralığının dışındaysa. Uygulanmayan komut sonraki IF-02 mesajında `last_command_id` olarak görünmez; CommandDispatcher bunu onay gelmemesi olarak görür. Bir komutun içeriği `actuator_id`, `operating_state`, `setpoint_c` ve `source`'tur; `step`, `message_id` ve `issued_at` içerik değildir. Uygulanmamış bir komut sonraki bir adımda aynı `command_id` ile yeniden gönderilebilir (SDD 5.3) ve o zaman uygulanır. Zaten uygulanmış bir `command_id` aynı içerikle tekrar gelirse yok sayılır, farklı içerikle gelirse reddedilir. Uygulanmayan ya da reddedilen komutlar da `commands_sent` sayısına girer.
 
 Simülatör güvenlik kurallarını uygulamaz: 18–26 °C ayar aralığı (UR-CT-08), 10 dakika kuralı (UR-CN-06) ve override önceliği EcoTwin'in işidir. Simülatör, gerçek bir cihaz gibi, aldığı geçerli komutu uygular.
 
@@ -164,8 +164,8 @@ Her adım `k` için:
 
 1. Simülatör adım `k`'yı hesaplar. Adım `k − 1`'in komutları adımın başında uygulanmıştır.
 2. Adımın pencere ve kart mesajlarını, oda başına telemetri ve cihaz mesajını, en son clock mesajını yayınlar.
-3. Ack'i bekler (varsayılan 5 s duvar saati, `SIM_ACK_TIMEOUT_S`).
-4. Ack gelirse `commands_sent` kadar farklı komutu bekler (varsayılan 2 s, `SIM_COMMAND_TIMEOUT_S`). Hepsi gelirse `issued_at`, sonra `message_id` sırasıyla uygular; aynı cihaza iki komut gelirse sonraki geçerlidir. Eksik komut varsa o adımın hiçbir komutunu uygulamaz (SDD 5.3).
+3. Clock'u yayınladıktan sonra ack'i bekler (varsayılan 5 s duvar saati, `SIM_ACK_TIMEOUT_S`).
+4. Ack gelirse `commands_sent` kadar farklı komutu bekler (varsayılan 2 s, `SIM_COMMAND_TIMEOUT_S`). Hepsi gelirse `issued_at`, sonra `message_id` sırasıyla uygular; aynı cihaza iki komut gelirse sonraki geçerlidir. Eksik komut varsa o adımın hiçbir komutunu uygulamaz (SDD 5.3). Bildirilenden fazla komut gelirse geçerli olanların hepsi uygulanır ve durum loglanır.
 5. Adımın başından beri en az `60 / s` saniye geçmişse adım `k + 1`'e geçer.
 
 Ack süresinde gelmezse simülatör EcoTwin'i bağlantısız sayar: cihazlar son komut edilen durumda kalır (UR-CN-07) ve koşu devam eder. Bağlantısızken her adımda ack'i yalnızca `60 / s` saniye bekler; böylece EcoTwin kapalıyken koşu adım başına 5 saniyeye yavaşlamaz. O adımın ack'i gelirse bağlantı yeniden kurulmuş sayılır. EcoTwin kendi tarafında Degraded durumundayken her adımı 0 komutla onaylar (SDD 3.4).
