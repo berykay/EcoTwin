@@ -7,4 +7,5 @@ COPY main.py .
 COPY models ./models
 COPY generators ./generators
 COPY scenarios ./scenarios
+COPY messaging ./messaging
 CMD ["python", "main.py"]

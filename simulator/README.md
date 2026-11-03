@@ -1,5 +1,13 @@
 # Single-room demo simulator
 
+`SIM_MODE` selects what `main.py` runs: `demo` (the default, described below) or
+`v1`, the full-floor simulator defined in
+[docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). `v1` is not
+implemented yet; it logs that and exits with code 0. Any other value exits with
+code 2. Its packages (`models/`, `generators/`, `scenarios/`, `messaging/`,
+`tools/`) currently hold skeleton modules next to the demo files, which stay
+unchanged.
+
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning
 model. Each process starts at 22 °C and 1100 ppm CO₂ with ventilation off.

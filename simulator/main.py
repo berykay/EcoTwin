@@ -1,9 +1,15 @@
-"""MQTT runner for the deterministic, single-room demonstration simulator."""
+"""Simulator entry point.
+
+SIM_MODE selects what runs: ``demo`` (default) is the deterministic single-room
+demonstration over MQTT; ``v1`` is the full-floor simulator of
+docs/contracts/simulator-v1.md, which is not implemented yet.
+"""
 
 import json
 import logging
 import os
 import signal
+import sys
 import threading
 import time
 
@@ -15,6 +21,16 @@ from scenarios.demo_v1 import COMMAND_TOPIC, TELEMETRY_TOPIC
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 stop_event = threading.Event()
 connected_event = threading.Event()
+
+SIM_MODES = ("demo", "v1")
+
+
+def read_mode(value):
+    """Return the simulator mode named by SIM_MODE; empty or unset means demo."""
+    mode = (value or "demo").strip().lower()
+    if mode not in SIM_MODES:
+        raise ValueError(f"SIM_MODE must be one of {', '.join(SIM_MODES)}, got {value!r}")
+    return mode
 
 
 def read_interval(value):
@@ -28,7 +44,25 @@ def read_interval(value):
     return interval
 
 
+def run_v1():
+    """Placeholder for the full-floor simulator; exits cleanly until it exists."""
+    logging.info("SIM_MODE=v1: the full-floor simulator is not implemented yet; exiting")
+    return 0
+
+
 def main():
+    try:
+        mode = read_mode(os.getenv("SIM_MODE"))
+    except ValueError as exc:
+        logging.error("%s", exc)
+        return 2
+    if mode == "v1":
+        return run_v1()
+    run_demo()
+    return 0
+
+
+def run_demo():
     host = os.getenv("MQTT_HOST", "localhost")
     port = int(os.getenv("MQTT_PORT", "1883"))
     interval = read_interval(os.getenv("DEMO_INTERVAL_SECONDS", "2"))
@@ -105,4 +139,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
