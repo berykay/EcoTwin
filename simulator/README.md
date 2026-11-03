@@ -8,6 +8,20 @@ code 2. Its packages (`models/`, `generators/`, `scenarios/`, `messaging/`,
 `tools/`) currently hold skeleton modules next to the demo files, which stay
 unchanged.
 
+### Messaging of v1 (implemented, not yet connected to the floor)
+
+| Module | What |
+| --- | --- |
+| `messaging/topics.py` | Topic names of SDD Table 17 |
+| `messaging/messages.py` | Builds and checks every message of contract section 5; `build_step` gives all messages of one step, clock last |
+| `messaging/run_control.py` | Run start and stop requests and their status (IF-06) |
+| `messaging/lockstep.py` | Waits for EcoTwin's acknowledgement and Commands of each step; disconnected state |
+| `messaging/bus.py` | MQTT client (QoS 1, no retain) and an in-memory bus for tests |
+| `tools/fake_twin.py` | Fake EcoTwin: acknowledges every step, can send Commands |
+
+The tests run without a broker. Against a real one:
+`$env:MQTT_TEST_HOST = "localhost"` before running them.
+
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning
 model. Each process starts at 22 °C and 1100 ppm CO₂ with ventilation off.
