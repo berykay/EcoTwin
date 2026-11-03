@@ -60,7 +60,7 @@ Simülatör "gerçek kat"ın yerine geçer. Backend dijital ikizdir: ölçümler
 | Sayfa | Ne işe yarar | Şu an | Olması gereken |
 | --- | --- | --- | --- |
 | `#/kat` Kat planı | Tüm odaların durumu | 9 oda çizili, yalnız Derslik 1 canlı | Her oda canlı: ölçümler, doluluk, cihazlar |
-| `#/oda/:id` Oda | Bir odanın ayrıntısı | Derslik 1: CO₂, sıcaklık, havalandırma komutu, 60 dk geçmiş | 5 ölçüm, tüm cihazlar, kişi tahmini, twin önerisi ve süreli override |
+| `#/oda/:id` Oda | Bir odanın ayrıntısı | Derslik 1: CO₂, sıcaklık, havalandırma komutu, 60 dk geçmiş | 4 ölçüm (sıcaklık, nem, CO₂, PM2.5), tüm cihazlar, kişi tahmini, twin önerisi ve süreli override |
 | `#/gecmis` Geçmiş | Zaman içindeki değerler | Derslik 1, son 60 dk | Oda, ölçüm ve aralık seçimi; limit dışı dönemler işaretli |
 | `#/simulasyon` Simülasyon | "Şunu değiştirirsem ne olur?" | Derslik 1: kişi, pencere, havalandırma, dış sıcaklık, ısıtma | Tüm odalar, klima/setpoint, enerji tahmini |
 | `#/enerji` Enerji | Günlük kWh | Yer tutucu | Oda ve cihaz bazında günlük tüketim |

@@ -15,7 +15,7 @@
   --bg:#EDF1EF; --surface:#FFFFFF; --surface-2:#F5F8F6; --ink:#13201B; --muted:#596A64; --line:#D3DCD8;
   --accent:#0C7656; --accent-ink:#FFFFFF; --accent-soft:#DCEFE7; --blue:#2463A6;
   --ok:#1E8549; --warn:#AD7313; --crit:#C23B2A; --cold:#2B6CB0; --warm:#D45A22;
-  --c-ac:#2463A6; --c-vu:#0B8F80; --c-pu:#7D58C9; --c-lt:#C98E12; --c-base:#8A6B5A;
+  --c-ac:#2463A6; --c-vu:#0B8F80; --c-pu:#7D58C9; --c-amber:#C98E12; --c-base:#8A6B5A;
   --font-d:'Archivo','Arial Narrow',Arial,sans-serif;
   --font-b:'Source Sans 3','Segoe UI',system-ui,sans-serif;
   --font-m:'IBM Plex Mono',ui-monospace,Consolas,monospace;
@@ -25,14 +25,14 @@
   --bg:#0C1311; --surface:#131C19; --surface-2:#18231F; --ink:#E1E9E5; --muted:#8EA19A; --line:#25332E;
   --accent:#3DBE8F; --accent-ink:#04120D; --accent-soft:#163A2D; --blue:#6BA3E3;
   --ok:#4CC27A; --warn:#E3A84B; --crit:#F0735E; --cold:#6AA6EA; --warm:#F08A57;
-  --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-lt:#E8B84A; --c-base:#C9A48E;
+  --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-amber:#E8B84A; --c-base:#C9A48E;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --bg:#0C1311; --surface:#131C19; --surface-2:#18231F; --ink:#E1E9E5; --muted:#8EA19A; --line:#25332E;
   --accent:#3DBE8F; --accent-ink:#04120D; --accent-soft:#163A2D; --blue:#6BA3E3;
   --ok:#4CC27A; --warn:#E3A84B; --crit:#F0735E; --cold:#6AA6EA; --warm:#F08A57;
-  --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-lt:#E8B84A; --c-base:#C9A48E;
+  --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-amber:#E8B84A; --c-base:#C9A48E;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -229,7 +229,7 @@ footer{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-
 .tv .dv.on .x{stroke:var(--accent-ink)}
 .tv .devlbl{fill:var(--ink);font:700 11px var(--font-m)}
 .tv .sens{fill:var(--blue)}
-.tv .meter{fill:var(--c-lt)}
+.tv .meter{fill:var(--c-amber)}
 .tv .senst{fill:var(--surface);font:700 9px var(--font-m)}
 .tv .lbl2{fill:var(--muted);font:500 11px var(--font-b)}
 .tv .flow{stroke-width:2;fill:none;stroke-dasharray:5 4}
@@ -240,7 +240,7 @@ footer{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-
 .tvl .k{flex:none;font:600 10px var(--font-m);font-style:normal;padding:2px 5px;border-radius:4px;border:1px solid var(--muted);color:var(--muted);background:var(--surface)}
 .tvl .k.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .tvl .k.s{background:var(--blue);border-color:var(--blue);color:var(--surface)}
-.tvl .k.m{background:var(--c-lt);border-color:var(--c-lt);color:var(--surface)}
+.tvl .k.m{background:var(--c-amber);border-color:var(--c-amber);color:var(--surface)}
 .tvl .k.w{border-color:var(--blue);color:var(--blue)}
 .tvl .k.w.on{background:var(--warn);border-color:var(--warn);color:var(--surface)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -300,14 +300,14 @@ const SENS={
   PM:{acc:v=>v<=100?10:0.1*v,res:0.1,lo:0,hi:1000,sd:0.5}};
 function readSensor(run,id,k,v){const s=SENS[k],r=v+run.bias[id][k]*s.acc(v)+gauss(run.rng)*s.sd;return +(Math.round(clamp(r,s.lo,s.hi)/s.res)*s.res).toFixed(1)}
 
-// Mock timetable: [weekday, classroom, course, start, end (min of day), enrolment, projector]
+// Mock timetable: [weekday, classroom, course, start, end (min of day), enrolment]
 const CLASSES=[
- [0,'c1','BİL 113',570,680,38,1],[0,'c2','BİL 331',630,740,26,1],[0,'c1','BİL 211',810,920,32,0],[0,'c2','BİL 461',930,1040,18,0],
- [1,'c1','BİL 142',510,620,35,1],[1,'c2','BİL 113',690,800,40,1],[1,'c1','BİL 395',870,980,22,0],
- [2,'c1','BİL 211',570,680,32,0],[2,'c2','BİL 331',810,920,26,1],[2,'c2','BİL 481',990,1100,15,0],
- [3,'c2','BİL 395',510,620,22,0],[3,'c1','BİL 142',630,740,35,0],[3,'c1','BİL 461',930,1040,18,1],
- [4,'c1','BİL 113',570,680,38,1],[4,'c2','BİL 481',810,920,15,0]
-].map((c,i)=>({i,d:c[0],room:c[1],code:c[2],s:c[3],e:c[4],enrol:c[5],proj:!!c[6],abs:c[0]*DAY+c[3],absE:c[0]*DAY+c[4],exp:Math.min(40,Math.round(c[5]*ATT))})).sort((a,b)=>a.abs-b.abs);
+ [0,'c1','BİL 113',570,680,38],[0,'c2','BİL 331',630,740,26],[0,'c1','BİL 211',810,920,32],[0,'c2','BİL 461',930,1040,18],
+ [1,'c1','BİL 142',510,620,35],[1,'c2','BİL 113',690,800,40],[1,'c1','BİL 395',870,980,22],
+ [2,'c1','BİL 211',570,680,32],[2,'c2','BİL 331',810,920,26],[2,'c2','BİL 481',990,1100,15],
+ [3,'c2','BİL 395',510,620,22],[3,'c1','BİL 142',630,740,35],[3,'c1','BİL 461',930,1040,18],
+ [4,'c1','BİL 113',570,680,38],[4,'c2','BİL 481',810,920,15]
+].map((c,i)=>({i,d:c[0],room:c[1],code:c[2],s:c[3],e:c[4],enrol:c[5],abs:c[0]*DAY+c[3],absE:c[0]*DAY+c[4],exp:Math.min(40,Math.round(c[5]*ATT))})).sort((a,b)=>a.abs-b.abs);
 const sessionAt=(id,m)=>CLASSES.find(c=>c.room===id&&m>=c.abs&&m<c.absE)||null;
 const nextClass=(id,m)=>CLASSES.find(c=>c.room===id&&c.abs>m&&c.abs-m<=180)||null;
 
@@ -316,7 +316,8 @@ const WX={base:[10,8,11,13,9,7,9],cloud:[.9,.45,1,.7,.95,1,.6],pm:[1,1.25,.85,2.
 const dOf=m=>Math.min(6,Math.floor(m/DAY));
 function tOut(m){const d=dOf(m),h=(m%DAY)/60;return WX.base[d]+6*Math.sin(2*Math.PI*(h-9)/24)+0.6*Math.sin(m/37+d)}
 function pmOut(m){const d=dOf(m),h=(m%DAY)/60;return WX.pm[d]*(12+9*Math.exp(-(((h-8.5)/1.6)**2))+11*Math.exp(-(((h-20)/2)**2)))}
-function luxOut(m){const d=dOf(m),h=(m%DAY)/60,s=Math.sin(Math.PI*(h-7.2)/11);return s>0?52000*Math.pow(s,1.3)*WX.cloud[d]:0}
+// Solar heat gain as a share (0–1) of each Room's peak gain x.solar (W): daytime sine, reduced by cloud cover
+function solarOut(m){const d=dOf(m),h=(m%DAY)/60,s=Math.sin(Math.PI*(h-7.2)/11);return s>0?Math.pow(s,1.3)*WX.cloud[d]:0}
 
 function binom(n,p,r){let k=0;for(let i=0;i<n;i++)if(r()<p)k++;return k}
 function buildScenario(seed,faults){
@@ -382,7 +383,7 @@ function makeRun(kind,sc,S){
     run.act[x.id]={ac:{on:false,sp:21,ch:-999},vu:{on:false},pu:{on:false}};run.pend[x.id]={};
     run.met[x.id]={occ:0,comf:0,co2:0,pm:0,aq:0};
     const F=()=>new Float32Array(WEEK).fill(NaN);
-    run.hist[x.id]={T:F(),RH:F(),CO2:F(),PM:F(),LUX:F(),Tt:F(),Ct:F(),Pt:F(),N:new Int16Array(WEEK).fill(-1),GT:new Int16Array(WEEK).fill(-1),occ:new Uint8Array(WEEK)};
+    run.hist[x.id]={T:F(),RH:F(),CO2:F(),PM:F(),Tt:F(),Ct:F(),Pt:F(),N:new Int16Array(WEEK).fill(-1),GT:new Int16Array(WEEK).fill(-1),occ:new Uint8Array(WEEK)};
     run.est[x.id]={cs:null,buf:[],wb:[],nf:0,n:0,ok:false,occ:false,zero:null,hold:-1,low:false,winSince:null,winBlock:false,winClosed:false,co2Low:null,pmLow:null,mode:'heat',arr:false,pre:false,anom:0,Tlast:null,Tsame:0,Clast:null,Csame:0};
     run.store[x.id]={};run.ovr[x.id]={};
   });
@@ -391,7 +392,7 @@ function makeRun(kind,sc,S){
 
 function physics(run,m){
   const d=dOf(m),mm=m%DAY,day=run.scen.days[d],S=run.S;
-  const To=tOut(m),Po=pmOut(m),Lo=luxOut(m),inj=run.inj||{};
+  const To=tOut(m),Po=pmOut(m),So=solarOut(m),inj=run.inj||{};
   let pw=0;
   ROOMS.forEach(x=>{
     const s=run.st[x.id],a=run.act[x.id],N=day.gt[x.id][mm],wo=day.win[x.id][mm],Sr=LM(S,x.id);
@@ -402,7 +403,7 @@ function physics(run,m){
     const flow=x.vol>100?0.45:0.16;
     s.hq=a.ac.on?{sup:s.T+q/(1.2*1005*flow),ret:s.T,cur:eac/230*(fR?1.25:1),fan:Math.round(700+500*Math.min(1,Math.abs(q)/x.acMax)),dp:60+190*pc,vib:1.2+6*pb}:{sup:s.T,ret:s.T,cur:0,fan:0,dp:60+190*pc,vib:0};
     const ua=x.uaExt+(wo?x.uaWin:0);
-    s.T+=60*(ua*(To-s.T)+x.uaInt*(TCORE-s.T)+q+75*N+Lo/52000*x.solar)/(x.vol*24000);
+    s.T+=60*(ua*(To-s.T)+x.uaInt*(TCORE-s.T)+q+75*N+So*x.solar)/(x.vol*24000);
     const Qi=x.vol*x.ach/3600,Qw=wo?x.vol*4/3600:0,Qv=(x.vu&&a.vu.on&&inj.vuBroken!==x.id)?vuQ(S):0,Qt=Qi+Qw+Qv;
     s.C+=60*(Qt*(COUT-s.C)+N*GEN*1e6)/x.vol;
     const dep=x.vol*0.2/3600,cadr=a.pu.on&&inj.puBroken!==x.id?x.cadr:0;
@@ -424,22 +425,14 @@ function physics(run,m){
   run.pw=pw;run.eTot+=pw/60000;run.eCum[m]=run.eTot;
 }
 
-// Baseline Run: Manual Behaviour Model, EcoTwin disconnected
+// Manual Behaviour Model (URD Table 1): a fixed working-day schedule. On weekdays every Actuator is switched on at the
+// start of the working day and to Standby at its end; every air conditioner runs at one fixed Setpoint. No randomness.
+const WORK_START=480,WORK_END=1080,BASE_SP=22;
+const workingTime=m=>dOf(m)<5&&m%DAY>=WORK_START&&m%DAY<WORK_END;
+// Baseline Run: the Simulator operates the Actuators by the Manual Behaviour Model, EcoTwin disconnected
 function behave(run,m){
-  const d=dOf(m),mm=m%DAY,day=run.scen.days[d],r=run.rng;
-  if(mm===1170){ROOMS.forEach(x=>{const a=run.act[x.id];a.ac.on=false;a.vu.on=false;a.pu.on=false});return}
-  ROOMS.forEach(x=>{
-    const a=run.act[x.id],N=day.gt[x.id][mm],P=mm>0?day.gt[x.id][mm-1]:0;
-    if(x.type!=='class'){
-      if(P===0&&N>0){a.ac.on=true;a.ac.sp=23;if(r()<0.3)a.pu.on=true}
-      if(P>0&&N===0){if(r()>0.35)a.ac.on=false;if(r()>0.35)a.pu.on=false}
-    }else{
-      const c=CLASSES.find(c=>c.room===x.id&&c.abs===m);
-      if(c){a.ac.on=true;a.ac.sp=23;if(r()<0.5)a.vu.on=true;if(r()<0.2)a.pu.on=true}
-      const ce=CLASSES.find(c=>c.room===x.id&&c.absE+10===m);
-      if(ce&&N===0){if(r()>0.5)a.ac.on=false;if(r()>0.5)a.vu.on=false;if(r()>0.5)a.pu.on=false}
-    }
-  });
+  const on=workingTime(m);
+  ROOMS.forEach(x=>{const a=run.act[x.id];a.ac.on=on;a.ac.sp=BASE_SP;if(x.vu)a.vu.on=on;a.pu.on=on});
 }
 
 function linSlope(b){const n=b.length;if(n<3)return 0;let sx=0,sy=0,sxy=0,sxx=0;for(let i=0;i<n;i++){sx+=i;sy+=b[i];sxy+=i*b[i];sxx+=i*i}return(n*sxy-sx*sy)/(n*sxx-sx*sx)}
@@ -561,8 +554,8 @@ function control(run,m){
     const T=st.T?st.T.v:null,C=st.CO2?st.CO2.v:null,P=st.PM?st.PM.v:null,win=st.WIN?st.WIN.v:0;
     if(win&&a.ac.on){if(e.winSince==null)e.winSince=m}else e.winSince=null;
     if(mode==='manual'){
-      const on=wk&&mm>=480&&mm<1080,why=['r_sched',{}];e.pre=on;
-      if(a.ac.on!==on)cmd(run,m,x,'ac',{on,sp:22},why);
+      const on=workingTime(m),why=['r_sched',{}];e.pre=on;
+      if(a.ac.on!==on)cmd(run,m,x,'ac',{on,sp:BASE_SP},why);
       if(x.vu&&a.vu.on!==on)cmd(run,m,x,'vu',{on},why);
       if(a.pu.on!==on)cmd(run,m,x,'pu',{on},why);
       return;
@@ -624,7 +617,8 @@ function forecast(run,id,plan,mins){
   return ser;
 }
 function hm(mm){mm=((mm%DAY)+DAY)%DAY;return String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0')}
-function canOverrideRole(role,id){return role==='operator'||(role==='occ_o2'&&id===offId(2))||(role==='occ_c1'&&id==='c1')}
+// Only the Occupant of a Room may override its Actuators (UR-RC-03, UR-CN-05); the Operator sets the override duration but overrides nothing
+function canOverrideRole(role,id){return(role==='occ_o2'&&id===offId(2))||(role==='occ_c1'&&id==='c1')}
 function overrideCore(run,m,id,act,v,role){
   if(!canOverrideRole(role,id))return{ok:false,reason:'forbidden'};
   const a=run.act[id][act];let val,held=false;
@@ -832,7 +826,7 @@ async function ts06(Sx,tick){
   const ev={};
   const p=makePair(Sx,{mode:'pred',S:{ovr:60},mod:sc=>office2Day(sc)});
   await runRange(p,START_M,700,{before:(q,m)=>{const tw=q.tw;
-    if(m===600){ev.ac0=tw.act[O2].ac.on;ev.r1=overrideCore(tw,m,'c1','ac','off','occ_o2');ev.r2=overrideCore(tw,m,O2,'ac','off','viewer');ev.r3=overrideCore(tw,m,O2,'ac','off','occ_o2')}
+    if(m===600){ev.ac0=tw.act[O2].ac.on;ev.r1=overrideCore(tw,m,'c1','ac','off','occ_o2');ev.r2=overrideCore(tw,m,O2,'ac','off','viewer');ev.r0=overrideCore(tw,m,O2,'ac','off','operator');ev.r3=overrideCore(tw,m,O2,'ac','off','occ_o2')}
     if(m===604)ev.r4=overrideCore(tw,m,O2,'ac','on','occ_o2');
   }},tick);
   const tw=p.tw,h=tw.hist[O2];
@@ -843,6 +837,7 @@ async function ts06(Sx,tick){
   return{checks:[
     ck('UR-CN-05',Lx('Occupant of Office 2 overrides Classroom 1','Ofis 2 kullanıcısı Derslik 1’e müdahale'),Lx('rejected','reddedilir'),ev.r1&&!ev.r1.ok?Lx('rejected','reddedildi'):Lx('accepted','kabul edildi'),!!ev.r1&&!ev.r1.ok),
     ck('UR-CN-05',Lx('Viewer overrides an Actuator','İzleyici eyleyiciye müdahale'),Lx('rejected','reddedilir'),ev.r2&&!ev.r2.ok?Lx('rejected','reddedildi'):Lx('accepted','kabul edildi'),!!ev.r2&&!ev.r2.ok),
+    ck('UR-RC-03',Lx('Operator overrides the air conditioner of Office 2 (not the Occupant of that Room)','Operatör Ofis 2 klimasına müdahale (o odanın kullanıcısı değil)'),Lx('rejected','reddedilir'),ev.r0&&!ev.r0.ok?Lx('rejected','reddedildi'):Lx('accepted','kabul edildi'),!!ev.r0&&!ev.r0.ok),
     ck('UR-RC-03',Lx('Occupant sets own air conditioner to Standby (outside the 10-min window)','Kullanıcı kendi klimasını beklemeye alır (10 dk dışında)'),Lx('applied at once','hemen uygulanır'),ev.r3&&ev.r3.ok&&!ev.r3.held&&!(h.act[600]&1)?Lx('applied at 10:00','10:00’da uygulandı'):Lx('not applied','uygulanmadı'),!!ev.r3&&ev.r3.ok&&!ev.r3.held&&!(h.act[600]&1)),
     ck('UR-CN-06',Lx('Override to On 4 min later is held (Pending) until the 10-min rule allows','4 dk sonra açma isteği 10 dk kuralı izin verene dek bekletilir'),'10:10',onAt!=null?`${ev.r4&&ev.r4.held?'held · ':''}${hm(onAt)}`:'—',!!ev.r4&&ev.r4.held&&onAt===610),
     ck('UR-RC-04',Lx('Automatic control resumed when the override ends','Müdahale bitince otomatik kontrol devam eder'),'≤ 5 s',resume?`${hm(resume.m)} (0 s)`:'—',!!resume&&resume.m===664),
@@ -873,7 +868,7 @@ async function ts10(Sx,tick){
   const p=makePair(Sx,{mode:'pred',faults:true,mod:sc=>{force(sc,O4,2,600,780);force(sc,'head',3,480,1020);force(sc,O1,4,540,780)}});
   const fl=p.sc.faults,peak={};
   await runRange(p,START_M,WEEK,{before:(q,m)=>{
-    if(m===1080)overrideCore(q.tw,m,'c2','pu','on','operator');
+    if(m===1080)overrideCore(q.tw,m,'c1','pu','on','occ_c1');
     fl.forEach((f,i)=>{if(f.room&&m>f.a&&m<=f.b){const hq=q.tw.st[f.room].hq;if(hq){const o=peak[i]=peak[i]||{dp:0,vib:0};o.dp=Math.max(o.dp,hq.dp);o.vib=Math.max(o.vib,hq.vib)}}});
   }},tick);
   const tw=p.tw,M=tw.msg,al=tw.alerts;
@@ -885,7 +880,7 @@ async function ts10(Sx,tick){
   const fRoom=(w,u,d)=>w?Lx(w.v.toFixed(d)+' '+u+' · '+RM[w.id].name.en,w.v.toFixed(d)+' '+u+' · '+RM[w.id].name.tr):'—';
   const find=(type,room,a,b,key)=>al.find(x=>x.type===type&&x.room===room&&x.m>=a&&x.m<=b&&(!key||x.msg[0]===key));
   const fx=type=>fl.findIndex(f=>f.type===type),F=type=>fl[fx(type)];
-  const an=find('anomaly','c2',1095,1110);
+  const an=find('anomaly','c1',1095,1110);
   const fs_=F('stuck'),st=find('sensor',fs_.room,fs_.a+29,fs_.b,'al_mt_x')||al.find(x=>x.type==='sensor'&&x.room===fs_.room&&x.msg[1].s==='s_temp'&&x.m>=fs_.a+29&&x.m<=fs_.b);
   const cl=al.filter(x=>x.cleared!=null),clOk=cl.filter(x=>x.cleared-x.lastOn===6).length;
   const mtr=ROOMS.map(x=>{const r=Math.floor(tw.mtr[x.id]),tv=tw.mtrTrue[x.id];return{ok:Number.isInteger(r)&&Math.abs(r-tv)<=0.01*tv+1,dev:tv>0?100*(r-tv)/tv:0}});
@@ -921,7 +916,7 @@ async function ts10(Sx,tick){
     ck('UR-PM-04',Lx('30-min temperature forecast held for every Room','Her oda için 30 dk sıcaklık tahmini tutuldu'),Lx('Data Age ≤ 300 s','veri yaşı ≤ 300 s'),`${M.fcAge} s`,M.fcAge<=300),
     ck('UR-PM-05',Lx('Mean absolute error of the 30-min temperature forecast, worst Room','30 dk sıcaklık tahmininin ortalama mutlak hatası, en kötü oda'),'≤ 1.0 °C',fRoom(wT,'°C',2),!!wT&&wT.v<=1),
     ck('UR-PM-06',Lx('Mean absolute error of the 30-min CO₂ forecast in Occupied Rooms, worst Room','Dolu odalarda 30 dk CO₂ tahmininin ortalama mutlak hatası, en kötü oda'),'≤ 100 ppm',fRoom(wC,'ppm',0),!!wC&&wC.v<=100),
-    ck('UR-PM-07',Lx('Anomaly Alert: purifier of empty Classroom 2 left On by an override from 18:00','Anomali uyarısı: boş Derslik 2’de temizleyici 18:00’den itibaren açık bırakıldı'),'20 min',an?`${an.m-1080} min`:Lx('no alert','uyarı yok'),!!an&&an.m-1080<=21),
+    ck('UR-PM-07',Lx('Anomaly Alert: purifier of empty Classroom 1 left On by an Occupant override from 18:00','Anomali uyarısı: boş Derslik 1’de temizleyici 18:00’den itibaren kullanıcı müdahalesiyle açık bırakıldı'),'20 min',an?`${an.m-1080} min`:Lx('no alert','uyarı yok'),!!an&&an.m-1080<=21),
     ck('UR-PM-08',Lx('Sensor Alert: temperature unchanged for 30 min in an Occupied Room (stuck sensor)','Sensör uyarısı: dolu odada sıcaklık 30 dk değişmedi (takılı sensör)'),'30 min',st?`${st.m-fs_.a} min · ${RM[fs_.room].name['en']}`:Lx('no alert','uyarı yok'),!!st),
     ck('UR-AL-05',Lx('Alerts cleared within 60 s after their condition ceased for 5 min','Uyarılar koşul 5 dk ortadan kalkınca 60 s içinde kapandı'),Lx('all','tümü'),`${clOk} / ${cl.length}`,cl.length>0&&clOk===cl.length),
     ck('UR-DA-09',Lx('Outdoor air temperature held','Dış hava sıcaklığı tutuldu'),Lx('Data Age ≤ 60 min','veri yaşı ≤ 60 dk'),`${M.outAge} s`,M.outAge<=3600),
@@ -952,20 +947,20 @@ en:{
  corridor:'Corridor · not controlled',stairs:'Stairs / WC',outside:'outside scope',
  k_occ:'Occupied rooms',k_cards:'Card reads today',k_power:'Floor power now',k_today:'Energy today',k_alerts:'Active alerts',
  stud:'stu.',prof:'prof.',
- occupied:'Occupied',unoccupied:'Unoccupied',insession:'In session: {c}',nextc:'Next: {c} at {t}',proj:'projector on',
- q_T:'Temperature',q_RH:'Humidity (relative)',q_CO2:'CO₂ (carbon dioxide)',q_PM:'PM2.5 (fine dust)',q_LUX:'Desk illuminance',
+ occupied:'Occupied',unoccupied:'Unoccupied',insession:'In session: {c}',nextc:'Next: {c} at {t}',
+ q_T:'Temperature',q_RH:'Humidity (relative)',q_CO2:'CO₂ (carbon dioxide)',q_PM:'PM2.5 (fine dust)',
  age0:'just updated',age:'{a} min old',stale:'outdated · {a} min',nodata:'no data',
- headcount:'Headcount (estimated)',truth:'Simulator truth: {n}',lowconf:'window open, low confidence',fromtt:'from timetable',fromco2:'from the CO₂ balance (mass-balance calculation)',
+ headcount:'Headcount (estimated)',lowconf:'window open, low confidence',fromtt:'from timetable',fromco2:'from the CO₂ balance (mass-balance calculation)',
  pred60:'Predicted headcount, next 60 min',devices:'Devices',
- a_ac:'Air conditioner',a_vu:'Ventilation unit',a_pu:'Air purifier',a_lt:'Luminaire',
- on:'On',standby:'Standby',sp:'Setpoint (target temperature) {v} °C',dim:'Dimmed to {v} %',draw:'{w} W',
+ a_ac:'Air conditioner',a_vu:'Ventilation unit',a_pu:'Air purifier',
+ on:'On',standby:'Standby',sp:'Setpoint (target temperature) {v} °C',draw:'{w} W',
  ovr_until:'Override until {t}',endovr:'End',latest:'Latest decision',nodec:'No command for this room yet.',
  vote:'How does the room feel?',v_cold:'Too cold',v_fine:'Fine',v_warm:'Too warm',voted:'Comfort vote recorded',
  alerts:'Alerts',noalerts:'No alerts raised yet.',active:'active',cleared:'cleared {t}',
  decisions:'Decision log',nolog:'Every command appears here with the reason for it.',audit:'Override audit log',noaudit:'No overrides yet.',
  ovr_start:'{u} set {a} to {v}',ovr_end:'Override of {a} ended',
  dwell:'Override accepted. The air conditioner changes state in {n} min (10-minute rule: an air conditioner may not switch on or off more often than every 10 min, UR-CN-06).',
- nopriv:'Your role can only view this room.',
+ nopriv:'Your role can only view this room.',nopriv_op:'Only the Occupant of this room can override its devices; the Operator sets the override duration in Settings.',
  legend_t:'Below band · in band · above band',legend_c:'< 800 · 800–1000 · ≥ 1000 ppm (parts per million)',legend_p:'< 10 · 10–15 · ≥ 15 µg/m³ (micrograms per cubic metre)',legend_o:'Shade grows with headcount',
  win_open:'Window open',win_closed:'Windows closed',
  h_title:'Comfort and air-quality history',h_lede:'Telemetry (sensor readings) as stored by EcoTwin. Shaded columns mark occupied minutes outside the limits; the band at the top marks the Occupancy State.',
@@ -974,12 +969,13 @@ en:{
  twinrun:'Twin Run',baserun:'Baseline Run',limit:'limit',band:'Comfort Band',
  e_title:'Daily energy consumption',e_lede:'Simulated energy meters, per room and per device. The thin mark shows the same room in the Baseline Run.',
  e_none:'The simulation has not reached this day yet.',total:'Total',saving:'Saving',
- c_title:'Twin Run vs Baseline Run',c_lede:'Both runs use the same Scenario: timetable, occupants, windows, weather, faults and seed {s}. The Baseline Run operates devices by the Manual Behaviour Model (how occupants switch devices by hand) with EcoTwin disconnected. Compliance uses the Evaluation Log (true room values during occupied minutes).',
+ c_title:'Twin Run vs Baseline Run',c_lede:'Both runs use the same Scenario: timetable, occupants, windows, weather, faults and seed {s}. The Baseline Run operates devices by the Manual Behaviour Model (fixed working-day schedule: every device on 08:00–18:00 on weekdays, air conditioners at 22 °C) with EcoTwin disconnected. Compliance uses the Evaluation Log (true room values during occupied minutes).',
  c_energy:'Energy so far',c_comf:'Comfort Compliance',c_aq:'Air Quality Compliance',c_start:'Comfortable at class start',
  c_saving:'less energy than the Baseline Run',c_more:'more energy than the Baseline Run',
  c_warn:'The Twin Run used less energy but comfort fell below the Baseline Run.',
  c_mixed:'The control mode was changed during this run, so the comparison mixes modes. Restart the week for a clean comparison.',
- c_cum:'Cumulative floor energy (kWh)',c_room:'Per room',
+ c_cum:'Cumulative floor energy (kWh)',c_room:'Per room',c_sim:'Simulator (evaluation only)',c_occmin:'Occupied min',c_hcacc:'Headcount within ±2',
+ c_simnote:'The last two columns come from the true headcount of the Simulator (Evaluation Log): the Occupied Minutes of the Twin Run and the share of them in which the Headcount estimate was within 2 persons (UR-OC-02). EcoTwin never sees this value during a run.',
  req_title:'Requirements check',req_lede:'Live evaluation of measurable requirements from EcoTwin.URD/4 against the current Twin Run. Values update as the week runs.',
  r_id:'ID',r_req:'Requirement',r_target:'Target',r_meas:'Measured',r_status:'Status',
  pass:'Met',fail:'Not met',pending:'Not enough data',
@@ -989,7 +985,7 @@ en:{
  apply:'Apply',applied:'Settings applied',restarted:'Week restarted with the new scenario',
  e_band:'The band must lie within 18–26 °C and low must be below high.',e_lim:'Limits must be positive numbers.',
  s_faultlist:'Fault Scenario',f_stuck:'Wed 10:00 → Thu 12:00 · Office 4 temperature sensor stuck',f_spike:'Thu 10:00 · Office 5 CO₂ sensor reports 0 ppm for 6 min',f_off:'Thu 14:00 → 15:00 · Office 6 air-quality sensor offline',f_loss:'Fri 10:00 → 10:20 · message loss between floor and EcoTwin',
- foot:'Prototype of EcoTwin per EcoTwin.URD/4 and EcoTwin.SDD/0. The floor is simulated in this page; room sizes, timetable, enrolment and the weather profile are synthetic. Lighting is out of scope (Won’t Have). Requirement IDs refer to the URD.',
+ foot:'Prototype of EcoTwin per EcoTwin.URD/4 and EcoTwin.SDD/1. The floor is simulated in this page; room sizes, timetable, enrolment and the weather profile are synthetic. Lighting is out of scope (Won’t Have). Requirement IDs refer to the URD.',
  types:{comfort:'Comfort Alert',aq:'Air Quality Alert',window:'Window Alert',sensor:'Sensor Alert',anomaly:'Anomaly Alert (unusual state)',conn:'Connection Alert',maint:'Maintenance Alert'},
  al_comfort:'Temperature {v} °C outside {lo}–{hi} °C for 15 min',al_co2:'CO₂ above 1200 ppm for 10 min',al_pm:'PM2.5 above 35 µg/m³ for 10 min',
  al_window:'Window open while the air conditioner runs',al_offline:'{s} sent no data for 3 min',al_stuck:'{s} unchanged for 30 min while occupied',
@@ -998,7 +994,7 @@ en:{
  r_occ:'room occupied ({n} people), heat to {sp} °C',r_unocc:'room empty for 15 min',r_pre:'{c} starts at {t}, pre-conditioning',r_preArr:'usual arrival at {t}, pre-conditioning',
  r_co2hi:'CO₂ {v} ppm above 900 ppm',r_co2lo:'CO₂ below 700 ppm for 10 min',r_co2pred:'CO₂ forecast {v} ppm in 10 min',r_class:'{c} in session, {n} expected',
  r_pmhi:'PM2.5 {v} µg/m³ above {l} µg/m³',r_pmlo:'PM2.5 below 10 µg/m³ for 10 min',r_win:'window open for 5 min',r_winClosed:'window closed, room occupied',
- r_heat:'room at {v} °C, setpoint {sp} °C',r_cool:'room at {v} °C, cooling to {sp} °C',r_light:'daylight {d} lx, target {t} lx',r_sched:'working-day schedule 08:00–18:00',
+ r_heat:'room at {v} °C, setpoint {sp} °C',r_cool:'room at {v} °C, cooling to {sp} °C',r_sched:'working-day schedule 08:00–18:00',
  r_resume:'override ended, automatic control resumed',r_ovr:'override by {u}',r_none:'—',deferred:'{n} commands deferred',
  legend_dev:'AC = air conditioner · VU = ventilation unit · PU = air purifier',
  k_out:'Outdoor',fcmade:'made at {t}',hq_title:'Air conditioner health',hq_sup:'supply (air blown out)',hq_ret:'return (air drawn in)',hq_dp:'filter Δp (pressure drop)',hq_vib:'vibration',
@@ -1006,9 +1002,9 @@ en:{
  s_off:'Faculty Offices (1–20)',s_rooms:'Limits per Room',s_rooms_l:'Leave a field empty to use the floor value shown in grey (UR-CT-10).',e_room:'Each Room needs a Comfort Band within 18–26 °C (low below high) and positive limits.',
  f_filter:'Tue 08:00 → Thu 18:00 · Office 3 air-conditioner filter clogging',f_bearing:'Wed 08:00 → Fri 18:00 · Classroom 2 fan bearing wear',f_refrig:'Thu 08:00 → Fri 20:00 · head office refrigerant loss',f_acfail:'Fri 09:00 → 12:00 · Office 1 air-conditioner failure',
  tab_test:'Tests',
- tv_title:'Top view',tv_corr:'Corridor',tv_out:'Outside wall · windows',tv_door:'Door',tv_board:'Whiteboard',tv_screen:'projection screen',tv_lect:'Lecturer',
+ tv_title:'Top view',tv_corr:'Corridor',tv_out:'Outside wall · windows',tv_door:'Door',tv_board:'Whiteboard',tv_lect:'Lecturer',
  tv_desk:'Desk',tv_shelf:'Shelf',tv_table:'Meeting table',tv_ac:'Air conditioner (wall unit)',tv_vu:'Ventilation unit (ceiling diffusers = air outlets, EX = exhaust)',tv_pu:'Air purifier (floor unit)',
- tv_sensor:'Sensor node S: temperature/humidity, CO₂ (carbon dioxide), PM2.5 (fine dust)',tv_wc:'Window contacts (open/closed detectors)',tv_meter:'Energy meter',tv_proj:'Projector on (class with Projector Use)',
+ tv_sensor:'Sensor node S: temperature/humidity, CO₂ (carbon dioxide), PM2.5 (fine dust)',tv_wc:'Window contacts (open/closed detectors)',tv_meter:'Energy meter',
  tv_heat:'heating to {sp} °C',tv_cool:'cooling to {sp} °C',tv_idle:'holding {sp} °C',tv_off:'standby',tv_vuin:'supply',tv_seats:'{n} / {c} seats occupied (estimate)',
  t_title:'Verification tests',t_lede:'The test scenarios TS-01 to TS-09 of SDD Section 6.2 and TS-10 for the Could Have requirements, run in this browser against the simulated floor. Each row names the requirement it verifies and the measured value.',
  t_run:'Run all tests',t_running:'Running…',t_runningshort:'Running',t_pass:'Pass',t_fail:'Fail',t_info:'Reported',t_notrun:'Not run',t_check:'Check',t_res:'Result',
@@ -1043,20 +1039,20 @@ tr:{
  corridor:'Koridor · kontrol dışı',stairs:'Merdiven / WC',outside:'kapsam dışı',
  k_occ:'Dolu odalar',k_cards:'Bugünkü kart okumaları',k_power:'Anlık kat gücü',k_today:'Bugünkü enerji',k_alerts:'Etkin uyarılar',
  stud:'öğr.',prof:'öğr. üy.',
- occupied:'Dolu',unoccupied:'Boş',insession:'Derste: {c}',nextc:'Sonraki: {c}, {t}',proj:'projeksiyon açık',
- q_T:'Sıcaklık',q_RH:'Nem (bağıl nem)',q_CO2:'CO₂ (karbondioksit)',q_PM:'PM2.5 (ince toz)',q_LUX:'Masa aydınlığı',
+ occupied:'Dolu',unoccupied:'Boş',insession:'Derste: {c}',nextc:'Sonraki: {c}, {t}',
+ q_T:'Sıcaklık',q_RH:'Nem (bağıl nem)',q_CO2:'CO₂ (karbondioksit)',q_PM:'PM2.5 (ince toz)',
  age0:'yeni güncellendi',age:'{a} dk önce',stale:'eski veri · {a} dk',nodata:'veri yok',
- headcount:'Kişi sayısı (tahmini)',truth:'Simülatör gerçeği: {n}',lowconf:'pencere açık, güven düşük',fromtt:'ders programından',fromco2:'CO₂ dengesinden (kütle dengesi hesabı)',
+ headcount:'Kişi sayısı (tahmini)',lowconf:'pencere açık, güven düşük',fromtt:'ders programından',fromco2:'CO₂ dengesinden (kütle dengesi hesabı)',
  pred60:'Önümüzdeki 60 dk için tahmini kişi sayısı',devices:'Cihazlar',
- a_ac:'Klima',a_vu:'Havalandırma ünitesi',a_pu:'Hava temizleyici',a_lt:'Aydınlatma',
- on:'Açık',standby:'Beklemede',sp:'Ayar (hedef sıcaklık) {v} °C',dim:'%{v} kısık',draw:'{w} W',
+ a_ac:'Klima',a_vu:'Havalandırma ünitesi',a_pu:'Hava temizleyici',
+ on:'Açık',standby:'Beklemede',sp:'Ayar (hedef sıcaklık) {v} °C',draw:'{w} W',
  ovr_until:'{t} saatine kadar elle ayarlı',endovr:'Bitir',latest:'Son karar',nodec:'Bu oda için henüz komut yok.',
  vote:'Oda nasıl hissettiriyor?',v_cold:'Çok soğuk',v_fine:'İyi',v_warm:'Çok sıcak',voted:'Konfor oyu kaydedildi',
  alerts:'Uyarılar',noalerts:'Henüz uyarı yok.',active:'etkin',cleared:'{t} kapandı',
  decisions:'Karar kaydı',nolog:'Her komut gerekçesiyle burada görünür.',audit:'Elle müdahale denetim kaydı',noaudit:'Henüz elle müdahale yok.',
  ovr_start:'{u}: {a} → {v}',ovr_end:'{a} için elle müdahale sona erdi',
  dwell:'Elle ayar kabul edildi. Klima {n} dk sonra durum değiştirecek (10 dk kuralı: klima 10 dakikadan sık açılıp kapanamaz, UR-CN-06).',
- nopriv:'Rolünüz bu odayı yalnızca görüntüleyebilir.',
+ nopriv:'Rolünüz bu odayı yalnızca görüntüleyebilir.',nopriv_op:'Bu odanın cihazlarına yalnızca oda kullanıcısı elle müdahale edebilir; müdahale süresini operatör Ayarlar’dan belirler.',
  legend_t:'Bandın altı · bant içi · bandın üstü',legend_c:'< 800 · 800–1000 · ≥ 1000 ppm (milyonda bir birim)',legend_p:'< 10 · 10–15 · ≥ 15 µg/m³ (metreküpte mikrogram)',legend_o:'Renk tonu kişi sayısıyla artar',
  win_open:'Pencere açık',win_closed:'Pencereler kapalı',
  h_title:'Konfor ve hava kalitesi geçmişi',h_lede:'EcoTwin’in sakladığı telemetri (sensör ölçümleri). Taralı sütunlar sınır dışındaki dolu dakikaları, üstteki şerit Doluluk Durumunu gösterir.',
@@ -1065,12 +1061,13 @@ tr:{
  twinrun:'İkiz çalıştırma',baserun:'Referans çalıştırma',limit:'sınır',band:'Konfor bandı',
  e_title:'Günlük enerji tüketimi',e_lede:'Oda ve cihaz bazında simüle sayaçlar. İnce çizgi aynı odanın referans çalıştırmadaki değeridir.',
  e_none:'Simülasyon henüz bu güne ulaşmadı.',total:'Toplam',saving:'Tasarruf',
- c_title:'İkiz çalıştırma ve referans çalıştırma',c_lede:'İki çalıştırma aynı senaryoyu kullanır: ders programı, kullanıcılar, pencereler, hava durumu, arızalar ve {s} tohumu. Referans çalıştırmada EcoTwin bağlı değildir ve cihazlar Manuel Davranış Modeline (kullanıcıların cihazları elle açıp kapatma alışkanlığı) göre çalışır. Uyum, Değerlendirme Kaydındaki gerçek oda değerleriyle (dolu dakikalar) hesaplanır.',
+ c_title:'İkiz çalıştırma ve referans çalıştırma',c_lede:'İki çalıştırma aynı senaryoyu kullanır: ders programı, kullanıcılar, pencereler, hava durumu, arızalar ve {s} tohumu. Referans çalıştırmada EcoTwin bağlı değildir ve cihazlar Manuel Davranış Modeline (sabit mesai takvimi: hafta içi 08:00–18:00 tüm cihazlar açık, klima 22 °C) göre çalışır. Uyum, Değerlendirme Kaydındaki gerçek oda değerleriyle (dolu dakikalar) hesaplanır.',
  c_energy:'Şu ana kadarki enerji',c_comf:'Konfor uyumu',c_aq:'Hava kalitesi uyumu',c_start:'Ders başında konforlu',
  c_saving:'referans çalıştırmadan daha az enerji',c_more:'referans çalıştırmadan daha fazla enerji',
  c_warn:'İkiz daha az enerji kullandı ancak konfor referansın altına düştü.',
  c_mixed:'Bu çalıştırma sırasında kontrol modu değiştirildi; karşılaştırma birden çok modu içeriyor. Temiz bir karşılaştırma için haftayı yeniden başlatın.',
- c_cum:'Kümülatif kat enerjisi (kWh)',c_room:'Oda bazında',
+ c_cum:'Kümülatif kat enerjisi (kWh)',c_room:'Oda bazında',c_sim:'Simülatör (yalnız değerlendirme)',c_occmin:'Dolu dk',c_hcacc:'Kişi sayısı ±2 içinde',
+ c_simnote:'Son iki sütun simülatörün gerçek kişi sayısından (Değerlendirme Kaydı) hesaplanır: ikiz çalıştırmanın dolu dakikaları ve bunların kaçında kişi sayısı tahmininin 2 kişi içinde kaldığı (UR-OC-02). EcoTwin koşu sırasında bu değeri hiç görmez.',
  req_title:'Gereksinim kontrolü',req_lede:'EcoTwin.URD/4’teki ölçülebilir gereksinimlerin mevcut ikiz çalıştırmaya göre canlı değerlendirmesi. Hafta ilerledikçe güncellenir.',
  r_id:'No',r_req:'Gereksinim',r_target:'Hedef',r_meas:'Ölçülen',r_status:'Durum',
  pass:'Sağlandı',fail:'Sağlanmadı',pending:'Veri yetersiz',
@@ -1080,7 +1077,7 @@ tr:{
  apply:'Uygula',applied:'Ayarlar uygulandı',restarted:'Hafta yeni senaryoyla yeniden başlatıldı',
  e_band:'Bant 18–26 °C aralığında olmalı ve alt değer üst değerden küçük olmalı.',e_lim:'Sınırlar pozitif sayı olmalı.',
  s_faultlist:'Arıza senaryosu',f_stuck:'Çar 10:00 → Per 12:00 · Ofis 4 sıcaklık sensörü takılı',f_spike:'Per 10:00 · Ofis 5 CO₂ sensörü 6 dk boyunca 0 ppm bildiriyor',f_off:'Per 14:00 → 15:00 · Ofis 6 hava kalitesi sensörü çevrim dışı',f_loss:'Cum 10:00 → 10:20 · kat ile EcoTwin arasında mesaj kaybı',
- foot:'EcoTwin.URD/4 ve EcoTwin.SDD/0’a göre hazırlanmış EcoTwin prototipi. Kat bu sayfada simüle edilir; oda boyutları, ders programı, kayıt sayıları ve hava profili sentetiktir. Aydınlatma kapsam dışıdır (Won’t Have). Gereksinim numaraları URD’ye aittir.',
+ foot:'EcoTwin.URD/4 ve EcoTwin.SDD/1’e göre hazırlanmış EcoTwin prototipi. Kat bu sayfada simüle edilir; oda boyutları, ders programı, kayıt sayıları ve hava profili sentetiktir. Aydınlatma kapsam dışıdır (Won’t Have). Gereksinim numaraları URD’ye aittir.',
  types:{comfort:'Konfor uyarısı',aq:'Hava kalitesi uyarısı',window:'Pencere uyarısı',sensor:'Sensör uyarısı',anomaly:'Anomali uyarısı (olağandışı durum)',conn:'Bağlantı uyarısı',maint:'Bakım uyarısı'},
  al_comfort:'Sıcaklık {v} °C, 15 dk boyunca {lo}–{hi} °C dışında',al_co2:'CO₂ 10 dk boyunca 1200 ppm üzerinde',al_pm:'PM2.5 10 dk boyunca 35 µg/m³ üzerinde',
  al_window:'Klima çalışırken pencere açık',al_offline:'{s} 3 dk boyunca veri göndermedi',al_stuck:'{s} oda doluyken 30 dk boyunca değişmedi',
@@ -1089,7 +1086,7 @@ tr:{
  r_occ:'oda dolu ({n} kişi), {sp} °C’ye ısıt',r_unocc:'oda 15 dk boyunca boş',r_pre:'{c} {t}’de başlıyor, ön koşullandırma',r_preArr:'olağan geliş {t}, ön koşullandırma',
  r_co2hi:'CO₂ {v} ppm, 900 ppm üzerinde',r_co2lo:'CO₂ 10 dk boyunca 700 ppm altında',r_co2pred:'10 dk sonra CO₂ tahmini {v} ppm',r_class:'{c} derste, {n} kişi bekleniyor',
  r_pmhi:'PM2.5 {v} µg/m³, {l} µg/m³ üzerinde',r_pmlo:'PM2.5 10 dk boyunca 10 µg/m³ altında',r_win:'pencere 5 dk boyunca açık',r_winClosed:'pencere kapandı, oda dolu',
- r_heat:'oda {v} °C, ayar {sp} °C',r_cool:'oda {v} °C, {sp} °C’ye soğut',r_light:'gün ışığı {d} lx, hedef {t} lx',r_sched:'mesai programı 08:00–18:00',
+ r_heat:'oda {v} °C, ayar {sp} °C',r_cool:'oda {v} °C, {sp} °C’ye soğut',r_sched:'mesai programı 08:00–18:00',
  r_resume:'elle müdahale bitti, otomatik kontrol devam ediyor',r_ovr:'{u} tarafından elle ayar',r_none:'—',deferred:'{n} komut ertelendi',
  legend_dev:'AC = klima · VU = havalandırma ünitesi · PU = hava temizleyici',
  k_out:'Dış hava',fcmade:'{t}’de yapıldı',hq_title:'Klima sağlığı',hq_sup:'üfleme (çıkan hava)',hq_ret:'dönüş (emilen hava)',hq_dp:'filtre Δp (basınç farkı)',hq_vib:'titreşim',
@@ -1097,9 +1094,9 @@ tr:{
  s_off:'Öğretim üyesi ofisi (1–20)',s_rooms:'Oda bazında sınırlar',s_rooms_l:'Kat değerini (gri) kullanmak için alanı boş bırakın (UR-CT-10).',e_room:'Her odanın konfor bandı 18–26 °C içinde olmalı (alt < üst) ve sınırlar pozitif olmalı.',
  f_filter:'Sal 08:00 → Per 18:00 · Ofis 3 klima filtresi tıkanıyor',f_bearing:'Çar 08:00 → Cum 18:00 · Derslik 2 fan yatağı aşınıyor',f_refrig:'Per 08:00 → Cum 20:00 · bölüm başkanı odası soğutucu kaybı',f_acfail:'Cum 09:00 → 12:00 · Ofis 1 klima arızası',
  tab_test:'Testler',
- tv_title:'Üstten görünüm',tv_corr:'Koridor',tv_out:'Dış duvar · pencereler',tv_door:'Kapı',tv_board:'Yazı tahtası',tv_screen:'projeksiyon perdesi',tv_lect:'Öğretim üyesi',
+ tv_title:'Üstten görünüm',tv_corr:'Koridor',tv_out:'Dış duvar · pencereler',tv_door:'Kapı',tv_board:'Yazı tahtası',tv_lect:'Öğretim üyesi',
  tv_desk:'Masa',tv_shelf:'Raf',tv_table:'Toplantı masası',tv_ac:'Klima (duvar tipi)',tv_vu:'Havalandırma (tavan menfezleri = hava ağızları, EX = egzoz)',tv_pu:'Hava temizleyici (yer tipi)',
- tv_sensor:'Sensör S: sıcaklık/nem, CO₂ (karbondioksit), PM2.5 (ince toz)',tv_wc:'Pencere kontakları (açık/kapalı algılayıcıları)',tv_meter:'Enerji sayacı',tv_proj:'Projeksiyon açık (projeksiyonlu ders)',
+ tv_sensor:'Sensör S: sıcaklık/nem, CO₂ (karbondioksit), PM2.5 (ince toz)',tv_wc:'Pencere kontakları (açık/kapalı algılayıcıları)',tv_meter:'Enerji sayacı',
  tv_heat:'{sp} °C’ye ısıtıyor',tv_cool:'{sp} °C’ye soğutuyor',tv_idle:'{sp} °C’de tutuyor',tv_off:'beklemede',tv_vuin:'besleme',tv_seats:'{n} / {c} koltuk dolu (tahmini)',
  t_title:'Doğrulama testleri',t_lede:'SDD Bölüm 6.2’deki TS-01 – TS-09 test senaryoları ve Could Have gereksinimleri için TS-10, simüle kat üzerinde bu tarayıcıda çalışır. Her satır doğruladığı gereksinimi ve ölçülen değeri gösterir.',
  t_run:'Tüm testleri çalıştır',t_running:'Çalışıyor…',t_runningshort:'Çalışıyor',t_pass:'Geçti',t_fail:'Kaldı',t_info:'Raporlandı',t_notrun:'Çalışmadı',t_check:'Kontrol',t_res:'Sonuç',
@@ -1154,7 +1151,7 @@ function loop(now){if(dirty&&!ptrDown&&now-lastRender>250){lastRender=now;dirty=
 
 /* ---------------- roles ---------------- */
 const isOp=()=>ui.role==='operator';
-function canOverride(id){if(ui.role==='operator')return true;if(ui.role==='occ_o2')return id===offId(2);if(ui.role==='occ_c1')return id==='c1';return false}
+const canOverride=id=>canOverrideRole(ui.role,id);
 function userLabel(){return t('r_'+ui.role)}
 
 /* ---------------- header ---------------- */
@@ -1255,7 +1252,7 @@ function qColor(k,v,id){
   return'var(--line)';
 }
 function whyText(w){const p=Object.assign({},w[1]);if(p.u)p.u=p.u;return t(w[0],p)}
-function valText(act,v){if(!v)return'';if(act==='lt')return v.lv>0?t('dim',{v:Math.round(v.lv*100)}):t('standby');if(v.on===false)return t('standby');if(v.on===true)return t('on')+(v.sp!=null?' · '+v.sp+' °C':'');if(v.sp!=null)return t('sp',{v:v.sp});return''}
+function valText(act,v){if(!v)return'';if(v.on===false)return t('standby');if(v.on===true)return t('on')+(v.sp!=null?' · '+v.sp+' °C':'');if(v.sp!=null)return t('sp',{v:v.sp});return''}
 function predStrip(x){
   const e=twin.est[x.id],m=twin.m,bars=[];
   for(let k=0;k<60;k+=5){
@@ -1271,14 +1268,14 @@ function detailHTML(){
   const cs=x.type==='class'?sessionAt(x.id,twin.m):null,nx=x.type==='class'&&!cs?nextClass(x.id,twin.m):null;
   const can=canOverride(x.id);
   let h=`<h2>${esc(rname(x.id))} <span class="pill ${e.occ?'acc':'idle'}">${e.occ?t('occupied'):t('unoccupied')}</span>`;
-  if(cs)h+=`<span class="pill ok">${esc(t('insession',{c:cs.code}))}${cs.proj?' · '+t('proj'):''}</span>`;
+  if(cs)h+=`<span class="pill ok">${esc(t('insession',{c:cs.code}))}</span>`;
   else if(nx)h+=`<span class="pill idle">${esc(t('nextc',{c:nx.code,t:hm(nx.s)}))}</span>`;
   h+=`<span class="pill ${st.WIN&&st.WIN.v?'warn':'idle'}">${st.WIN&&st.WIN.v?t('win_open'):t('win_closed')}</span></h2>`;
   const qs=[['T','q_T','°C',v=>v.toFixed(1)],['RH','q_RH','%',v=>v.toFixed(1)],['CO2','q_CO2','ppm',v=>v],['PM','q_PM','µg/m³',v=>v.toFixed(1)]];
   h+=`<div class="qgrid">`+qs.map(([k,l,u,f])=>{const sm=st[k];return`<div class="q" style="--qc:${qColor(k,sm&&sm.v,x.id)}"><div class="lbl">${t(l)}</div><div class="v">${sm?f(sm.v):'—'} <small>${u}</small></div>${ageText(sm)}</div>`}).join('')+`</div>`;
   const src=x.type==='class'&&cs&&(twin.m<cs.abs+15||e.low)?t('fromtt'):t('fromco2');
   const cc=cs||nx;const cr=cc&&twin.cardClass[cc.i]?` · ${t('cardcls',{n:Math.round(twin.cardClass[cc.i]),c:cc.code})}`:'';
-  h+=`<div class="hc"><div><div class="lbl">${t('headcount')}</div><div class="big">${e.n}<small class="muted" style="font-size:14px"> / ${x.cap}</small></div><div class="muted" style="font-size:12.5px">${src}${e.low?' · '+t('lowconf'):''}${isOp()?' · '+t('truth',{n:s.N}):''}${cr}</div></div>
+  h+=`<div class="hc"><div><div class="lbl">${t('headcount')}</div><div class="big">${e.n}<small class="muted" style="font-size:14px"> / ${x.cap}</small></div><div class="muted" style="font-size:12.5px">${src}${e.low?' · '+t('lowconf'):''}${cr}</div></div>
    <div style="flex:1;min-width:150px"><div class="lbl">${t('pred60')}</div>${predStrip(x)}</div></div>`;
   const fc=e.fc;
   if(fc)h+=`<p class="muted" style="font-size:13px;margin:-4px 0 12px">${t('fc30',{T:fc.T.toFixed(1),C:Math.round(fc.C)})} · ${t('fcmade',{t:hm(fc.t)})}</p>`;
@@ -1299,7 +1296,7 @@ function detailHTML(){
   });
   const hq=st.HQ&&st.HQ.v;
   if(hq)h+=`<div class="dev" style="grid-template-columns:minmax(0,1fr)"><div><div class="n">${t('hq_title')}</div><div class="st mono">${t('hq_sup')} ${hq.sup.toFixed(1)} °C · ${t('hq_ret')} ${hq.ret.toFixed(1)} °C · ${hq.cur.toFixed(1)} A · ${hq.fan} rpm · ${t('hq_dp')} ${Math.round(hq.dp)} Pa · ${t('hq_vib')} ${hq.vib.toFixed(1)} mm/s</div></div></div>`;
-  if(!can)h+=`<p class="muted" style="font-size:13px;margin:8px 0 0">${t('nopriv')}</p>`;
+  if(!can)h+=`<p class="muted" style="font-size:13px;margin:8px 0 0">${t(isOp()?'nopriv_op':'nopriv')}</p>`;
   const last=twin.log.find(l=>l.room===x.id);
   h+=`<div class="reason"><span class="lbl">${t('latest')}</span>${last?`<span class="mono" style="font-size:12.5px">${stamp(last.m)}</span> · ${actName(last.act)}${last.val?' → '+esc(valText(last.act,last.val)):''}: ${esc(whyText(last.why))}`:t('nodec')}</div>`;
   if(ui.role.startsWith('occ')&&can)h+=`<div style="margin-top:12px"><div class="lbl">${t('vote')}</div><div class="votes"><button class="btn sm" data-vote="cold">${t('v_cold')}</button><button class="btn sm" data-vote="fine">${t('v_fine')}</button><button class="btn sm" data-vote="warm">${t('v_warm')}</button></div></div>`;
@@ -1316,7 +1313,7 @@ function kpisHTML(){
    <div class="kpi"><div class="lbl">${t('k_out')}</div><div class="v">${twin.outdoor?twin.outdoor.v.toFixed(1):'—'}<small> °C</small></div></div>
    <div class="kpi"><div class="lbl">${t('k_alerts')}</div><div class="v" style="color:${act?'var(--crit)':'inherit'}">${act}</div></div></div>`;
 }
-const sevColor={comfort:'var(--warm)',aq:'var(--crit)',window:'var(--warn)',sensor:'var(--blue)',anomaly:'var(--c-pu)',conn:'var(--crit)',maint:'var(--c-lt)'};
+const sevColor={comfort:'var(--warm)',aq:'var(--crit)',window:'var(--warn)',sensor:'var(--blue)',anomaly:'var(--c-pu)',conn:'var(--crit)',maint:'var(--c-amber)'};
 function alertsHTML(){
   if(!twin.alerts.length)return`<div class="empty">${t('noalerts')}</div>`;
   const list=twin.alerts.slice().sort((a,b)=>(!a.cleared===!b.cleared)?b.m-a.m:(a.cleared?1:-1)).slice(0,80);
@@ -1390,7 +1387,7 @@ function histHTML(){
   const now=twin.m-1,R={r6:360,r24:DAY,rw:WEEK}[ui.hRange];
   const from=ui.hRange==='rw'?0:Math.max(0,now-R),to=ui.hRange==='rw'?WEEK-1:Math.max(now,from+60);
   const h=twin.hist[ui.hRoom],bh=base.hist[ui.hRoom];
-  const Q={T:{d:h.T,b:bh.Tt,u:'°C',band:[Lr.lo,Lr.hi],out:v=>v<Lr.lo||v>Lr.hi},RH:{d:h.RH,b:null,u:'%'},CO2:{d:h.CO2,b:bh.Ct,u:'ppm',lim:[Lr.co2],out:v=>v>=Lr.co2},PM:{d:h.PM,b:bh.Pt,u:'µg/m³',lim:[Lr.pm],out:v=>v>=Lr.pm},LUX:{d:h.LUX,b:null,u:'lx'}}[ui.hQ];
+  const Q={T:{d:h.T,b:bh.Tt,u:'°C',band:[Lr.lo,Lr.hi],out:v=>v<Lr.lo||v>Lr.hi},RH:{d:h.RH,b:null,u:'%'},CO2:{d:h.CO2,b:bh.Ct,u:'ppm',lim:[Lr.co2],out:v=>v>=Lr.co2},PM:{d:h.PM,b:bh.Pt,u:'µg/m³',lim:[Lr.pm],out:v=>v>=Lr.pm}}[ui.hQ];
   let lo=Infinity,hi=-Infinity,cnt=0;
   for(let m=from;m<=Math.min(to,now);m++){[Q.d,ui.hBase&&Q.b].forEach(a=>{if(!a)return;const v=a[m];if(!isNaN(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);cnt++}})}
   const ctl=`<div class="toolbar">
@@ -1418,7 +1415,7 @@ function energyHTML(){
   const chips=`<div class="daychips">${t('days').map((n,i)=>`<button class="btn sm" data-eday="${i}" aria-pressed="${i===d}" ${i>maxD?'disabled':''} style="${i===d?'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)':''}">${n} ${19+i}</button>`).join('')}</div>`;
   const rows=ROOMS.map(x=>{const e=twin.eDay[d][x.id].map(v=>v/1000),b=base.eDay[d][x.id].reduce((p,q)=>p+q,0)/1000;return{x,e,tot:e.reduce((p,q)=>p+q,0),b}});
   const max=Math.max(0.1,...rows.map(r=>Math.max(r.tot,r.b)));
-  const cols=['var(--c-ac)','var(--c-vu)','var(--c-pu)','var(--c-lt)'];
+  const cols=['var(--c-ac)','var(--c-vu)','var(--c-pu)'];
   const tt=rows.reduce((s,r)=>s+r.tot,0),bt=rows.reduce((s,r)=>s+r.b,0);
   const bars=rows.map(r=>`<div class="bar"><span>${esc(rname(r.x.id))}</span><div class="trk">${r.e.map((v,i)=>`<span style="width:${100*v/max}%;background:${cols[i]}" title="${actName(ACTS[i])}: ${v.toFixed(2)} kWh"></span>`).join('')}<i class="tick" style="left:calc(${Math.min(99.5,100*r.b/max)}% - 1px)"></i></div><span class="val">${r.tot.toFixed(2)} kWh</span></div>`).join('');
   const table=`<div class="tbl"><table><thead><tr><th>${t('room')}</th>${ACTS.map(a=>`<th class="num">${actName(a)}</th>`).join('')}<th class="num">${t('twinrun')}</th><th class="num">${t('baserun')}</th><th class="num">${t('saving')}</th></tr></thead><tbody>
@@ -1431,6 +1428,8 @@ function energyHTML(){
 
 /* ---------------- comparison ---------------- */
 function agg(run){const o={occ:0,comf:0,aq:0,co2:0,pm:0};ROOMS.forEach(x=>{const m=run.met[x.id];for(const k in o)o[k]+=m[k]});return o}
+// Simulator truth, evaluation only (never shown on the live floor): true Occupied Minutes of a Room and how many of them had a Headcount estimate within 2 persons (UR-OC-02)
+function hcAcc(run,id){const h=run.hist[id];let n=0,ok=0;for(let m=START_M;m<Math.min(run.m,WEEK);m++){const g=h.GT[m];if(g>0){n++;if(h.N[m]>=0&&Math.abs(h.N[m]-g)<=2)ok++}}return{n,ok}}
 function cmpHTML(){
   const a=agg(twin),b=agg(base),sav=base.eTot>0?100*(1-twin.eTot/base.eTot):null;
   const ca=pct(a.comf,a.occ),cb=pct(b.comf,b.occ),qa=pct(a.aq,a.occ),qb=pct(b.aq,b.occ),sa=pct(twin.cs.ok,twin.cs.n),sb=pct(base.cs.ok,base.cs.n);
@@ -1438,14 +1437,18 @@ function cmpHTML(){
   const fkwh=v=>v==null?'—':v.toFixed(1)+' kWh';
   const chart=lineChart({from:START_M,to:WEEK-1,now:twin.m-1,ymin:0,ymax:Math.max(5,Math.ceil(Math.max(twin.eTot,base.eTot)*1.1)),h:260,series:[{data:base.eCum,color:'var(--c-base)',dash:true},{data:twin.eCum,color:'var(--accent)'}],label:t('c_cum')});
   const rows=ROOMS.map(x=>{const mt=twin.met[x.id],mb=base.met[x.id],et=twin.eDay.reduce((s,d)=>s+d[x.id].reduce((p,q)=>p+q,0),0)/1000,eb=base.eDay.reduce((s,d)=>s+d[x.id].reduce((p,q)=>p+q,0),0)/1000;
-    return`<tr><td>${esc(rname(x.id))}</td><td class="num">${et.toFixed(1)}</td><td class="num">${eb.toFixed(1)}</td><td class="num">${fp(pct(mt.comf,mt.occ))}</td><td class="num">${fp(pct(mb.comf,mb.occ))}</td><td class="num">${fp(pct(mt.aq,mt.occ))}</td><td class="num">${fp(pct(mb.aq,mb.occ))}</td></tr>`}).join('');
+    const hc=hcAcc(twin,x.id);
+    return`<tr><td>${esc(rname(x.id))}</td><td class="num">${et.toFixed(1)}</td><td class="num">${eb.toFixed(1)}</td><td class="num">${fp(pct(mt.comf,mt.occ))}</td><td class="num">${fp(pct(mb.comf,mb.occ))}</td><td class="num">${fp(pct(mt.aq,mt.occ))}</td><td class="num">${fp(pct(mb.aq,mb.occ))}</td><td class="num">${hc.n}</td><td class="num">${fp(pct(hc.ok,hc.n))}</td></tr>`}).join('');
   return`<h1 class="page">${t('c_title')}</h1><p class="lede">${t('c_lede',{s:S.seed})}</p>
    ${twin.modeLog.length?`<p class="note">${t('c_mixed')}</p>`:''}
    ${sav!=null&&ca!=null&&cb!=null&&sav>0&&ca<cb-1?`<p class="note">${t('c_warn')}</p>`:''}
    <div class="hero"><span class="big">${sav==null?'—':Math.abs(sav).toFixed(1)+' %'}</span><span>${sav!=null&&sav<0?t('c_more'):t('c_saving')} · ${t('m_'+twin.mode)} · ${stamp(START_M)} → ${stamp(twin.m)}</span></div>
    <div class="cmp">${card(t('c_energy'),twin.eTot,base.eTot,fkwh,true)}${card(t('c_comf'),ca,cb,fp,false)}${card(t('c_aq'),qa,qb,fp,false)}${card(t('c_start'),sa,sb,fp,false)}</div>
    <section class="panel"><h2>${t('c_cum')}</h2><div class="legend" style="margin:0 0 6px"><span><i style="background:var(--accent)"></i>${t('twinrun')}</span><span><i style="background:var(--c-base)"></i>${t('baserun')}</span></div><div class="chartwrap">${chart}</div></section>
-   <section class="panel" style="margin-top:16px"><h2>${t('c_room')}</h2><div class="tbl"><table><thead><tr><th>${t('room')}</th><th class="num">kWh · ${t('twinrun')}</th><th class="num">kWh · ${t('baserun')}</th><th class="num">${t('c_comf')} · ${t('twinrun')}</th><th class="num">${t('baserun')}</th><th class="num">${t('c_aq')} · ${t('twinrun')}</th><th class="num">${t('baserun')}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+   <section class="panel" style="margin-top:16px"><h2>${t('c_room')}</h2><div class="tbl"><table><thead>
+    <tr><th rowspan="2">${t('room')}</th><th class="num" colspan="2">kWh</th><th class="num" colspan="2">${t('c_comf')}</th><th class="num" colspan="2">${t('c_aq')}</th><th class="num" colspan="2">${t('c_sim')}</th></tr>
+    <tr>${[0,1,2].map(()=>`<th class="num">${t('twinrun')}</th><th class="num">${t('baserun')}</th>`).join('')}<th class="num">${t('c_occmin')}</th><th class="num">${t('c_hcacc')}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted" style="font-size:13px;margin:10px 0 0">${t('c_simnote')}</p></section>`;
 }
 
 /* ---------------- requirements ---------------- */
@@ -1587,7 +1590,7 @@ function tvArrow(x1,y1,x2,y2,cls){return`<line class="flow ${cls}" x1="${x1}" y1
 const tvDefs=`<defs>${['heat','cool','vent'].map(c=>`<marker id="ah-${c}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ah ${c}"/></marker>`).join('')}</defs>`;
 function tvWindows(spans,y,open){return spans.map(([a,b])=>`<line class="winl${open?' open':''}" x1="${a}" y1="${y}" x2="${b}" y2="${y}"/><rect class="wc" x="${b-9}" y="${y-4}" width="8" height="8"/>`).join('')}
 function tvWall(y,x0,x1,gaps){let d='',p=x0;gaps.slice().sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{d+=`M${p} ${y} H${a} `;p=b});d+=`M${p} ${y} H${x1}`;return`<path class="wall" d="${d}"/>`}
-function tvClass(x,a,n,win,acMode,proj){
+function tvClass(x,a,n,win,acMode){
   const L=40,T=36,R=520,B=376,wins=[[70,190],[220,340],[370,490]],door=[470,510];
   let s=`<svg viewBox="0 0 560 420" role="img" aria-label="${esc(t('tv_title')+' '+rname(x.id))}">${tvDefs}`;
   s+=`<text class="lbl2" x="280" y="20" text-anchor="middle">${t('tv_corr')}</text><text class="lbl2" x="280" y="408" text-anchor="middle">${t('tv_out')}</text>`;
@@ -1595,9 +1598,8 @@ function tvClass(x,a,n,win,acMode,proj){
   s+=tvWall(T,L,R,[door])+`<path class="wall" d="M${L} ${T} V${B} M${R} ${T} V${B}"/>`+tvWall(B,L,R,wins);
   s+=`<path class="swing" d="M${door[0]} ${T} V${T+40} A40 40 0 0 0 ${door[1]} ${T}"/><text class="lbl2" x="${door[0]+20}" y="${T+56}" text-anchor="middle">${t('tv_door')}</text>`;
   s+=tvWindows(wins,B,win);
-  // front: whiteboard, projection screen, lecturer desk
-  s+=`<line class="board" x1="${L+5}" y1="110" x2="${L+5}" y2="300"/><text class="lbl2" transform="translate(${L+18} 205) rotate(-90)" text-anchor="middle">${t('tv_board')} · ${t('tv_screen')}</text>`;
-  if(proj)s+=`<rect class="dv on" x="122" y="122" width="18" height="16" rx="3"/>${tvArrow(122,130,L+12,150,'vent')}${tvArrow(122,130,L+12,270,'vent')}`;
+  // front: whiteboard, lecturer desk
+  s+=`<line class="board" x1="${L+5}" y1="110" x2="${L+5}" y2="300"/><text class="lbl2" transform="translate(${L+18} 205) rotate(-90)" text-anchor="middle">${t('tv_board')}</text>`;
   s+=`<rect class="furn" x="70" y="176" width="30" height="60" rx="3"/><circle class="seat${n>0?' occ':''}" cx="112" cy="206" r="8"/><text class="lbl2" x="85" y="252" text-anchor="middle">${t('tv_lect')}</text>`;
   // 40 student seats: 5 columns × 8 rows, facing the whiteboard
   let k=0;
@@ -1642,9 +1644,8 @@ function tvOffice(x,a,n,win,acMode){
 }
 function topViewHTML(){
   const x=RM[ui.room],a=twin.act[x.id],e=twin.est[x.id],st=twin.store[x.id],win=!!(st.WIN&&st.WIN.v),T=st.T?st.T.v:null;
-  const cs=x.type==='class'?sessionAt(x.id,twin.m):null,proj=!!(cs&&cs.proj);
   const acMode=!a.ac.on?'off':T==null?'idle':a.ac.sp>T+0.25?'heat':a.ac.sp<T-0.25?'cool':'idle';
-  const svg=x.type==='class'?tvClass(x,a,e.n,win,acMode,proj):tvOffice(x,a,e.n,win,acMode);
+  const svg=x.type==='class'?tvClass(x,a,e.n,win,acMode):tvOffice(x,a,e.n,win,acMode);
   const acTxt=a.ac.on?t('on')+' · '+t('tv_'+acMode,{sp:a.ac.sp}):t('standby');
   const k=(on,lbl,cls)=>`<i class="k${on?' on':''}${cls?' '+cls:''}">${lbl}</i>`;
   return`<h2>${t('tv_title')} · ${esc(rname(x.id))}<span class="lbl">${t('tv_seats',{n:e.n,c:x.cap})}</span></h2><div class="tv">${svg}</div>
@@ -1655,7 +1656,6 @@ function topViewHTML(){
     <li>${k(false,'S','s')}<span>${t('tv_sensor')}</span></li>
     <li>${k(win,'W','w')}<span>${t('tv_wc')}: <b>${win?t('win_open'):t('win_closed')}</b></span></li>
     <li>${k(false,'kWh','m')}<span>${t('tv_meter')}: <b>${Math.floor((twin.mtr&&twin.mtr[x.id])||0)} Wh · ${Math.round(twin.st[x.id].pw)} W</b></span></li>
-    ${proj?`<li>${k(true,'P')}<span>${t('tv_proj')}</span></li>`:''}
    </ul>`;
 }
 function paintTopView(){const tv=document.getElementById('topview');if(!tv)return;const h=topViewHTML();if(h!==tv._h){tv.innerHTML=h;tv._h=h}}
@@ -1692,7 +1692,7 @@ function ts09(){
   const miss=[];const cmp=(a,b,p)=>{for(const k in a){if(!(k in b))miss.push(p+k);else if(a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k]))cmp(a[k],b[k],p+k+'.')}};
   cmp(I18N.en,I18N.tr,'');cmp(I18N.tr,I18N.en,'');
   const allowed=r=>ROOMS.filter(x=>canOverrideRole(r,x.id)).map(x=>x.id).join(',');
-  const rolesOk=allowed('operator').split(',').length===ROOMS.length&&allowed('occ_o2')===offId(2)&&allowed('occ_c1')==='c1'&&allowed('viewer')==='';
+  const rolesOk=allowed('operator')===''&&allowed('occ_o2')===offId(2)&&allowed('occ_c1')==='c1'&&allowed('viewer')==='';
   const svg=floorSVG(),floorOk=ROOMS.every(x=>svg.includes(`data-room="${x.id}"`));
   const views=[histHTML,energyHTML,cmpHTML,reqHTML].every(f=>f().length>200);
   return{checks:[
@@ -1704,7 +1704,7 @@ function ts09(){
     ck('UR-UX-04/05',Lx('History, energy, comparison and requirement views render','Geçmiş, enerji, karşılaştırma ve gereksinim görünümleri çizilir'),'4',views?'4':'—',views),
     ck('UR-UX-07',Lx('Every Room on the floor plan','Her oda kat planında'),`${ROOMS.length}`,`${ROOMS.filter(x=>svg.includes(`data-room="${x.id}"`)).length}`,floorOk),
     ck('UR-CN-08',Lx('Every text available in English and Turkish','Her metin İngilizce ve Türkçe'),Lx('0 missing','0 eksik'),miss.length?miss.slice(0,4).join(', '):'0',miss.length===0),
-    ck('UR-CN-05',Lx('Overrides allowed per role (Operator all, Occupant own Room, Viewer none); settings Operator only','Rol bazında müdahale (operatör hepsi, kullanıcı kendi odası, izleyici hiçbiri); ayarlar yalnız operatör'),Lx('as specified','tanımlandığı gibi'),rolesOk?Lx('as specified','tanımlandığı gibi'):Lx('different','farklı'),rolesOk)
+    ck('UR-CN-05',Lx('Overrides allowed per role (Occupant own Room only; Operator and Viewer none); settings and override duration Operator only','Rol bazında müdahale (yalnız kullanıcı kendi odasına; operatör ve izleyici hiçbirine); ayarlar ve müdahale süresi yalnız operatör'),Lx('as specified','tanımlandığı gibi'),rolesOk?Lx('as specified','tanımlandığı gibi'):Lx('different','farklı'),rolesOk)
   ]};
 }
 async function runAllTests(){
