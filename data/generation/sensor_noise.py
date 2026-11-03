@@ -27,6 +27,14 @@ import numpy as np
 QUANTITIES = ("temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3")
 CONTEXTS = ("occupied", "window_open", "ac_on", "ventilation_on")
 
+# Sensor range and resolution (SDD Table 11): (lowest, highest, decimals).
+SENSOR_LIMITS = {
+    "temperature_c": (-40.0, 125.0, 1),
+    "relative_humidity_pct": (0.0, 100.0, 1),
+    "co2_ppm": (400.0, 5000.0, 0),
+    "pm25_ugm3": (0.0, 1000.0, 1),
+}
+
 
 @dataclass(frozen=True)
 class NoiseParameters:
