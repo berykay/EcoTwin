@@ -15,8 +15,13 @@ STATUS = f"{PREFIX}/status"
 _SEGMENT = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
+def is_valid_id(value):
+    """True if value can be one topic level: a run, room or actuator id."""
+    return isinstance(value, str) and _SEGMENT.fullmatch(value) is not None
+
+
 def _segment(value, name):
-    if not isinstance(value, str) or not _SEGMENT.fullmatch(value):
+    if not is_valid_id(value):
         raise ValueError(f"{name} must match [A-Za-z0-9._-]{{1,64}}, got {value!r}")
     return value
 
@@ -71,6 +76,6 @@ def parse_command(topic):
     if len(parts) != 6 or "/".join(parts[:2]) != PREFIX or parts[3] != "commands":
         return None
     run_id, room_id, actuator_id = parts[2], parts[4], parts[5]
-    if not all(_SEGMENT.fullmatch(p) for p in (run_id, room_id, actuator_id)):
+    if not all(is_valid_id(p) for p in (run_id, room_id, actuator_id)):
         return None
     return run_id, room_id, actuator_id
