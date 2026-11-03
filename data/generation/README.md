@@ -25,6 +25,8 @@ Window state and energy are not generated.
 | `gmm.py` | Standard GMM sampling, then clip/round to the sensor specs |
 | `timeseries.py` | Time series: season roll every 4 weeks, regime switching, AR(1) |
 | `generate.py` | Writes `data/generated/<room_id>.csv` (ignored by Git) |
+| `sensor_noise.py` | Zero-mean, smooth sensor noise whose covariance follows the Room's previous state |
+| `add_noise.py` | Adds that noise to a simulator Evaluation Log → `data/generated/measured/` |
 | `tests/` | unittest suite |
 
 ## Comfort score
@@ -80,6 +82,37 @@ the date is only a clock, and the seasons do not follow it.
 
 Independent-sample columns: `room_id, component, season, outdoor_temperature_c,
 temperature_c, relative_humidity_pct, co2_ppm, pm25_ugm3, comfort_score`.
+
+## Sensor noise on the physics (Evaluation Log)
+
+The simulator's Baseline Run (`simulator/tools/run_baseline.py`) writes the true,
+noise-free room values. `add_noise.py` turns them into sensor readings:
+
+```
+z_t = Φ z_(t−1) + √(I − Φ²) ε_t        ε_t ~ N(0, I), z_0 ~ N(0, I)
+e_t = D(s_(t−1)) C z_t                 noise of T, RH, CO₂, PM2.5
+reading_t = Q(true_t + e_t)            clip + round (SDD Table 11)
+```
+
+- Zero mean. At every step the covariance is `D(s) R D(s)`, where `s` is the
+  Room's previous state, `R = C Cᵀ` the Room's noise correlation matrix and
+  `D(s)` the spreads.
+- Spread = `share_of_accuracy` × datasheet accuracy at the reading (e.g. CO₂
+  ±(50 ppm + 2.5 %)), multiplied by a factor for each active context: occupied,
+  window open, air conditioner on, ventilation on.
+- Φ = exp(−1 min / τ), τ = 5, 5, 3, 2 min: the noise is smooth, not white.
+- Given the physics, the noise is a Gaussian process with
+  `Cov(e_t, e_u) = L_t Φ^|t−u| L_uᵀ`, `L_t = D(s_(t−1)) C`.
+
+Parameters per Room kind are at the top of `sensor_noise.py`; single Rooms can
+be overridden in `PER_ROOM`.
+
+```bash
+python add_noise.py ../generated/evaluation-logs/base-w46.csv --seed 42
+```
+
+The output has every Evaluation Log column plus `measured_temperature_c`,
+`measured_relative_humidity_pct`, `measured_co2_ppm` and `measured_pm25_ugm3`.
 
 ## Tuning by hand
 
