@@ -15,3 +15,6 @@ dist/
 # Claude Code oturum notları (ekip belgesi değil)
 /docs/CLAUDE-HANDOFF.md
 /docs/CLAUDE-RESULT.md
+
+# IDE
+.idea/
