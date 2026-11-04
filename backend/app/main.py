@@ -1,14 +1,17 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from app.config import OCCUPANCY_ENABLED
 from app.db import check_database
 from app.mqtt import check_mqtt
 from app.schemas.demo import VentilationRequest
+from app.schemas.occupancy import OccupancyResponse
 from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
+from app.services.occupancy import OccupancyRepository, start_occupancy_loop
 
 
 @asynccontextmanager
@@ -16,9 +19,12 @@ async def lifespan(app: FastAPI):
     service = DemoService()
     app.state.demo_service = service
     service.start()
+    app.state.occupancy_loop = start_occupancy_loop() if OCCUPANCY_ENABLED else None
     try:
         yield
     finally:
+        if app.state.occupancy_loop is not None:
+            app.state.occupancy_loop.stop()
         service.stop()
 
 
@@ -58,6 +64,26 @@ def set_ventilation(body: VentilationRequest, request: Request):
     except BrokerUnavailable as exc:
         raise HTTPException(status_code=503, detail="MQTT broker unavailable") from exc
     return {"command_id": command_id, "status": "published", "enabled": body.enabled}
+
+
+@app.get("/api/occupancy", response_model=OccupancyResponse)
+def occupancy(request: Request, run_id: str | None = Query(default=None, max_length=128)):
+    """Latest Headcount, Occupancy State and 60 min forecast of every Room of a run.
+
+    Without ``run_id`` the most recently started active run is used. The rows are
+    the OccupancyEstimator's output in ``occupancy_estimates`` (SDD Table 8).
+    """
+    repository = getattr(request.app.state, "occupancy_repository", None) or OccupancyRepository()
+    try:
+        run = run_id or repository.latest_run()
+        rows = repository.latest_estimates(run) if run else []
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Occupancy database unavailable") from exc
+    if run is None:
+        raise HTTPException(status_code=404, detail="No active run")
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"No occupancy estimates for run {run!r}")
+    return {"run_id": run, "rooms": rows}
 
 
 @app.get("/api/simulation/defaults")

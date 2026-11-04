@@ -30,6 +30,7 @@ from app.models.base import Base
 
 ACTUATOR_STATES = ("on", "standby")
 CARD_ROLES = ("professor", "student")
+WINDOW_STATES = ("open", "closed")
 
 
 class Telemetry(Base):
@@ -109,6 +110,34 @@ class EnergyReading(Base):
     step: Mapped[int] = mapped_column(Integer, nullable=False)
     actuator_id: Mapped[str] = mapped_column(ForeignKey("actuators.id"), nullable=False)
     energy_wh: Mapped[float] = mapped_column(Float, nullable=False)
+    simulated_at: Mapped[datetime] = mapped_column(nullable=False)
+    received_at: Mapped[datetime] = mapped_column(nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+
+class WindowState(Base):
+    """Window State of a Room from one IF-03 window message (UR-WN-01).
+
+    The simulator publishes a message on every change and every 5 simulated
+    seconds; ``simulated_at`` is the instant of the message, ``step`` the step it
+    falls in. The OccupancyEstimator reads the last state at or before each
+    minute as its ``window_open`` input.
+    """
+
+    __tablename__ = "window_states"
+    __table_args__ = (
+        UniqueConstraint("run_id", "message_id", name="uq_window_states_dedup"),
+        CheckConstraint(f"state IN ({', '.join(repr(s) for s in WINDOW_STATES)})", name="state"),
+        CheckConstraint("step >= 0", name="step"),
+        Index("ix_window_states_room_time", "room_id", "simulated_at"),
+        Index("ix_window_states_run_step", "run_id", "step"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), nullable=False)
+    message_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    step: Mapped[int] = mapped_column(Integer, nullable=False)
+    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), nullable=False)
+    state: Mapped[str] = mapped_column(Text, nullable=False)
     simulated_at: Mapped[datetime] = mapped_column(nullable=False)
     received_at: Mapped[datetime] = mapped_column(nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 

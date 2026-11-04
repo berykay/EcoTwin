@@ -49,7 +49,7 @@ Girdiler README'deki hedef tablolarla aynı sütun adlarını kullanır:
 
 Bir çağrı 9 oda için yaklaşık 0,1 s sürer. Bu, 600× hızda simülasyon dakikası başına düşen süreye (UR-PF-05) denk gelir. Anlık tahmin her dakika gerekir (UR-OC-01: Data Age ≤ 60 s), 60 dk tahmini ise 5 dakikada bir yeterlidir (UR-OC-09: ≤ 300 s). Ara dakikalarda `predict(..., horizon=0)` çağrılabilir.
 
-Backend Docker imajı şu an yalnız `backend/` klasörünü kopyalıyor. Entegrasyonda `ml/` ve `ml/artifacts/` imaja eklenmeli, `ml/requirements.txt` kurulmalı ve tahmin her simülasyon dakikasında çağrılmalı.
+Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator): girdileri veritabanından okur, her simülasyon adımında `predict` çağırır ve sonucu `occupancy_estimates` tablosuna yazar; `GET /api/occupancy` oradan okur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Pencere durumu `window_states` tablosundan gelir.
 
 ## URD yorumları
 

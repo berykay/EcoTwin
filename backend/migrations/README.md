@@ -50,6 +50,9 @@ Existing databases created by the old start-up path already contain
 `demo_telemetry`; revision `0001` is idempotent, so `upgrade head` on them
 only records the version and creates the new tables.
 
+Revisions: `0001` demo table, `0002` core tables, `0003` `window_states`
+(IF-03 window messages; read by the OccupancyEstimator).
+
 ## Rules
 
 - Never edit a revision that has been pushed; add a new one.

@@ -1,0 +1,12 @@
+# Root build context for backend/Dockerfile; keep the context small.
+**/.venv/
+**/node_modules/
+**/__pycache__/
+**/.pytest_cache/
+.git/
+.idea/
+data/generated/
+frontend/
+prototype/
+simulator/
+docs/
