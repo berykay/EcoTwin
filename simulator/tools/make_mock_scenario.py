@@ -196,17 +196,18 @@ def write_csv(path, header, rows):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def main(data_dir=DEFAULT_DATA_DIR):
-    folder = Path(data_dir) / "fixtures" / SCENARIO_ID
+def main(data_dir=DEFAULT_DATA_DIR, scenario_id=SCENARIO_ID, seed=SEED):
+    """Write the Scenario files; another seed gives another week of the same timetable."""
+    folder = Path(data_dir) / "fixtures" / scenario_id
     folder.mkdir(parents=True, exist_ok=True)
-    occupancy, assignment = build(random.Random(SEED))
+    occupancy, assignment = build(random.Random(seed))
 
     rooms = room_ids(FACULTY_OFFICES)
     config = {
-        "scenario_id": SCENARIO_ID,
+        "scenario_id": scenario_id,
         "start": START.isoformat(),
         "days": DAYS,
-        "seed": SEED,
+        "seed": seed,
         "attendance_rate": ATTENDANCE_RATE,
         "faculty_offices": FACULTY_OFFICES,
         "room_capacity": {room: capacity(room) for room in rooms},
@@ -239,4 +240,10 @@ def main(data_dir=DEFAULT_DATA_DIR):
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--scenario-id", default=SCENARIO_ID)
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    args = parser.parse_args()
+    main(args.data_dir, args.scenario_id, args.seed)
