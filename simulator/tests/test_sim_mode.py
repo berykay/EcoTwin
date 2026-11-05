@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from main import read_mode
+from main import read_mode, read_start_at
 
 SIMULATOR_DIR = Path(__file__).resolve().parents[1]
 
@@ -27,6 +27,13 @@ class SimModeTests(unittest.TestCase):
     def test_v1_is_accepted(self):
         self.assertEqual(read_mode("v1"), "v1")
         self.assertEqual(read_mode("V1"), "v1")
+
+    def test_start_at_is_a_step_of_the_first_day(self):
+        self.assertEqual(read_start_at("00:00"), 0)
+        self.assertEqual(read_start_at("07:30"), 450)
+        for bad in ("7.30", "24:00", "noon"):
+            with self.assertRaises(ValueError):
+                read_start_at(bad)
 
     def test_unknown_mode_is_rejected(self):
         with self.assertRaises(ValueError):

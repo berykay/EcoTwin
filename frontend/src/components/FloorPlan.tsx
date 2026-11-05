@@ -1,11 +1,9 @@
 import type { CSSProperties } from 'react'
 import { roomHref } from '../app/router'
 import { FLOOR, type FloorRoom } from '../config/floor'
-import type { FeedState } from '../hooks/useDemoTwin'
 import { formatNumber } from '../lib/format'
 import { co2Hue } from '../lib/readings'
 import { roomName } from '../lib/rooms'
-import type { Telemetry } from '../types/demo'
 import type { FloorRoomReading } from '../types/floor'
 
 // Plan units are centimetres so strokes stay crisp; the margin holds the scale bar.
@@ -17,12 +15,11 @@ function at(x: number, y: number): CSSProperties {
   return { left: `${((x * M - VIEW.x) / VIEW.width) * 100}%`, top: `${((y * M - VIEW.y) / VIEW.height) * 100}%` }
 }
 
-/** readings: full-floor simulator readings per room id; the demo feed is used where a room has none. */
-type Props = { latest: Telemetry | null; feed: FeedState; readings?: Record<string, FloorRoomReading> }
+/** readings: the latest sensor reading per room id (rooms without one are drawn as not connected). */
+type Props = { readings: Record<string, FloorRoomReading> }
 
-export function FloorPlan({ latest, feed, readings = {} }: Props) {
-  const live = feed === 'live' && latest !== null
-  const connected = FLOOR.rooms.filter((room) => room.demoRoomId || readings[room.id]).length
+export function FloorPlan({ readings }: Props) {
+  const connected = FLOOR.rooms.filter((room) => readings[room.id]).length
 
   return (
     <figure className="floor">
@@ -40,9 +37,9 @@ export function FloorPlan({ latest, feed, readings = {} }: Props) {
           ))}
           {FLOOR.rooms.map((room) => {
             const reading = readings[room.id]
-            const isConnected = Boolean(reading) || Boolean(room.demoRoomId)
-            const isLive = reading ? !reading.stale : Boolean(room.demoRoomId) && live
-            const co2 = reading ? reading.co2_ppm : latest?.co2_ppm ?? null
+            const isConnected = reading !== undefined
+            const isLive = isConnected && !reading.stale
+            const co2 = reading?.co2_ppm ?? null
             const style = isLive && co2 !== null ? ({ '--co2-hue': co2Hue(co2) } as CSSProperties) : undefined
             return (
               <a key={room.id} href={roomHref(room.id)} className={`floor-room ${isConnected ? 'connected' : 'pending'} ${isLive ? 'is-live' : ''}`}
@@ -70,7 +67,7 @@ export function FloorPlan({ latest, feed, readings = {} }: Props) {
           const reading = readings[room.id]
           return reading
             ? <FloorRoomTag key={room.id} room={room} reading={reading} />
-            : <RoomTag key={room.id} room={room} latest={room.demoRoomId ? latest : null} live={Boolean(room.demoRoomId) && live} />
+            : <PendingTag key={room.id} room={room} />
         })}
       </div>
       <ul className="plan-legend">
@@ -82,18 +79,11 @@ export function FloorPlan({ latest, feed, readings = {} }: Props) {
   )
 }
 
-function RoomTag({ room, latest, live }: { room: FloorRoom; latest: Telemetry | null; live: boolean }) {
+function PendingTag({ room }: { room: FloorRoom }) {
   return (
-    <div className={`room-tag ${room.kind} ${room.demoRoomId ? '' : 'pending'}`} style={at(room.x + room.width / 2, room.y + room.depth / 2)} aria-hidden="true">
+    <div className={`room-tag ${room.kind} pending`} style={at(room.x + room.width / 2, room.y + room.depth / 2)} aria-hidden="true">
       <strong>{roomName(room, room.kind !== 'classroom')}</strong>
-      {room.demoRoomId && latest ? (
-        <span className={`room-tag-values ${live ? '' : 'dim'}`}>
-          <span>{formatNumber(latest.co2_ppm)} ppm</span>
-          <span>{formatNumber(latest.temperature_c, 1)} °C</span>
-          {live && latest.ventilation_on && <span className="room-tag-vent">Havalandırma: Açık</span>}
-          {!live && <span>son bilinen</span>}
-        </span>
-      ) : !room.demoRoomId && <span className="room-tag-off">Bağlı değil</span>}
+      <span className="room-tag-off">Bağlı değil</span>
     </div>
   )
 }

@@ -33,26 +33,37 @@ def _connect():
         connect_timeout=DB_CONNECT_TIMEOUT,
         options=f"-c statement_timeout={DB_STATEMENT_TIMEOUT_MS}",
         row_factory=dict_row,
+        autocommit=True,
     )
 
 
 class FloorStore:
-    """One row per (run, room, step); each operation opens its own short connection."""
+    """One row per (run, room, step).
+
+    Keeps one connection open (the simulator sends 18 messages per simulated
+    minute) and opens a new one if the database dropped it. The lock lets the
+    MQTT thread and API requests take turns on it.
+    """
 
     def __init__(self, connect: Any = _connect):
         self._connect = connect
         self._lock = threading.Lock()
-        self._migrated = False
+        self._conn = None
 
     def _execute(self, sql: str, params: tuple = ()) -> list[dict]:
         with self._lock:
-            if not self._migrated:
-                with self._connect() as conn:
-                    conn.execute(MIGRATION_FILE.read_text(encoding="utf-8"))
-                self._migrated = True
-        with self._connect() as conn:
-            cursor = conn.execute(sql, params)
-            return cursor.fetchall() if cursor.description else []
+            for attempt in (1, 2):
+                try:
+                    if self._conn is None or self._conn.closed:
+                        self._conn = self._connect()
+                        self._conn.execute(MIGRATION_FILE.read_text(encoding="utf-8"))
+                    cursor = self._conn.execute(sql, params)
+                    return cursor.fetchall() if cursor.description else []
+                except psycopg.OperationalError:
+                    self._conn = None          # connection lost: retry once with a new one
+                    if attempt == 2:
+                        raise
+        return []
 
     def save_telemetry(self, msg: FloorTelemetry) -> None:
         r = msg.readings()
@@ -105,6 +116,22 @@ class FloorStore:
             (run_id,),
         )
         return run_id, rows
+
+    def room_history(self, room_id: str, minutes: int) -> tuple[str | None, list[dict]]:
+        """(run_id, the last `minutes` steps with readings of one Room of the newest run), oldest first."""
+        newest = self._execute("SELECT run_id FROM floor_room_steps ORDER BY id DESC LIMIT 1")
+        if not newest:
+            return None, []
+        run_id = newest[0]["run_id"]
+        rows = self._execute(
+            """SELECT step, simulated_at, temperature_c, relative_humidity_pct, co2_ppm,
+                      pm25_ugm3, window_state, ac_state, vent_state, purifier_state
+               FROM floor_room_steps
+               WHERE run_id = %s AND room_id = %s AND temperature_c IS NOT NULL
+               ORDER BY step DESC LIMIT %s""",
+            (run_id, room_id, minutes),
+        )
+        return run_id, list(reversed(rows))
 
 
 class FloorService:
@@ -176,3 +203,13 @@ class FloorService:
             room["simulated_at"] = room["simulated_at"].isoformat()
             rooms.append(room)
         return {"run_id": run_id, "rooms": rooms}
+
+    def history(self, room_id: str, minutes: int) -> dict[str, Any]:
+        """Readings of one Room over the last `minutes` simulated minutes."""
+        run_id, rows = self.store.room_history(room_id, minutes)
+        readings = []
+        for row in rows:
+            reading = dict(row)
+            reading["simulated_at"] = reading["simulated_at"].isoformat()
+            readings.append(reading)
+        return {"run_id": run_id, "room_id": room_id, "readings": readings}

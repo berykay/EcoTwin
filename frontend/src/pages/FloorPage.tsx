@@ -1,17 +1,12 @@
-import { useTwin } from '../app/contexts'
+import { useFloorData } from '../app/contexts'
 import { roomHref } from '../app/router'
 import { FloorPlan } from '../components/FloorPlan'
 import { FLOOR } from '../config/floor'
-import { useFloor } from '../hooks/useFloor'
-import type { FeedState } from '../hooks/useDemoTwin'
 import { formatNumber } from '../lib/format'
 import { roomName } from '../lib/rooms'
 import type { DeviceState } from '../types/floor'
 
-/** UR-UX-07 and use case I: every room on the floor plan with a status summary. */
-const FEED_LABELS: Record<FeedState, string> = {
-  live: 'Canlı', stale: 'Veri eski', offline: 'Bağlantı yok', empty: 'Ölçüm bekleniyor', loading: 'Bağlanıyor',
-}
+/** UR-UX-07 and use case I: every room on the floor plan with its latest sensor readings. */
 
 function value(number: number | null, unit: string, digits = 0) {
   return number === null ? '—' : `${formatNumber(number, digits)} ${unit}`
@@ -23,15 +18,13 @@ function device(state: DeviceState | null) {
 }
 
 export function FloorPage() {
-  const { latest, feed } = useTwin()
-  const floor = useFloor()
-  const demoLive = feed === 'live' && latest !== null
+  const floor = useFloorData()
 
   return (
     <div className="page">
       <h1 className="page-title">Kat planı</h1>
       <section className="card floor-card" aria-label="Bilgisayar Mühendisliği katı">
-        <FloorPlan latest={latest} feed={feed} readings={floor.rooms} />
+        <FloorPlan readings={floor.rooms} />
       </section>
 
       <section className="card" aria-labelledby="rooms-title">
@@ -69,19 +62,11 @@ export function FloorPage() {
                     </tr>
                   )
                 }
-                // No full-floor simulator data: the single-room demo still feeds Classroom 1.
-                const data = room.demoRoomId ? latest : null
-                const status = !room.demoRoomId ? 'Bağlı değil' : demoLive ? 'Canlı' : FEED_LABELS[feed]
                 return (
-                  <tr key={room.id} className={room.demoRoomId ? '' : 'pending'}>
+                  <tr key={room.id} className="pending">
                     <th scope="row"><a href={roomHref(room.id)}>{roomName(room)}</a></th>
-                    <td><span className={`status-dot ${room.demoRoomId ? `feed-${feed}` : 'off'}`} aria-hidden="true" />{status}</td>
-                    <td>{data ? value(data.temperature_c, '°C', 1) : '—'}</td>
-                    <td>—</td>
-                    <td>{data ? value(data.co2_ppm, 'ppm') : '—'}</td>
-                    <td>—</td>
-                    <td>—</td>
-                    <td>—</td>
+                    <td><span className="status-dot off" aria-hidden="true" />{floor.offline ? 'Bağlantı yok' : 'Ölçüm bekleniyor'}</td>
+                    <td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
                   </tr>
                 )
               })}

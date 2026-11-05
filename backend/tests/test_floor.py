@@ -59,6 +59,9 @@ class Store:
     def latest_rooms(self):
         return ("free-mock-w46", self.rows) if self.rows else (None, [])
 
+    def room_history(self, room_id, minutes):
+        return ("free-mock-w46", self.rows[:minutes]) if self.rows else (None, [])
+
 
 def test_contract_example_messages_are_accepted():
     t = FloorTelemetry.model_validate(telemetry())
@@ -107,6 +110,14 @@ def test_snapshot_marks_old_rows_as_stale():
     assert "received_at" not in snapshot["rooms"][0]
 
 
+def test_history_serializes_times():
+    simulated = datetime(2026, 11, 9, 9, 2, tzinfo=timezone(timedelta(hours=3)))
+    rows = [{"step": 541, "simulated_at": simulated, "co2_ppm": 812.0}]
+    history = FloorService(store=Store(rows), client=SimpleNamespace()).history("classroom-1", 60)
+    assert history == {"run_id": "free-mock-w46", "room_id": "classroom-1",
+                       "readings": [{"step": 541, "simulated_at": "2026-11-09T09:02:00+03:00", "co2_ppm": 812.0}]}
+
+
 def test_floor_api(monkeypatch):
     class Service:
         def __init__(self, fail=False):
@@ -123,9 +134,14 @@ def test_floor_api(monkeypatch):
                 raise RuntimeError("database down")
             return {"run_id": None, "rooms": []}
 
+        def history(self, room_id, minutes):
+            return {"run_id": None, "room_id": room_id, "readings": [], "minutes": minutes}
+
     monkeypatch.setattr("app.main.DemoService", Service)
     monkeypatch.setattr("app.main.FloorService", Service)
     with TestClient(app) as client:
         assert client.get("/api/floor").json() == {"run_id": None, "rooms": []}
+        assert client.get("/api/floor/rooms/office-1/history?minutes=30").json()["minutes"] == 30
+        assert client.get("/api/floor/rooms/office-1/history?minutes=0").status_code == 422
         app.state.floor_service = Service(fail=True)
         assert client.get("/api/floor").status_code == 503

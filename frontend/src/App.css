@@ -282,6 +282,11 @@ a { color: var(--accent); }
 .history .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .history .line.co2 { stroke: var(--co2); }
 .history .line.temp { stroke: var(--temp); }
+.history .line.humidity { stroke: var(--flow); stroke-width: 1.5; }
+.history .line.pm25 { stroke: var(--warn); stroke-width: 1.5; }
+.history .line.co2, .history .line.temp { stroke-width: 1.5; }
+.history .state-off { fill: var(--surface-2); }
+.history .state-on { fill: var(--vent-band); stroke: color-mix(in srgb, var(--flow) 40%, transparent); stroke-width: .5; }
 .history .vent-band { fill: var(--vent-band); }
 .history .command-mark line { stroke: var(--flow); stroke-width: 1.5; stroke-dasharray: 3 4; }
 .history .command-mark path { fill: var(--flow); }
@@ -411,3 +416,10 @@ a { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Room page: latest sensor readings of the full-floor simulator */
+.room-readings { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 12px 0 0; }
+.room-readings dt { color: var(--muted); font-size: 13px; }
+.room-readings dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.history-room-select { margin: 0 0 12px; font-size: 14px; }
+.history-room-select select { margin-left: 8px; }

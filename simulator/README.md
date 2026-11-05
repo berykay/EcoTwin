@@ -23,8 +23,12 @@ seconds. The Evaluation Log header says `run_type: free`.
 
 Settings (environment): `SIM_SCENARIO` (mock-w46), `SIM_RUN_ID` (free-<scenario>),
 `SIM_SPEED_UP` (60, from 1 to 600), `SIM_NOISE_SEED` (42), `SIM_DATA_DIR`,
-`SIM_CONNECT_TIMEOUT` (10 s), `MQTT_HOST`, `MQTT_PORT`. In Docker Compose it is
-the `simulator-v1` service; its true values stay in the `simulator_truth` volume.
+`SIM_START_AT` (00:00: steps of the first day before this time run without
+publishing or waiting), `SIM_CONNECT_TIMEOUT` (10 s), `MQTT_HOST`, `MQTT_PORT`.
+In Docker Compose it is the `simulator-v1` service (defaults there: speed-up 120,
+start at 07:30, so devices switch on after 15 s and the first class starts after
+about a minute); its true values stay in the `simulator_truth` volume. The demo
+simulator is no longer started by Compose.
 
 Sensor noise (`generators/sensors.py`), per Room:
 

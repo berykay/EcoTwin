@@ -1,16 +1,15 @@
 import { useId } from 'react'
 import { FLOOR } from '../config/floor'
-import { INPUTS, DURATIONS, ROOM_ID, effectiveSource, effectiveVentilation, type Edit, type InputMeta, type SimulationForm } from '../lib/simulation'
+import { INPUTS, DURATIONS, ROOM_ID, effectiveSource, effectiveVentilation, type Edit, type InputMeta, type SimulationForm, type LiveStart } from '../lib/simulation'
 import { formatNumber } from '../lib/format'
 import { roomName } from '../lib/rooms'
-import type { Telemetry } from '../types/demo'
 import type { InputKey, SimulationDefaults } from '../types/simulation'
 
 type Props = {
   form: SimulationForm
   onChange: (update: (form: SimulationForm) => SimulationForm) => void
   defaults: SimulationDefaults
-  live: Telemetry | null
+  live: LiveStart | null
   running: boolean
   error: string | null
   onRun: () => void

@@ -67,9 +67,11 @@ def step_messages(ids, run_id, step, simulated_at, results, sensors, meters):
 
 
 def free_run(scenario, run_id, publish, log_path, speed_up=60, noise_seed=42, steps=None,
-             sleep=time.sleep, clock=time.monotonic):
+             publish_from_step=0, sleep=time.sleep, clock=time.monotonic):
     """Run the Scenario live. publish(topic, body_dict) sends one message.
 
+    Steps before publish_from_step are fast-forwarded: the physics runs and the
+    Evaluation Log is written, but nothing is published and nobody waits.
     Returns the number of steps run.
     """
     def device_states(room_id, params, step_start):
@@ -88,12 +90,14 @@ def free_run(scenario, run_id, publish, log_path, speed_up=60, noise_seed=42, st
             started = clock()
             for room_id, result in results.items():
                 log.write(step, simulated_at, room_id, result)        # hidden layer
+            count += 1
+            if step < publish_from_step:
+                continue                                              # fast-forward
             data = step_messages(ids, run_id, step, simulated_at, results, sensors, meters)
             for topic, body in data:                                  # exposed layer
                 publish(topic, body)
             publish(topics.clock(run_id), messages.clock(
                 ids, run_id, step, simulated_at, speed_up, len(data)))
-            count += 1
             if step % 60 == 0:
                 logging.info("step %d, %s", step, simulated_at.isoformat())
             remaining = step_wall_s - (clock() - started)

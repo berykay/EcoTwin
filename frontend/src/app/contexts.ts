@@ -1,13 +1,12 @@
 import { createContext, useContext } from 'react'
-import type { useDemoTwin } from '../hooks/useDemoTwin'
+import type { FloorReadings } from '../hooks/useFloor'
 import type { UserRole } from '../types/domain'
 
 export type RoleState = { role: UserRole; setRole: (role: UserRole) => void }
 export const RoleContext = createContext<RoleState | null>(null)
 
-/** One shared poll of the demo API, used by every page that shows Classroom 1. */
-export type DemoTwin = ReturnType<typeof useDemoTwin>
-export const DemoTwinContext = createContext<DemoTwin | null>(null)
+/** One shared poll of GET /api/floor: the sensor readings of every room. */
+export const FloorContext = createContext<FloorReadings | null>(null)
 
 export function useRole() {
   const value = useContext(RoleContext)
@@ -15,9 +14,9 @@ export function useRole() {
   return value
 }
 
-export function useTwin() {
-  const value = useContext(DemoTwinContext)
-  if (!value) throw new Error('useTwin must be used inside AppProviders')
+export function useFloorData() {
+  const value = useContext(FloorContext)
+  if (!value) throw new Error('useFloorData must be used inside AppProviders')
   return value
 }
 

@@ -1,5 +1,7 @@
-import type { Telemetry } from '../types/demo'
 import type { ForecastRequest, InputKey, Range, SimulationChange, SimulationDefaults, SimulationInputs } from '../types/simulation'
+
+/** Start state for a forecast: the latest sensor readings of Classroom 1. */
+export type LiveStart = { co2_ppm: number; temperature_c: number; ventilation_on: boolean }
 
 export const ROOM_ID = 'classroom-1'
 export const DURATIONS = [15, 30, 60, 120]
@@ -68,11 +70,11 @@ export function initialForm(defaults: SimulationDefaults): SimulationForm {
   }
 }
 
-export function effectiveSource(form: SimulationForm, live: Telemetry | null) {
+export function effectiveSource(form: SimulationForm, live: LiveStart | null) {
   return live ? form.source : 'manual'
 }
 
-export function effectiveVentilation(form: SimulationForm, live: Telemetry | null) {
+export function effectiveVentilation(form: SimulationForm, live: LiveStart | null) {
   if (form.ventTouched || !live || form.source === 'manual') return form.base.ventilation_on
   return live.ventilation_on
 }
@@ -86,7 +88,7 @@ export type BuildResult =
   | { ok: false; error: string }
 
 /** Validates the form against the contract bounds and builds the forecast request. */
-export function buildRequest(form: SimulationForm, defaults: SimulationDefaults, live: Telemetry | null): BuildResult {
+export function buildRequest(form: SimulationForm, defaults: SimulationDefaults, live: LiveStart | null): BuildResult {
   const { bounds } = defaults
   const source = effectiveSource(form, live)
   const number = (text: string, label: string, range: Range, integer = false): number | string => {

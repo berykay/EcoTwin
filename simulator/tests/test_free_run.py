@@ -90,6 +90,22 @@ class FreeRunTests(unittest.TestCase):
         self.assertEqual(self.sleeps, [60 / 600] * STEPS)
 
 
+class FastForwardTests(unittest.TestCase):
+    def test_steps_before_the_start_are_logged_but_not_published(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "ff.csv"
+            sent, sleeps = [], []
+            count = free_run(load_scenario("mock-w46"), RUN, lambda t, b: sent.append((t, b)), log,
+                             speed_up=600, steps=3, publish_from_step=2, sleep=sleeps.append,
+                             clock=lambda: 0.0)
+            rows = len(log.read_text(encoding="utf-8").splitlines()) - 6
+        self.assertEqual(count, 3)
+        self.assertEqual(rows, 3 * ROOMS)                          # truth of every step
+        clocks = [b["step"] for t, b in sent if t == topics.clock(RUN)]
+        self.assertEqual(clocks, [2])                              # only step 2 published
+        self.assertEqual(len(sleeps), 1)
+
+
 class EnergyMeterTests(unittest.TestCase):
     def test_whole_watt_hours_add_up(self):
         meters = EnergyMeters()

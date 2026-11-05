@@ -59,15 +59,6 @@ services:
       backend:
         condition: service_healthy
 
-  simulator:
-    build: ./simulator
-    environment:
-      MQTT_HOST: broker
-      MQTT_PORT: "1883"
-    depends_on:
-      broker:
-        condition: service_healthy
-
   # Full floor (SIM_MODE=v1, free run): physics + sensor noise, publishes the
   # readings over MQTT. The true values go only to the simulator_truth volume,
   # which no other service mounts.
@@ -76,7 +67,10 @@ services:
     environment:
       SIM_MODE: v1
       SIM_SCENARIO: ${SIM_SCENARIO:-mock-w46}
-      SIM_SPEED_UP: ${SIM_SPEED_UP:-60}
+      # 120x: a simulated hour in 30 s. Publishing starts at 07:30 on Monday, so
+      # devices switch on at 08:00 (15 s) and the first class starts at 09:30 (1 min).
+      SIM_SPEED_UP: ${SIM_SPEED_UP:-120}
+      SIM_START_AT: ${SIM_START_AT:-07:30}
       SIM_DATA_DIR: /data
       MQTT_HOST: broker
       MQTT_PORT: "1883"

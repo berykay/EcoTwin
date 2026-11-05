@@ -26,3 +26,14 @@ export type FloorSnapshot = {
   run_id: string | null
   rooms: FloorRoomReading[]
 }
+
+/** GET /api/floor/rooms/{room_id}/history: one room, oldest reading first. */
+export type RoomHistoryReading = Pick<FloorRoomReading,
+  'step' | 'simulated_at' | 'temperature_c' | 'relative_humidity_pct' | 'co2_ppm' | 'pm25_ugm3'
+  | 'window_state' | 'ac_state' | 'vent_state' | 'purifier_state'>
+
+export type RoomHistory = {
+  run_id: string | null
+  room_id: string
+  readings: RoomHistoryReading[]
+}

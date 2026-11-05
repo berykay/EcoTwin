@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from app.db import check_database
@@ -61,6 +61,15 @@ def floor(request: Request):
     """Latest sensor readings and device states of every Room (full-floor simulator)."""
     try:
         return request.app.state.floor_service.snapshot()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Floor telemetry database unavailable") from exc
+
+
+@app.get("/api/floor/rooms/{room_id}/history")
+def floor_room_history(room_id: str, request: Request, minutes: int = Query(60, ge=1, le=1440)):
+    """Sensor readings of one Room over the last `minutes` simulated minutes, oldest first."""
+    try:
+        return request.app.state.floor_service.history(room_id, minutes)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Floor telemetry database unavailable") from exc
 

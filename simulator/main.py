@@ -6,8 +6,10 @@ docs/contracts/simulator-v1.md as a free run (free_run.py): physics, sensor nois
 and the MQTT messages IF-01 to IF-04, without lockstep with EcoTwin yet.
 
 Environment of v1: SIM_SCENARIO (mock-w46), SIM_RUN_ID (free-<scenario>),
-SIM_SPEED_UP (60, from 1 to 600), SIM_NOISE_SEED (42), SIM_DATA_DIR (the
-repository's data/), SIM_CONNECT_TIMEOUT (10 s), MQTT_HOST, MQTT_PORT.
+SIM_SPEED_UP (60, from 1 to 600), SIM_START_AT (00:00: time of the first day
+from which messages are published; earlier steps run without waiting),
+SIM_NOISE_SEED (42), SIM_DATA_DIR (the repository's data/),
+SIM_CONNECT_TIMEOUT (10 s), MQTT_HOST, MQTT_PORT.
 """
 
 import json
@@ -53,6 +55,17 @@ def read_interval(value):
     return interval
 
 
+def read_start_at(value):
+    """Step of 'HH:MM' on the first day of the Scenario (one step = one minute)."""
+    try:
+        hours, minutes = (int(part) for part in value.split(":"))
+    except ValueError as exc:
+        raise ValueError(f"SIM_START_AT must look like 07:30, got {value!r}") from exc
+    if not (0 <= hours < 24 and 0 <= minutes < 60):
+        raise ValueError(f"SIM_START_AT must be a time of day, got {value!r}")
+    return hours * 60 + minutes
+
+
 def run_v1():
     """Full-floor free run; returns the exit code (0 done, 1 no broker, 2 bad settings)."""
     scenario_id = os.getenv("SIM_SCENARIO", "mock-w46")
@@ -62,6 +75,7 @@ def run_v1():
     port = int(os.getenv("MQTT_PORT", "1883"))
     try:
         speed_up = int(os.getenv("SIM_SPEED_UP", "60"))
+        publish_from_step = read_start_at(os.getenv("SIM_START_AT", "00:00"))
         noise_seed = int(os.getenv("SIM_NOISE_SEED", "42"))
         connect_timeout = float(os.getenv("SIM_CONNECT_TIMEOUT", "10"))
         if not 1 <= speed_up <= 600:
@@ -90,7 +104,8 @@ def run_v1():
     path = log_path(data_dir, run_id)
     logging.info("free run %s of %s at speed-up %d; truth goes to %s", run_id, scenario_id, speed_up, path)
     try:
-        steps = free_run(scenario, run_id, publisher, path, speed_up=speed_up, noise_seed=noise_seed)
+        steps = free_run(scenario, run_id, publisher, path, speed_up=speed_up, noise_seed=noise_seed,
+                         publish_from_step=publish_from_step)
         publisher.flush()
     finally:
         client.disconnect()

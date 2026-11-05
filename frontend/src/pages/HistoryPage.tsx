@@ -1,11 +1,13 @@
-import { useTwin } from '../app/contexts'
-import { HistoryChart } from '../components/HistoryChart'
+import { useState } from 'react'
 import { PlannedPage } from '../components/PlannedPage'
-import { runSamples } from '../lib/readings'
+import { SensorChart } from '../components/SensorChart'
+import { FLOOR } from '../config/floor'
+import { useRoomHistory } from '../hooks/useRoomHistory'
+import { roomName } from '../lib/rooms'
 
 export function HistoryPage() {
-  const { room, latest, feed } = useTwin()
-  const samples = runSamples(room?.history ?? [], latest)
+  const [roomId, setRoomId] = useState(FLOOR.rooms[0].id)
+  const readings = useRoomHistory(roomId)
 
   return (
     <PlannedPage
@@ -17,15 +19,20 @@ export function HistoryPage() {
         { id: 'UR-DA-08', text: 'Her telemetri örneği sensörüyle birlikte kaydedilir.' },
       ]}
       needs={[
-        'Oda, büyüklük ve aralık parametreli geçmiş API\'si (ör. GET /api/rooms/{id}/history?quantity=&from=&to=)',
+        'Zaman aralığı seçimi (şimdilik son 60 simülasyon dakikası)',
         'Odanın doluluk dönemleri (limit dışı yalnız dolu dakikalarda sayılır)',
-        'Seçilen aralıkta veri yoksa boş durum (UC-II 4B)',
       ]}
       available={(
-        <>
-          <p className="muted">Derslik 1 için son 60 simülasyon dakikası (CO₂ ve sıcaklık). Oda, ölçüm ve aralık seçimi henüz yok.</p>
-          <HistoryChart samples={samples} live={feed === 'live' && latest !== null} />
-        </>
+        <section className="history" aria-label="Sensör okumaları geçmişi">
+          <label className="history-room-select">
+            Oda
+            <select value={roomId} onChange={(event) => setRoomId(event.target.value)}>
+              {FLOOR.rooms.map((room) => <option key={room.id} value={room.id}>{roomName(room)}</option>)}
+            </select>
+          </label>
+          <p className="muted">Son 60 simülasyon dakikasının sensör okumaları (gürültülü). Şeritler klimanın ve pencerenin açık olduğu dakikaları gösterir.</p>
+          <SensorChart readings={readings} />
+        </section>
       )}
     />
   )
