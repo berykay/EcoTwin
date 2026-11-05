@@ -68,5 +68,25 @@ services:
       broker:
         condition: service_healthy
 
+  # Full floor (SIM_MODE=v1, free run): physics + sensor noise, publishes the
+  # readings over MQTT. The true values go only to the simulator_truth volume,
+  # which no other service mounts.
+  simulator-v1:
+    build: ./simulator
+    environment:
+      SIM_MODE: v1
+      SIM_SCENARIO: ${SIM_SCENARIO:-mock-w46}
+      SIM_SPEED_UP: ${SIM_SPEED_UP:-60}
+      SIM_DATA_DIR: /data
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+    volumes:
+      - ./data/fixtures:/data/fixtures:ro
+      - simulator_truth:/data/generated
+    depends_on:
+      broker:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  simulator_truth:

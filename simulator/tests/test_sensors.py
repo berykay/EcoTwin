@@ -1,15 +1,15 @@
-"""Run from data/generation:  python -m unittest discover -s tests"""
+"""Tests of the simulated sensors. Run from simulator/:  python -m unittest discover -s tests"""
 
-import csv
-import tempfile
 import unittest
-from pathlib import Path
 
 import numpy as np
 
-from add_noise import MEASURED, add_noise
-from sensor_noise import (CLASSROOM, CONTEXTS, OFFICE, QUANTITIES, RoomNoise, correlation_matrix,
-                          datasheet_accuracy, noise_parameters, noise_spreads)
+from generators.sensors import (CLASSROOM, CONTEXTS, OFFICE, QUANTITIES, RoomNoise, RoomSensors,
+                                correlation_matrix, datasheet_accuracy, noise_parameters,
+                                noise_spreads)
+from models.air import humidity_ratio_g_kg
+from models.floor import RoomState, StepResult
+from models.hvac import DeviceStates
 
 QUIET = {"temperature_c": 22.0, "relative_humidity_pct": 40.0, "co2_ppm": 800.0,
          "pm25_ugm3": 10.0, **dict.fromkeys(CONTEXTS, False)}
@@ -81,53 +81,28 @@ class ProcessTests(unittest.TestCase):
                                       self.run_constant(QUIET, seed=3)[:100])
 
 
-class AddNoiseTests(unittest.TestCase):
-    HEADER = ["# schema_version: 1", "# run_id: base-test", "# scenario_id: mock-w46",
-              "# seed: 4319", "# run_type: baseline"]
-    COLUMNS = ["step", "simulated_at", "room_id", "temperature_c", "relative_humidity_pct",
-               "co2_ppm", "pm25_ugm3", "window_state", "ground_truth_headcount", "ac_state",
-               "ac_setpoint_c", "ac_energy_wh", "vent_state", "vent_energy_wh",
-               "purifier_state", "purifier_energy_wh"]
+class RoomSensorsTests(unittest.TestCase):
+    def result(self, co2_ppm=405.0, pm25_ugm3=0.2):
+        state = RoomState(air_c=21.5, mass_c=21.0, co2_ppm=co2_ppm, pm25_ugm3=pm25_ugm3,
+                          humidity_g_kg=humidity_ratio_g_kg(40.0, 21.5))
+        devices = DeviceStates(ac_on=True, ac_setpoint_c=22.0, vent_on=False, purifier_on=True)
+        return StepResult(state, 3, False, devices, {"ac": 10.0, "vent": None, "purifier": 0.7})
 
-    def write_log(self, folder):
-        path = Path(folder) / "base-test.csv"
-        rows = []
-        for step in range(50):
-            for room, vent in (("office-1", ""), ("classroom-1", "on")):
-                rows.append([step, f"2026-11-09T00:{step + 1:02d}:00+03:00", room, "21.500", "40.00",
-                             "405.0", "0.20", "closed", 3, "on", "22.0", "10.000", vent,
-                             "5.000" if vent else "", "on", "0.667"])
-        with path.open("w", encoding="utf-8", newline="") as file:
-            file.write("\n".join(self.HEADER) + "\n")
-            writer = csv.writer(file, lineterminator="\n")
-            writer.writerow(self.COLUMNS)
-            writer.writerows(rows)
-        return path
+    def test_readings_follow_table_11(self):
+        sensors = RoomSensors("office-1", np.random.default_rng(5))
+        for _ in range(200):
+            readings = sensors.read(self.result())
+            self.assertEqual(list(readings), list(QUANTITIES))
+            self.assertIsInstance(readings["co2_ppm"], int)        # 1 ppm resolution
+            self.assertGreaterEqual(readings["co2_ppm"], 400)      # sensor range
+            self.assertGreaterEqual(readings["pm25_ugm3"], 0.0)
+            self.assertEqual(readings["temperature_c"], round(readings["temperature_c"], 1))
 
-    def test_output_keeps_the_log_and_adds_readings(self):
-        with tempfile.TemporaryDirectory() as folder:
-            log = self.write_log(folder)
-            out = Path(folder) / "measured.csv"
-            self.assertEqual(add_noise(log, out, seed=5), 100)
-            lines = out.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(lines[:5], self.HEADER)
-        self.assertEqual(lines[5], "# noise_seed: 5")
-        rows = list(csv.DictReader(lines[6:]))
-        self.assertEqual(list(rows[0]), self.COLUMNS + MEASURED)
-        for row in rows:
-            co2 = row["measured_co2_ppm"]
-            self.assertRegex(co2, r"^\d+$")                 # 1 ppm resolution
-            self.assertGreaterEqual(int(co2), 400)          # clipped to the sensor range
-            self.assertGreaterEqual(float(row["measured_pm25_ugm3"]), 0.0)
-            self.assertRegex(row["measured_temperature_c"], r"^-?\d+\.\d$")
-
-    def test_same_seed_same_file(self):
-        with tempfile.TemporaryDirectory() as folder:
-            log = self.write_log(folder)
-            first, second = Path(folder) / "a.csv", Path(folder) / "b.csv"
-            add_noise(log, first, seed=9)
-            add_noise(log, second, seed=9)
-            self.assertEqual(first.read_text(encoding="utf-8"), second.read_text(encoding="utf-8"))
+    def test_readings_are_close_to_the_truth(self):
+        sensors = RoomSensors("office-1", np.random.default_rng(6))
+        readings = [sensors.read(self.result(co2_ppm=800.0, pm25_ugm3=10.0)) for _ in range(2000)]
+        self.assertAlmostEqual(np.mean([r["temperature_c"] for r in readings]), 21.5, delta=0.05)
+        self.assertAlmostEqual(np.mean([r["co2_ppm"] for r in readings]), 800.0, delta=5.0)
 
 
 if __name__ == "__main__":

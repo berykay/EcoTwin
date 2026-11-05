@@ -2,11 +2,41 @@
 
 `SIM_MODE` selects what `main.py` runs: `demo` (the default, described below) or
 `v1`, the full-floor simulator defined in
-[docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). `v1` is not
-implemented yet; it logs that and exits with code 0. Any other value exits with
-code 2. Its packages (`models/`, `generators/`, `scenarios/`, `messaging/`,
-`tools/`) currently hold skeleton modules next to the demo files, which stay
-unchanged.
+[docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). Any other
+value exits with code 2.
+
+## SIM_MODE=v1: free run (implemented)
+
+Two layers, as on a real floor:
+
+| Layer | What | Who sees it |
+| --- | --- | --- |
+| Hidden | Physics (`models/`): the true state of every Room | Only the Evaluation Log (`data/generated/evaluation-logs/<run_id>.csv`) |
+| Exposed | Sensors (`generators/sensors.py`): true value + the Room's noise process, clipped and rounded (SDD Table 11) | Everyone, over MQTT |
+
+Every step it publishes, on the contract's topics: 12 window messages per Room
+(IF-03), the readings (IF-01) and device states with energy (IF-02) of every
+Room, then the clock (IF-04); status `running` / `finished` (IF-06) at start and
+end. "Free" means it does not wait for EcoTwin yet (no lockstep, no Commands):
+the devices follow the Manual Behaviour Model and a step takes `60 / SIM_SPEED_UP`
+seconds. The Evaluation Log header says `run_type: free`.
+
+Settings (environment): `SIM_SCENARIO` (mock-w46), `SIM_RUN_ID` (free-<scenario>),
+`SIM_SPEED_UP` (60, from 1 to 600), `SIM_NOISE_SEED` (42), `SIM_DATA_DIR`,
+`SIM_CONNECT_TIMEOUT` (10 s), `MQTT_HOST`, `MQTT_PORT`. In Docker Compose it is
+the `simulator-v1` service; its true values stay in the `simulator_truth` volume.
+
+Sensor noise (`generators/sensors.py`), per Room:
+
+```
+z_t = Φ z_(t−1) + √(I − Φ²) ε_t        ε_t ~ N(0, I)
+e_t = D(s_(t−1)) C z_t                 zero mean, covariance D(s) R D(s)
+reading_t = Q(true_t + e_t)
+```
+
+`D(s)`: spreads from the datasheet accuracy at the reading, times factors for
+occupied, window open, AC on, ventilation on in the previous step; `R = C Cᵀ`
+the Room's noise correlations; Φ = exp(−1 min / τ), τ = 5, 5, 3, 2 min.
 
 ## Baseline Run (offline, implemented)
 
@@ -30,13 +60,16 @@ python -m unittest discover -s tests
 | `models/baseline.py` | Manual Behaviour Model: weekdays 08:00–18:00 on, AC at 22 °C |
 | `models/floor.py` | Room state, occupancy per step, the step loop |
 | `generators/evaluation_log.py` | Evaluation Log CSV of contract section 8 |
+| `generators/sensors.py` | Sensor noise and readings (used by the free run) |
+| `messaging/messages.py` | JSON bodies of IF-01 to IF-06 |
+| `free_run.py` | The v1 free run: physics → private log, sensors → MQTT |
 | `tools/make_mock_scenario.py` | MOCK Scenario `mock-w46` (not real data) |
 | `tools/run_baseline.py` | Runs a Baseline Run and writes its Evaluation Log |
 
-The values are the true, noise-free room state. Occupancy and window events
-inside a step count for the whole step. Not modelled yet: sensors (noise,
-offset), solar gains, dehumidification by the air conditioner, faults, and the
-MQTT messages and lockstep of a Twin Run.
+The Evaluation Log holds the true, noise-free room state. Occupancy and window
+events inside a step count for the whole step. Not modelled yet: sensor offsets,
+solar gains, dehumidification by the air conditioner, faults, and the lockstep
+and Commands of a Twin Run.
 
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning

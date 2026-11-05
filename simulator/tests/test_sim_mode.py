@@ -10,7 +10,8 @@ SIMULATOR_DIR = Path(__file__).resolve().parents[1]
 
 
 def run_main(sim_mode):
-    env = dict(os.environ, SIM_MODE=sim_mode, MQTT_HOST="127.0.0.1", MQTT_PORT="1")
+    env = dict(os.environ, SIM_MODE=sim_mode, MQTT_HOST="127.0.0.1", MQTT_PORT="1",
+               SIM_CONNECT_TIMEOUT="1")
     return subprocess.run(
         [sys.executable, "main.py"], cwd=SIMULATOR_DIR, env=env,
         capture_output=True, text=True, timeout=30,
@@ -31,10 +32,10 @@ class SimModeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_mode("v2")
 
-    def test_v1_starts_and_exits_cleanly(self):
+    def test_v1_without_broker_exits_with_an_error(self):
         result = run_main("v1")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("not implemented yet", result.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("could not connect to the MQTT broker", result.stderr)
 
     def test_unknown_mode_exits_with_an_error(self):
         result = run_main("v2")

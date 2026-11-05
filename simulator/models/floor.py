@@ -112,12 +112,12 @@ def occupancy_per_step(scenario):
     return headcount, window_open
 
 
-def run(scenario, device_states, on_step, steps=None):
-    """Run the floor through the Scenario.
+def run_steps(scenario, device_states, steps=None):
+    """Run the floor through the Scenario, one step at a time.
 
     device_states(room_id, params, step_start) -> hvac.DeviceStates for that step.
-    on_step(step, simulated_at, room_id, StepResult) is called for every Room and
-    step, in step order; simulated_at is the end of the step.
+    Yields (step, simulated_at, {room_id: StepResult}) in step order;
+    simulated_at is the end of the step.
     steps: run only the first `steps` steps (default: the whole Scenario).
     """
     steps = scenario.steps if steps is None else steps
@@ -129,11 +129,12 @@ def run(scenario, device_states, on_step, steps=None):
     for step in range(steps):
         step_start = scenario.start + timedelta(seconds=d.STEP_SECONDS * step)
         weather = weather_at(scenario, step_start)
+        results = {}
         for room in scenario.room_ids:
             devices = device_states(room, params[room], step_start)
             people = headcount[room][step]
             window = window_open[room][step]
             states[room], _, energy = step_room(states[room], params[room], weather,
                                                 people, window, devices)
-            on_step(step, step_start + timedelta(seconds=d.STEP_SECONDS), room,
-                    StepResult(states[room], people, window, devices, energy))
+            results[room] = StepResult(states[room], people, window, devices, energy)
+        yield step, step_start + timedelta(seconds=d.STEP_SECONDS), results

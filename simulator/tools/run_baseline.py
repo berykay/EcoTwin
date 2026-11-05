@@ -24,7 +24,9 @@ def run_baseline(scenario, run_id, path, steps=None):
         return manual_device_states(step_start, params.has_ventilation)
 
     with EvaluationLog(path, run_id, scenario, run_type="baseline") as log:
-        floor.run(scenario, device_states, log.write, steps=steps)
+        for step, simulated_at, results in floor.run_steps(scenario, device_states, steps):
+            for room_id, result in results.items():
+                log.write(step, simulated_at, room_id, result)
     return log.rows
 
 

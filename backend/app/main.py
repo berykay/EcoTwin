@@ -9,17 +9,22 @@ from app.schemas.demo import VentilationRequest
 from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
+from app.services.floor import FloorService
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     service = DemoService()
+    floor_service = FloorService()
     app.state.demo_service = service
+    app.state.floor_service = floor_service
     service.start()
+    floor_service.start()
     try:
         yield
     finally:
         service.stop()
+        floor_service.stop()
 
 
 app = FastAPI(title="EcoTwin Backend", version="0.2.0", lifespan=lifespan)
@@ -49,6 +54,15 @@ def demo_room(request: Request):
         return request.app.state.demo_service.snapshot()
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Demo telemetry database unavailable") from exc
+
+
+@app.get("/api/floor")
+def floor(request: Request):
+    """Latest sensor readings and device states of every Room (full-floor simulator)."""
+    try:
+        return request.app.state.floor_service.snapshot()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Floor telemetry database unavailable") from exc
 
 
 @app.post("/api/demo/ventilation", status_code=202)
