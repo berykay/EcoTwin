@@ -32,7 +32,7 @@ MOISTURE_PER_PERSON_G_S = 0.0139      # about 50 g/h
 WINDOW_OPEN_ACH = 4.0                 # extra air changes per hour with the window open
 PM25_DEPOSITION_ACH = 0.2             # particles settling on surfaces
 # Share of outdoor PM2.5 that gets in with each air path.
-PM25_PENETRATION_INFILTRATION = 0.5
+PM25_PENETRATION_INFILTRATION = 0.8   # typical for leaks in buildings (indoor PM2.5 mass-balance studies)
 PM25_PENETRATION_WINDOW = 1.0
 PM25_PENETRATION_VENTILATION = 0.3    # supply filter of the ventilation unit
 VENTILATION_HEAT_RECOVERY = 0.7       # share of exhaust heat the ventilation unit returns
