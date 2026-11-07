@@ -92,8 +92,8 @@ Sözleşmeler: [demo-v1](docs/contracts/demo-v1.md), [simulation-v1](docs/contra
 | Tablo | Temel alanlar | URD |
 | --- | --- | --- |
 | `rooms` | id, kind (head/office/classroom), width_m, depth_m, capacity | 2.6.1 |
-| `sensors` | id, room_id, kind (temperature/air_quality/illuminance/window/energy) | UR-DA-07 |
-| `actuators` | id, room_id, kind (ac/purifier/ventilation/luminaire), rated_power_w | UR-SM-04 |
+| `sensors` | id, room_id, kind (temperature/air_quality/window/energy) | UR-DA-07 |
+| `actuators` | id, room_id, kind (ac/purifier/ventilation), rated_power_w | UR-SM-04 |
 | `runs` | id, scenario_id, mode (twin/baseline), speed_up, started_at, ended_at | UR-CN-04 |
 | `scenarios` | id, timetable, occupancy, weather_profile, faults, seed | 1.3.1 |
 | `telemetry` | run_id, sensor_id, quantity, value, simulated_at, received_at | UR-DA-01, 08 |
@@ -103,7 +103,7 @@ Sözleşmeler: [demo-v1](docs/contracts/demo-v1.md), [simulation-v1](docs/contra
 | `recommendations` | command_id, reason | UR-RC-01 |
 | `overrides` | id, actuator_id, user_id, value, starts_at, ends_at | UR-RC-03..05 |
 | `alerts` | id, run_id, room_id, kind, raised_at, cleared_at | UR-AL-* |
-| `timetable` | id, room_id, course, starts_at, ends_at, enrolment, projector | UR-DA-05 |
+| `timetable` | id, room_id, course, starts_at, ends_at, enrolment | UR-DA-05 |
 | `card_read_events` | run_id, role, pseudonym, simulated_at (isim/kart no yok) | UR-CN-03 |
 | `occupancy_estimates` | run_id, room_id, headcount, state, simulated_at | UR-OC-01 |
 | `run_metrics` | run_id, room_id, day, energy_kwh, comfort_compliance, air_quality_compliance | UR-PM-01..03 |

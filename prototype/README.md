@@ -23,7 +23,6 @@ Arayüz varsayılan olarak Türkçedir; sağ üstteki EN/TR ile İngilizceye ge�
 - **Referans çalıştırma (Manuel Davranış Modeli):** sabit mesai takvimi. Hafta içi 08:00'de bütün cihazlar açılır, 18:00'de beklemeye geçer, klima sabit 22 °C'de çalışır. Rastgelelik yoktur; ikizin "Manuel referans" moduyla aynı takvimdir.
 - **Elle müdahale (override):** yalnızca odanın kendi kullanıcısı yapar (UR-RC-03, UR-CN-05). Operatör müdahale süresini Ayarlar'dan belirler ama cihazlara müdahale etmez; izleyici yalnızca okur.
 - **Simülatör gerçeği:** simülatörün bildiği gerçek kişi sayısı canlı panelde gösterilmez. Yalnızca "İkiz ve referans" sekmesindeki oda tablosunda, "Simülatör (yalnız değerlendirme)" başlığı altında görünür (gerçek dolu dakika ve kişi sayısı tahmininin ±2 kişi içinde kaldığı pay).
-- **Kapsam dışı:** aydınlatma, armatür ve projektör (URD'de Won't Have). Isı dengesindeki güneş kazancı korunur; aydınlatmayla ilgisi yoktur.
 
 ## Testler
 
