@@ -160,7 +160,7 @@ Bilinen bir `request_id` aynı içerikle tekrar gelirse önceki durum yeniden g�
 
 ## 6. Lockstep (ikiz koşusu)
 
-Her adım `k` için:
+Koşunun başında bütün cihazlar beklemededir, klimaların ayarı 22 °C'dir. Her adım `k` için:
 
 1. Simülatör adım `k`'yı hesaplar. Adım `k − 1`'in komutları adımın başında uygulanmıştır.
 2. Adımın pencere ve kart mesajlarını, oda başına telemetri ve cihaz mesajını, en son clock mesajını yayınlar.
