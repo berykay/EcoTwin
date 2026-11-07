@@ -46,11 +46,21 @@ python -m unittest discover -s tests
 | `generators/evaluation_log.py` | Evaluation Log CSV of contract section 8 |
 | `tools/make_mock_scenario.py` | MOCK Scenario `mock-w46` (not real data) |
 | `tools/run_baseline.py` | Runs a Baseline Run and writes its Evaluation Log |
+| `generators/sensors.py` | Sensors of SDD Table 11 and class 1 energy meters: what EcoTwin receives |
 
-The values are the true, noise-free room state. Occupancy and window events
-inside a step count for the whole step. Not modelled yet: sensors (noise,
-offset), solar gains, dehumidification by the air conditioner, faults, and the
-MQTT messages and lockstep of a Twin Run.
+The Evaluation Log holds the true, noise-free room state. Occupancy and window
+events inside a step count for the whole step. Not modelled: solar gains,
+dehumidification by the air conditioner, faults.
+
+**Sensors.** A reading is `round(clip(true + offset + noise, range), resolution)`.
+The offset is the sensor's calibration error: fixed during a run, within half
+of the datasheet accuracy at the true value (SHT40 ±0.2 °C and ±1.8 %RH, SCD41
+±(50 ppm + 2.5 % or 3 %), SPS30 ±10 µg/m³ or ±10 %). The noise is small, white
+and zero-mean (σ 0.06 °C, 0.3 %RH, 8 ppm, 0.5 µg/m³). An energy meter has a
+gain error within ±0.5 %, keeps a register and reports the whole Wh it advanced
+in a step, so the steps add up to the true energy within 1 %. All random
+numbers come from the Scenario seed and the sensor id: the same Scenario gives
+the same readings.
 
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning
