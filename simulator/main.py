@@ -2,7 +2,11 @@
 
 SIM_MODE selects what runs: ``demo`` (default) is the deterministic single-room
 demonstration over MQTT; ``v1`` is the full-floor simulator of
-docs/contracts/simulator-v1.md, which is not implemented yet.
+docs/contracts/simulator-v1.md (runner.py). It waits for run control on
+ecotwin/v1/control and runs Twin Runs and Baseline Runs.
+
+Environment of v1: MQTT_HOST, MQTT_PORT, SIM_DATA_DIR (the repository's data/),
+SIM_ACK_TIMEOUT_S (5), SIM_COMMAND_TIMEOUT_S (2), SIM_CONNECT_TIMEOUT_S (10).
 """
 
 import json
@@ -45,8 +49,37 @@ def read_interval(value):
 
 
 def run_v1():
-    """Placeholder for the full-floor simulator; exits cleanly until it exists."""
-    logging.info("SIM_MODE=v1: the full-floor simulator is not implemented yet; exiting")
+    """Full-floor simulator; returns the exit code (0 stopped, 1 no broker, 2 bad settings)."""
+    from pathlib import Path
+
+    from messaging.bus import MqttBus
+    from messaging.lockstep import Timeouts
+    from runner import Server
+    from scenarios.loader import DEFAULT_DATA_DIR
+
+    host = os.getenv("MQTT_HOST", "localhost")
+    try:
+        port = int(os.getenv("MQTT_PORT", "1883"))
+        timeouts = Timeouts(ack_s=float(os.getenv("SIM_ACK_TIMEOUT_S", "5")),
+                            commands_s=float(os.getenv("SIM_COMMAND_TIMEOUT_S", "2")))
+        connect_timeout = float(os.getenv("SIM_CONNECT_TIMEOUT_S", "10"))
+    except ValueError as exc:
+        logging.error("SIM_MODE=v1: bad setting: %s", exc)
+        return 2
+    bus = MqttBus(host, port)
+    server = Server(bus, Path(os.getenv("SIM_DATA_DIR", DEFAULT_DATA_DIR)), timeouts)
+    signal.signal(signal.SIGTERM, lambda *_: server.stop())
+    signal.signal(signal.SIGINT, lambda *_: server.stop())
+    try:
+        bus.start(connect_timeout)
+    except ConnectionError as exc:
+        logging.error("SIM_MODE=v1: %s", exc)
+        return 1
+    logging.info("SIM_MODE=v1: waiting for run control on ecotwin/v1/control at %s:%s", host, port)
+    try:
+        server.serve_forever()
+    finally:
+        bus.stop()
     return 0
 
 
