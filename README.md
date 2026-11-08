@@ -114,6 +114,7 @@ Tablolar `backend/app/models/` içinde SQLAlchemy modeli olarak tanımlıdır; �
 
 Notlar:
 - `telemetry` satır başına tek ölçüm tutar; yeni ölçüm türü eklemek tabloyu değiştirmez. Tekrar gönderilen MQTT mesajı `(run_id, message_id)` anahtarıyla elenir (SDD 5.3). Makul aralık dışı örnekler silinmez, `valid = false` ile işaretlenir.
-- Simülatörün bildiği gerçek kişi sayısı yalnız `ground_truth_headcounts` tablosuna yazılır; canlı API ve modeller bu tabloyu okumaz.
+- Simülatörün bildiği gerçek kişi sayısı veritabanına hiç girmez (SDD 4.3); yalnız Evaluation Log'da (IF-12) kalır ve doluluk tahmini onunla çevrimdışı değerlendirilir (`ml/evaluation/urd.py`). Baseline Run'ın ham ölçümleri de saklanmaz: log içe aktarılırken günlük enerji ve haftalık uyum hesaplanıp `run_metrics`'e yazılır.
+- Pencere durumu (IF-03) `window_states` tablosundadır; doluluk tahmini ve açık pencere kuralı oradan okur.
 - Her koşu başladığında `settings` ve `room_settings` kopyası `runs.settings_snapshot` içine alınır; twin/baseline karşılaştırması böylece tekrarlanabilir.
 - Koşuya ait satırlar `ON DELETE CASCADE` ile koşuyla birlikte silinir; haftalık koşularda veri hızla büyür, eski koşuları silmek yeterlidir.

@@ -166,22 +166,3 @@ class CardReadEvent(Base):
     attributed_room_id: Mapped[str | None] = mapped_column(ForeignKey("rooms.id"))
     simulated_at: Mapped[datetime] = mapped_column(nullable=False)
     received_at: Mapped[datetime] = mapped_column(nullable=False, server_default=text("CURRENT_TIMESTAMP"))
-
-
-class GroundTruthHeadcount(Base):
-    """The simulator's real headcount, for evaluation only (UR-OC-02, UR-OC-08).
-
-    Never read by the live API or the control/occupancy models.
-    """
-
-    __tablename__ = "ground_truth_headcounts"
-    __table_args__ = (
-        CheckConstraint("headcount >= 0", name="non_negative"),
-        UniqueConstraint("run_id", "room_id", "simulated_at", name="uq_ground_truth_headcounts_sample"),
-    )
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), nullable=False)
-    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), nullable=False)
-    headcount: Mapped[int] = mapped_column(Integer, nullable=False)
-    simulated_at: Mapped[datetime] = mapped_column(nullable=False)

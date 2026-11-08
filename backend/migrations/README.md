@@ -51,7 +51,9 @@ Existing databases created by the old start-up path already contain
 only records the version and creates the new tables.
 
 Revisions: `0001` demo table, `0002` core tables, `0003` `window_states`
-(IF-03 window messages; read by the OccupancyEstimator).
+(IF-03 window messages; read by the OccupancyEstimator), `0004` scope
+clean-up (no lighting kinds, `scenarios.config` instead of `occupancy`/`faults`,
+no `ground_truth_headcounts`, `run_metrics.occupied_minutes`).
 
 ## Rules
 

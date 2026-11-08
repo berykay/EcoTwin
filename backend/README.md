@@ -59,7 +59,7 @@ thread started in the FastAPI lifespan follows every run in state `running`:
 when `telemetry` holds a newer `step`, it reads the last 45 simulated minutes
 of `telemetry` (+ `sensors`), `actuator_states` (+ `actuators`),
 `window_states`, the run's `card_read_events`, the scenario's `timetable` and
-`scenarios.occupancy["office_assignment"]`, calls `ml.predictor.OccupancyPredictor`
+`scenarios.config["office_assignment"]`, calls `ml.predictor.OccupancyPredictor`
 and writes one `occupancy_estimates` row per Room (Headcount, Occupancy State,
 60 min forecast). The ControlManager and the API read that table; nothing is
 pushed to it in process yet.

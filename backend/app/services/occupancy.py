@@ -9,7 +9,7 @@ TwinStateManager:
 
 - inputs are read from ``telemetry`` (joined with ``sensors``), ``actuator_states``
   (joined with ``actuators``), ``window_states``, ``card_read_events``,
-  ``timetable`` and ``scenarios.occupancy["office_assignment"]``;
+  ``timetable`` and ``scenarios.config["office_assignment"]``;
 - outputs are written to ``occupancy_estimates`` (one row per Room and step),
   where the ControlManager and ``GET /api/occupancy`` read them.
 
@@ -182,11 +182,11 @@ class StepInputs:
             return self
         tz = self.readings["simulated_at"].dt.tz
         timetable, card_reads = self.timetable.copy(), self.card_reads.copy()
+        # Empty frames are converted too: an empty object column would otherwise
+        # become a naive datetime inside the predictor and fail the same merge.
         for col in ("starts_at", "ends_at"):
-            if not timetable.empty:
-                timetable[col] = pd.to_datetime(timetable[col], utc=True).dt.tz_convert(tz)
-        if not card_reads.empty:
-            card_reads["simulated_at"] = pd.to_datetime(card_reads["simulated_at"], utc=True).dt.tz_convert(tz)
+            timetable[col] = pd.to_datetime(timetable[col], utc=True).dt.tz_convert(tz)
+        card_reads["simulated_at"] = pd.to_datetime(card_reads["simulated_at"], utc=True).dt.tz_convert(tz)
         return StepInputs(self.run_id, self.scenario_id, self.step, self.readings, timetable, card_reads,
                           self.office_assignment)
 
@@ -280,7 +280,7 @@ class OccupancyRepository:
                 ),
                 CARD_READ_COLUMNS,
             )
-            occupancy = s.execute(select(Scenario.occupancy).where(Scenario.id == scenario_id)).scalar() or {}
+            config = s.execute(select(Scenario.config).where(Scenario.id == scenario_id)).scalar() or {}
 
         readings = assemble_readings(telemetry, actuators, windows, self.tz)
         for col in ("starts_at", "ends_at"):
@@ -288,7 +288,7 @@ class OccupancyRepository:
                 timetable[col] = _to_tz(timetable[col], self.tz)
         if not card_reads.empty:
             card_reads["simulated_at"] = _to_tz(card_reads["simulated_at"], self.tz)
-        assignment = dict(occupancy.get("office_assignment") or {})
+        assignment = dict(config.get("office_assignment") or {})
         return StepInputs(run_id, scenario_id, step, readings, timetable, card_reads, assignment)
 
     # -- outputs

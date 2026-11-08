@@ -6,7 +6,8 @@ before DataAcquisition exists.
 
 Writes rooms, sensors, actuators, the scenario and its timetable, a ``running``
 run, and the first ``--minutes`` simulated minutes of telemetry, actuator
-states, window states, card reads and ground-truth headcounts. Every insert is
+states, window states and card reads. The Ground-Truth Headcount column of the
+log is not loaded: it never enters EcoTwin's database (SDD 4.3). Every insert is
 ``ON CONFLICT DO NOTHING``, so the script can be re-run. With ``--stream N`` it
 inserts the floor rows N simulated minutes at a time, sleeping ``--pause``
 seconds in between, which lets the running backend estimate step by step.
@@ -33,7 +34,6 @@ from app.models import (
     Actuator,
     ActuatorState,
     CardReadEvent,
-    GroundTruthHeadcount,
     Room,
     Run,
     Scenario,
@@ -104,8 +104,8 @@ def reference_rows(config: dict, room_ids: list[str]) -> tuple[list, list, list]
 
 
 def floor_rows(run_id: str, chunk: pd.DataFrame) -> dict[type, list[dict]]:
-    """Telemetry, actuator, window and ground-truth rows of a slice of the Evaluation Log."""
-    tele, act, win, truth = [], [], [], []
+    """Telemetry, actuator and window rows of a slice of the Evaluation Log."""
+    tele, act, win = [], [], []
     for r in chunk.itertuples(index=False):
         step, at, room = int(r.step), r.simulated_at.to_pydatetime(), r.room_id
         tag = f"seed-{step:07d}-{room}"
@@ -123,9 +123,7 @@ def floor_rows(run_id: str, chunk: pd.DataFrame) -> dict[type, list[dict]]:
                         "last_command_id": None, "simulated_at": at})
         win.append({"run_id": run_id, "message_id": f"{tag}-w", "step": step, "room_id": room,
                     "state": r.window_state, "simulated_at": at})
-        truth.append({"run_id": run_id, "room_id": room, "headcount": int(r.ground_truth_headcount),
-                      "simulated_at": at})
-    return {Telemetry: tele, ActuatorState: act, WindowState: win, GroundTruthHeadcount: truth}
+    return {Telemetry: tele, ActuatorState: act, WindowState: win}
 
 
 def card_rows(run_id: str, events: pd.DataFrame, log: pd.DataFrame) -> list[dict]:
@@ -165,16 +163,16 @@ def main() -> None:
         upsert(s, Actuator, actuators)
         upsert(s, Scenario, [{
             "id": scenario_id, "seed": int(config["seed"]),
-            "occupancy": {"attendance_rate": config["attendance_rate"],
-                          "office_assignment": config["office_assignment"], "source": f"{args.week} (MOCK)"},
-            "weather_profile": {}, "faults": {}, "created_at": now,
+            "config": {"attendance_rate": config["attendance_rate"],
+                       "office_assignment": config["office_assignment"], "source": f"{args.week} (MOCK)"},
+            "weather_profile": {}, "created_at": now,
         }])
         # timetable has no natural key; only fill it the first time the scenario is seeded.
         has_timetable = s.query(TimetableEntry.id).filter_by(scenario_id=scenario_id).first() is not None
         upsert(s, TimetableEntry, [] if has_timetable else [{
             "scenario_id": scenario_id, "room_id": t.classroom, "course": f"course-{i}",
             "starts_at": datetime.fromisoformat(t.class_start), "ends_at": datetime.fromisoformat(t.class_end),
-            "enrolment": int(t.enrolment), "projector": False,
+            "enrolment": int(t.enrolment),
         } for i, t in enumerate(timetable.itertuples(index=False))])
         upsert(s, Run, [{
             "id": run_id, "scenario_id": scenario_id, "seed": int(config["seed"]), "mode": "twin",

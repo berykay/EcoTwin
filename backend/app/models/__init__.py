@@ -10,7 +10,6 @@ from app.models.ingest import (
     ActuatorState,
     CardReadEvent,
     EnergyReading,
-    GroundTruthHeadcount,
     Telemetry,
     WindowState,
 )
@@ -26,7 +25,6 @@ __all__ = [
     "CardReadEvent",
     "Command",
     "EnergyReading",
-    "GroundTruthHeadcount",
     "OccupancyEstimate",
     "Override",
     "Room",

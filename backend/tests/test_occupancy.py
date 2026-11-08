@@ -190,6 +190,23 @@ def test_estimate_step_writes_one_row_per_room(predictor):
     assert classroom["forecast_headcounts"][25] == 24
 
 
+def test_estimate_step_without_card_reads_or_classes(predictor):
+    """Early in a run there may be no card read and no class yet; empty inputs must not break the merge."""
+    repo = FakeRepository(minutes=60)
+    empty_tt = pd.DataFrame(columns=["room_id", "starts_at", "ends_at", "enrolment"])
+    empty_cards = pd.DataFrame(columns=["simulated_at", "role", "pseudonym"])
+    original = repo.load_inputs
+
+    def load_inputs(run_id, scenario_id, step):
+        inp = original(run_id, scenario_id, step)
+        return StepInputs(run_id, scenario_id, step, inp.readings, empty_tt, empty_cards, {})
+
+    repo.load_inputs = load_inputs
+    rows = OccupancyEstimator(repo, predictor).estimate_step("run-a", "mock", 59)
+    assert {r["room_id"] for r in rows} == set(ROOMS)
+    assert all(len(r["forecast"]) == 60 for r in rows)
+
+
 def test_estimate_step_without_enough_history_writes_nothing(predictor):
     repo = FakeRepository(minutes=60)
     estimator = OccupancyEstimator(repo, predictor)

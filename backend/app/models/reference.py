@@ -12,8 +12,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
 
 ROOM_KINDS = ("head", "office", "classroom")
-SENSOR_KINDS = ("temperature", "air_quality", "illuminance", "window", "energy")
-ACTUATOR_KINDS = ("ac", "purifier", "ventilation", "luminaire")
+SENSOR_KINDS = ("temperature", "air_quality", "window", "energy")   # no lighting: Won't Have (URD)
+ACTUATOR_KINDS = ("ac", "purifier", "ventilation")
 USER_ROLES = ("operator", "occupant", "viewer")
 CONTROL_MODES = ("manual", "rule_based", "predictive")
 

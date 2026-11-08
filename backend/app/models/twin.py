@@ -155,13 +155,17 @@ class RunMetric(Base):
     """Per-room figures per simulated day or week (UR-PM-01..03).
 
     Daily rows carry ``energy_kwh``; weekly rows carry the two compliance
-    ratios (0..1). ``period_start`` is 00:00 simulated time of the day or week.
+    ratios (0..1) and ``occupied_minutes``, the number of Occupied Minutes the
+    ratios were computed over (from the Evaluation Log, IF-12). A Room with no
+    Occupied Minutes has no compliance ratio (UR-UX-06, SDD /api/runs/compare).
+    ``period_start`` is 00:00 simulated time of the day or week.
     """
 
     __tablename__ = "run_metrics"
     __table_args__ = (
         PrimaryKeyConstraint("run_id", "room_id", "period_kind", "period_start"),
         CheckConstraint(f"period_kind IN ({_in(METRIC_PERIODS)})", name="period_kind"),
+        CheckConstraint("occupied_minutes IS NULL OR occupied_minutes >= 0", name="occupied_minutes"),
         CheckConstraint(
             "comfort_compliance IS NULL OR comfort_compliance BETWEEN 0 AND 1",
             name="comfort_range",
@@ -177,5 +181,6 @@ class RunMetric(Base):
     period_kind: Mapped[str] = mapped_column(Text, nullable=False)
     period_start: Mapped[datetime] = mapped_column(nullable=False)
     energy_kwh: Mapped[float | None] = mapped_column(Float)
+    occupied_minutes: Mapped[int | None] = mapped_column(Integer)
     comfort_compliance: Mapped[float | None] = mapped_column(Float)
     air_quality_compliance: Mapped[float | None] = mapped_column(Float)

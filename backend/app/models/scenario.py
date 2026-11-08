@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,15 +22,21 @@ def _in(values: tuple[str, ...]) -> str:
 
 
 class Scenario(Base):
-    """Reproducible input set for a run: seed, occupancy, weather, faults (URD 1.3.1)."""
+    """The part of a scenario EcoTwin may know (URD 1.3.1, SDD IF-07).
+
+    ``config`` holds only what IF-07 hands to EcoTwin: ``attendance_rate`` and
+    ``office_assignment`` (``{pseudonym: room_id}``). The occupancy scenario (who
+    arrives when) and the fault scenario belong to the Simulator alone; keeping
+    them out of this table is what keeps the occupancy estimate honest
+    (UR-OC-02).
+    """
 
     __tablename__ = "scenarios"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     seed: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    occupancy: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     weather_profile: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    faults: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(nullable=False)
 
 
@@ -50,7 +56,6 @@ class TimetableEntry(Base):
     starts_at: Mapped[datetime] = mapped_column(nullable=False)
     ends_at: Mapped[datetime] = mapped_column(nullable=False)
     enrolment: Mapped[int] = mapped_column(Integer, nullable=False)
-    projector: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class Run(Base):
