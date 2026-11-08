@@ -111,6 +111,11 @@ def target_features(base, horizon, timetable, card_reads, office_assignment):
     df = df.sort_values("target_at")
 
     tt = _classes(timetable)
+    # Live inputs may be empty (no class, no card read yet) or carry another datetime
+    # resolution; merge_asof needs identical key dtypes, so align them with the readings.
+    unit = df["simulated_at"].dt.unit
+    tt["starts_at"], tt["ends_at"] = tt["starts_at"].dt.as_unit(unit), tt["ends_at"].dt.as_unit(unit)
+    tt["room_id"] = tt["room_id"].astype(df["room_id"].dtype)
     cls = tt[["room_id", "starts_at", "ends_at", "class_id", "expected"]]
     last = pd.merge_asof(df[["_row", "room_id", "target_at"]], cls, left_on="target_at",
                          right_on="starts_at", by="room_id", direction="backward")
@@ -132,12 +137,15 @@ def target_features(base, horizon, timetable, card_reads, office_assignment):
     df["class_id"] = np.where(in_session, last["class_id"], nxt["class_id"])
     df = df.sort_values("simulated_at")
     reads = _student_reads(card_reads, tt)
+    reads["simulated_at"] = reads["simulated_at"].dt.as_unit(unit)
     has_class = df["class_id"].notna()
     counted = pd.merge_asof(df.loc[has_class, ["_row", "simulated_at", "class_id"]].astype({"class_id": int}),
                             reads, on="simulated_at", by="class_id", direction="backward")
     df["student_reads"] = df["_row"].map(counted.set_index("_row")["student_reads"]).fillna(0.0)
 
     prof = _professor_reads(card_reads, office_assignment)
+    prof["read_at"], prof["day"] = prof["read_at"].dt.as_unit(unit), prof["day"].dt.as_unit(unit)
+    prof["room_id"] = prof["room_id"].astype(df["room_id"].dtype)
     seen = pd.merge_asof(df[["_row", "simulated_at", "room_id"]], prof, left_on="simulated_at",
                          right_on="read_at", by="room_id", direction="backward").set_index("_row")
     seen = seen.loc[df["_row"]]

@@ -30,7 +30,9 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-ecotwin}:${POSTGRES_PASSWORD:-ecotwin_local}@database:5432/${POSTGRES_DB:-ecotwin}
       MQTT_HOST: broker

@@ -12,6 +12,7 @@ cd C:\Users\Berkay\Desktop\EcoTwin\backend
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+alembic upgrade head
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -41,11 +42,47 @@ Telemetry must match the `demo-v1` contract: schema version 1, scenario
 temperature and CO2 readings. Duplicate `(run_id, sequence)` pairs are ignored.
 The server records `received_at` using PostgreSQL's clock.
 
-## Migrations
+## Database schema and migrations
 
-`migrations/001_demo.sql` is run idempotently by the service before persistence
-and creates the telemetry table and its indexes. It does not drop data or
-manage volumes. See [migrations/README.md](migrations/README.md).
+Tables are defined as SQLAlchemy models in `app/models/` and created by Alembic
+revisions in `alembic/versions/`. Run `alembic upgrade head` before starting
+uvicorn locally; the Docker image does it automatically before serving. The
+single-room demo still writes to `demo_telemetry` through raw psycopg in
+`app/db.py`; new code should use `app.db.get_session` and the models. See
+[migrations/README.md](migrations/README.md) for the workflow.
+
+## Occupancy estimates (OccupancyEstimator)
+
+`app/services/occupancy.py` is the SDD's OccupancyEstimator (Table 6, Table 8,
+Figure 18) with the database standing in for the TwinStateManager. A background
+thread started in the FastAPI lifespan follows every run in state `running`:
+when `telemetry` holds a newer `step`, it reads the last 45 simulated minutes
+of `telemetry` (+ `sensors`), `actuator_states` (+ `actuators`),
+`window_states`, the run's `card_read_events`, the scenario's `timetable` and
+`scenarios.config["office_assignment"]`, calls `ml.predictor.OccupancyPredictor`
+and writes one `occupancy_estimates` row per Room (Headcount, Occupancy State,
+60 min forecast). The ControlManager and the API read that table; nothing is
+pushed to it in process yet.
+
+- `GET /api/occupancy?run_id=` returns the newest estimate of every Room of a
+  run (`run_id` defaults to the most recently started running run); 404 when
+  there is no running run or no estimate yet.
+- The model artifact `ml/artifacts/occupancy-xgb.json` is git-ignored: train it
+  (`python -m ml.training.train`, see [../ml/README.md](../ml/README.md)) or
+  the estimator logs a warning at start-up and stays off. Local development
+  also needs `pip install -r ../ml/requirements.txt`.
+- Settings: `OCCUPANCY_ENABLED` (default 1), `OCCUPANCY_POLL_SECONDS` (1),
+  `OCCUPANCY_HISTORY_MINUTES` (45, minimum 30), `OCCUPANCY_BACKLOG_STEPS` (5:
+  further behind than this the estimator skips to the newest step),
+  `OCCUPANCY_RUN_STATES` (`running`), `OCCUPANCY_TIMEZONE` (`Europe/Istanbul`),
+  `OCCUPANCY_MODEL_PATH`.
+- Until DataAcquisition writes the floor tables, `scripts/seed_occupancy_fixture.py`
+  loads a generated mock week (`bash ml/make_dataset.sh 1`) into them:
+  `python -m scripts.seed_occupancy_fixture --week ml-s1 --minutes 720`, or
+  `--stream 5 --pause 1` to feed steps while the server runs.
+
+The Docker image is built from the repository root (`compose.yaml`) so that
+`ml/` ships next to `app/`.
 
 ## Simulation ("what if") forecasts
 
