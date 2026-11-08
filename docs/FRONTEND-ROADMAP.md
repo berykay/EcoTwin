@@ -37,5 +37,5 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 - **Veri eskime ölçütü:** Bugün 10 sn'lik gerçek zamana bakılıyor. URD veri yaşını simülasyon zamanıyla tanımlar (UR-DA-01: 60 sn). Hızlandırılmış koşularda backend'in `stale` hesabı simülasyon zamanına göre yapılmalıdır.
 - **Doğrudan komut:** Demo düğmesi doğrudan aç/kapat komutu gönderiyor. URD'de cihazları twin otomatik yönetir; kullanıcı yalnız süreli override yapar. Override API'si gelince düğme bu akışa dönüşmeli.
-- **Tek oda:** Simülatör tek oda ve sabit doluluk kullanıyor. Çok oda, doluluk senaryosu ve PM2.5/nem modelleri simülatör ekibinin işi (UR-SM-01..23; aydınlatma URD'de Won't Have).
+- **Tek oda:** Simülatör tek oda ve sabit doluluk kullanıyor. Çok oda, doluluk senaryosu ve PM2.5/nem modelleri simülatör ekibinin işi (UR-SM-01..23).
 - **Kimlik doğrulama:** Yok. Rol seçici yalnız önizlemedir.

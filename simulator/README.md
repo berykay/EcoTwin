@@ -1,23 +1,47 @@
-# Single-room demo simulator
+# Simulator
 
 `SIM_MODE` selects what `main.py` runs: `demo` (the default, described below) or
 `v1`, the full-floor simulator defined in
-[docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). `v1` is not
-implemented yet; it logs that and exits with code 0. Any other value exits with
-code 2. Its packages (`models/`, `generators/`, `scenarios/`, `messaging/`,
-`tools/`) currently hold skeleton modules next to the demo files, which stay
-unchanged.
+[docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). Any other
+value exits with code 2.
 
-### Messaging of v1 (implemented, not yet connected to the floor)
+## Full-floor simulator (SIM_MODE=v1)
+
+`runner.py` waits for run control on `ecotwin/v1/control` and runs one run at a
+time (IF-06):
+
+- **Twin Run** in lockstep with EcoTwin. Each step the physics runs, its true
+  values go to the Evaluation Log, and the sensor readings, device reports,
+  window and card events and the clock are published. The simulator then waits
+  for EcoTwin's acknowledgement and Commands; Commands take effect from the next
+  step. Without an acknowledgement EcoTwin counts as disconnected, the devices
+  keep their state and the run goes on at its Speed-up. At the start every
+  device is in Standby.
+- **Baseline Run**: the Manual Behaviour Model operates the devices, only the
+  run status is published, and the run goes as fast as it can.
+
+Environment: `MQTT_HOST`, `MQTT_PORT`, `SIM_DATA_DIR` (the repository's
+`data/`), `SIM_ACK_TIMEOUT_S` (5), `SIM_COMMAND_TIMEOUT_S` (2),
+`SIM_CONNECT_TIMEOUT_S` (10). Without a broker it exits with code 1.
+
+Trying it with a broker on localhost, in three terminals from `simulator/`:
+
+```powershell
+$env:SIM_MODE = "v1"; python main.py
+python -m tools.fake_twin --run-id twin-1      # acknowledges every step
+python -m tools.start_run --run-id twin-1      # Twin Run of mock-w46 at 600x
+```
 
 | Module | What |
 | --- | --- |
+| `runner.py` | Run control, Twin Run (lockstep) and Baseline Run |
 | `messaging/topics.py` | Topic names of SDD Table 17 |
 | `messaging/messages.py` | Builds and checks every message of contract section 5; `build_step` gives all messages of one step, clock last |
 | `messaging/run_control.py` | Run start and stop requests and their status (IF-06) |
 | `messaging/lockstep.py` | Waits for EcoTwin's acknowledgement and Commands of each step; disconnected state |
 | `messaging/bus.py` | MQTT client (QoS 1, no retain) and an in-memory bus for tests |
 | `tools/fake_twin.py` | Fake EcoTwin: acknowledges every step, can send Commands |
+| `tools/start_run.py` | Starts a run over MQTT and follows its status |
 
 The tests run without a broker. Against a real one:
 `$env:MQTT_TEST_HOST = "localhost"` before running them.
@@ -46,11 +70,21 @@ python -m unittest discover -s tests
 | `generators/evaluation_log.py` | Evaluation Log CSV of contract section 8 |
 | `tools/make_mock_scenario.py` | MOCK Scenario `mock-w46` (not real data) |
 | `tools/run_baseline.py` | Runs a Baseline Run and writes its Evaluation Log |
+| `generators/sensors.py` | Sensors of SDD Table 11 and class 1 energy meters: what EcoTwin receives |
 
-The values are the true, noise-free room state. Occupancy and window events
-inside a step count for the whole step. Not modelled yet: sensors (noise,
-offset), solar gains, dehumidification by the air conditioner, faults, and the
-MQTT messages and lockstep of a Twin Run.
+The Evaluation Log holds the true, noise-free room state. Occupancy and window
+events inside a step count for the whole step. Not modelled: solar gains,
+dehumidification by the air conditioner, faults.
+
+**Sensors.** A reading is `round(clip(true + offset + noise, range), resolution)`.
+The offset is the sensor's calibration error: fixed during a run, within half
+of the datasheet accuracy at the true value (SHT40 ±0.2 °C and ±1.8 %RH, SCD41
+±(50 ppm + 2.5 % or 3 %), SPS30 ±10 µg/m³ or ±10 %). The noise is small, white
+and zero-mean (σ 0.06 °C, 0.3 %RH, 8 ppm, 0.5 µg/m³). An energy meter has a
+gain error within ±0.5 %, keeps a register and reports the whole Wh it advanced
+in a step, so the steps add up to the true energy within 1 %. All random
+numbers come from the Scenario seed and the sensor id: the same Scenario gives
+the same readings.
 
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning

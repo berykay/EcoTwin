@@ -92,26 +92,25 @@ Tablolar `backend/app/models/` içinde SQLAlchemy modeli olarak tanımlıdır; �
 | Tablo | Temel alanlar | URD |
 | --- | --- | --- |
 | `rooms` | id, kind (head/office/classroom), name_tr, name_en, width_m, depth_m, height_m, capacity | 2.6.1 |
-| `sensors` | id, room_id, kind (temperature/air_quality/illuminance/window/energy) | UR-DA-07 |
-| `actuators` | id, room_id, kind (ac/purifier/ventilation/luminaire), rated_power_w | UR-SM-04 |
+| `sensors` | id, room_id, kind (temperature/air_quality/window/energy) | UR-DA-07 |
+| `actuators` | id, room_id, kind (ac/purifier/ventilation), rated_power_w | UR-SM-04 |
 | `users` | id, role (operator/occupant/viewer), room_id (occupant için zorunlu), password_hash | UR-CN-05, UR-RC-03 |
 | `settings` | tek satır: control_mode (manual/rule_based/predictive), override_minutes, updated_by | UR-CT-09, UR-RC-03 |
 | `room_settings` | room_id, comfort_min_c, comfort_max_c, co2_limit_ppm, pm25_limit_ugm3, updated_by | UR-CT-10 |
 | `settings_changes` | user_id, changed_at, before, after (JSONB) | UR-CN-05 |
-| `scenarios` | id, seed, occupancy, weather_profile, faults (JSONB) | 1.3.1 |
-| `timetable` | scenario_id, room_id, course, starts_at, ends_at, enrolment, projector | UR-DA-05 |
+| `scenarios` | id, seed, config (JSONB: attendance_rate, office_assignment — IF-07'de EcoTwin'e verilenler; doluluk ve arıza senaryosu yalnız Simülatör'de), weather_profile | 1.3.1, SDD IF-07 |
+| `timetable` | scenario_id, room_id, course, starts_at, ends_at, enrolment | UR-DA-05 |
 | `runs` | id, scenario_id, seed, mode (twin/baseline), state (requested/running/finished/rejected/failed), speed_up, settings_snapshot, requested_at, started_at, ended_at | UR-CN-04 |
 | `run_requests` | id (request_id), run_id, action (start/stop), status, reason, requested_at, answered_at | SDD IF-06 |
 | `telemetry` | run_id, message_id, step, sensor_id, quantity, value, simulated_at, received_at, valid, rejected_reason | UR-DA-01, 06, 08 |
 | `actuator_states` | run_id, message_id, step, actuator_id, state (on/standby), setpoint_c, last_command_id, simulated_at | UR-DA-02 |
 | `energy_readings` | run_id, message_id, step, actuator_id, energy_wh (adım başına), simulated_at | UR-DA-03 |
 | `card_read_events` | run_id, message_id, step, role, pseudonym, attributed_room_id, simulated_at (isim/kart no yok) | UR-CN-03, UR-OC-05, 06 |
-| `ground_truth_headcounts` | run_id, room_id, headcount, simulated_at — yalnız değerlendirme | UR-OC-02, 08 |
 | `occupancy_estimates` | run_id, room_id, step, headcount, state, forecast_headcounts (60 dakikalık dizi), low_confidence, made_at | UR-OC-01, 09 |
 | `commands` | id (command_id), seq (artan, öneri imleci), run_id, message_id, step, actuator_id, state, setpoint_c, source (twin/override/schedule), reason, published_at, confirmed_at | UR-SM-06, UR-RC-01 |
 | `overrides` | run_id, actuator_id, user_id, state, setpoint_c, starts_at, ends_at | UR-RC-03..05 |
 | `alerts` | run_id, kind, severity, room_id / sensor_id / actuator_id (en az biri), raised_at, cleared_at | UR-AL-*, UR-DA-07 |
-| `run_metrics` | run_id, room_id, period_kind (day/week), period_start, energy_kwh, comfort_compliance, air_quality_compliance | UR-PM-01..03 |
+| `run_metrics` | run_id, room_id, period_kind (day/week), period_start, energy_kwh, occupied_minutes, comfort_compliance, air_quality_compliance | UR-PM-01..03, UR-UX-06 |
 
 Notlar:
 - `telemetry` satır başına tek ölçüm tutar; yeni ölçüm türü eklemek tabloyu değiştirmez. Tekrar gönderilen MQTT mesajı `(run_id, message_id)` anahtarıyla elenir (SDD 5.3). Makul aralık dışı örnekler silinmez, `valid = false` ile işaretlenir.
