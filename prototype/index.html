@@ -35,6 +35,27 @@
   --c-ac:#6BA3E3; --c-vu:#3CC7B5; --c-pu:#B095F0; --c-amber:#E8B84A; --c-base:#C9A48E;
   color-scheme:dark;
 }
+
+/* Operator (admin) role: slightly different tone */
+:root[data-role="operator"]{--bg:#D9E5EE;--surface:#F6FAFD;--surface-2:#E6EFF5;--line:#C3D3DF;--accent:#1B6C8A;--accent-soft:#DAEAF2}
+@media (prefers-color-scheme: dark){:root[data-role="operator"]:not([data-theme="light"]){--bg:#07131C;--surface:#0E1C27;--surface-2:#132633;--line:#203849;--accent:#4FB3D5;--accent-ink:#03121A;--accent-soft:#143442}}
+:root[data-theme="dark"][data-role="operator"]{--bg:#07131C;--surface:#0E1C27;--surface-2:#132633;--line:#203849;--accent:#4FB3D5;--accent-ink:#03121A;--accent-soft:#143442}
+:root[data-role="operator"] .top{border-bottom-color:var(--accent)}
+
+/* sign-in dialog */
+.si-back{position:fixed;inset:0;z-index:40;background:color-mix(in srgb,var(--ink) 55%,transparent);display:flex;align-items:center;justify-content:center;padding:16px}
+.si{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(460px,100%);max-height:calc(100% - 32px);overflow:auto;padding:22px}
+.si h2{font-family:var(--font-d);font-size:21px;margin:0 0 4px}
+.si-hint{background:var(--accent-soft);color:var(--ink);border-radius:8px;padding:8px 12px;font-size:13.5px;margin:10px 0 0}
+.si-hint b{font-family:var(--font-m)}
+.si .opts{display:grid;gap:8px;margin-top:14px}
+.si .opt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;border:1px solid var(--line);background:var(--surface-2);border-radius:9px;padding:11px 14px}
+.si .opt:hover{border-color:var(--accent)}
+.si .opt b{font-size:15.5px}
+.si .opt span{font-size:13px;color:var(--muted)}
+.si form{display:grid;gap:12px;margin-top:14px}
+.si input,.si select{border:1px solid var(--line);background:var(--surface-2);border-radius:7px;padding:8px 10px;width:100%}
+.si .row{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:4px}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-b);font-size:15px;line-height:1.45}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
@@ -618,7 +639,7 @@ function forecast(run,id,plan,mins){
 }
 function hm(mm){mm=((mm%DAY)+DAY)%DAY;return String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0')}
 // Only the Occupant of a Room may override its Actuators (UR-RC-03, UR-CN-05); the Operator sets the override duration but overrides nothing
-function canOverrideRole(role,id){return(role==='occ_o2'&&id===offId(2))||(role==='occ_c1'&&id==='c1')}
+function canOverrideRole(role,id){return(typeof role==='string'&&role.startsWith('occ:')&&role.slice(4)===id)||(role==='occ_o2'&&id===offId(2))||(role==='occ_c1'&&id==='c1')}
 function overrideCore(run,m,id,act,v,role){
   if(!canOverrideRole(role,id))return{ok:false,reason:'forbidden'};
   const a=run.act[id][act];let val,held=false;
@@ -967,7 +988,7 @@ en:{
  room:'Room',quantity:'Quantity',range:'Time frame',r6:'Last 6 h',r24:'Last 24 h',rw:'Whole week',showbase:'Show Baseline Run',
  nohist:'No data in this time frame yet. Run the simulation to collect telemetry.',
  twinrun:'Twin Run',baserun:'Baseline Run',limit:'limit',band:'Comfort Band',
- e_title:'Daily energy consumption',e_lede:'Simulated energy meters, per room and per device. The thin mark shows the same room in the Baseline Run.',
+ e_title:'Daily energy consumption',e_lede:'Energy meters per room and per device.',
  e_none:'The simulation has not reached this day yet.',total:'Total',saving:'Saving',
  c_title:'Twin Run vs Baseline Run',c_lede:'Both runs use the same Scenario: timetable, occupants, windows, weather, faults and seed {s}. The Baseline Run operates devices by the Manual Behaviour Model (fixed working-day schedule: every device on 08:00–18:00 on weekdays, air conditioners at 22 °C) with EcoTwin disconnected. Compliance uses the Evaluation Log (true room values during occupied minutes).',
  c_energy:'Energy so far',c_comf:'Comfort Compliance',c_aq:'Air Quality Compliance',c_start:'Comfortable at class start',
@@ -979,7 +1000,7 @@ en:{
  req_title:'Requirements check',req_lede:'Live evaluation of measurable requirements from EcoTwin.URD/4 against the current Twin Run. Values update as the week runs.',
  r_id:'ID',r_req:'Requirement',r_target:'Target',r_meas:'Measured',r_status:'Status',
  pass:'Met',fail:'Not met',pending:'Not enough data',
- s_title:'Settings',s_lede:'Only the Operator can change limits and the scenario (UR-CN-05).',s_ro:'Read-only for your role.',
+ s_title:'Settings',s_lede:'Only the Operator can change the limits (UR-CN-05).',s_ro:'Read-only for your role.',
  s_lo:'Comfort Band low (°C)',s_hi:'Comfort Band high (°C)',s_co2:'CO₂ limit (ppm)',s_pm:'PM2.5 limit (µg/m³)',s_ovr:'Override duration (manual control)',
  o30:'30 min',o60:'60 min',o90:'90 min',oblock:'Until next lecture block',s_faults:'Inject the Fault Scenario (planned test faults)',s_seed:'Scenario seed (start number of the random generator)',
  apply:'Apply',applied:'Settings applied',restarted:'Week restarted with the new scenario',
@@ -996,6 +1017,13 @@ en:{
  r_pmhi:'PM2.5 {v} µg/m³ above {l} µg/m³',r_pmlo:'PM2.5 below 10 µg/m³ for 10 min',r_win:'window open for 5 min',r_winClosed:'window closed, room occupied',
  r_heat:'room at {v} °C, setpoint {sp} °C',r_cool:'room at {v} °C, cooling to {sp} °C',r_sched:'working-day schedule 08:00–18:00',
  r_resume:'override ended, automatic control resumed',r_ovr:'override by {u}',r_none:'—',deferred:'{n} commands deferred',
+ r_occ:'Occupant · {r}',si_title:'Sign in',si_choose:'Who are you signing in as?',si_op_d:'Runs EcoTwin: control mode, limits, simulation; password required',
+ si_off:'Room (office)',si_off_d:'Occupant of an office; overrides the devices of that office',si_cls:'Classroom',si_cls_d:'Lecturer in a classroom; overrides the devices of that classroom',
+ si_view_d:'Views everything, changes nothing; no password',si_room:'Room',si_pw:'Password',si_go:'Sign in',si_back:'Back',si_cancel:'Cancel',si_bad:'Wrong password.',si_ok:'Signed in as {r}',si_hint:'Demo password',si_hints:'Demo passwords: Operator <b>123</b> · Room <b>oda</b> + number (e.g. <b>oda 1</b>), head office <b>başkan</b> · Classroom <b>derslik</b> + number (e.g. <b>derslik 1</b>) · Viewer: none',opmode:'Operator mode',
+ tab_rep:'Reports',tab_demo:'Demo / Evaluation',simbadge:'SIMULATION · {s}×',simpaused:'SIMULATION · paused',simbadge_h:'The floor is simulated; the speed is set on the Demo / Evaluation page',
+ d_title:'Demo and evaluation',d_lede:'This page belongs to the simulated floor and to the evaluation of EcoTwin, not to the twin a building would use: running the simulation, the scenario, the comparison with the Baseline Run, the verification and the specifications.',
+ d_sim:'Simulation',d_cmp:'Twin vs baseline',d_ver:'Verification',d_spec:'Specifications',d_run:'Run the simulation',d_ff:'Fast-forward (outside the 1–600× range)',
+ d_scen:'Scenario',d_scen_l:'Applying a new scenario restarts the week.',d_apply:'Apply and restart',d_ro:'Only the Operator can run the simulation and change the scenario.',
  legend_dev:'AC = air conditioner · VU = ventilation unit · PU = air purifier',
  k_out:'Outdoor',fcmade:'made at {t}',hq_title:'Air conditioner health',hq_sup:'supply (air blown out)',hq_ret:'return (air drawn in)',hq_dp:'filter Δp (pressure drop)',hq_vib:'vibration',
  al_mt_filter:'Filter clogged: Δp {v} Pa',al_mt_vib:'Fan vibration {v} mm/s: bearing wear',al_mt_eff:'Low efficiency (COP {v}, heat delivered per unit of electricity): possible refrigerant loss',al_mt_fail:'Air conditioner delivers no heat',
@@ -1059,7 +1087,7 @@ tr:{
  room:'Oda',quantity:'Büyüklük',range:'Zaman aralığı',r6:'Son 6 sa',r24:'Son 24 sa',rw:'Tüm hafta',showbase:'Referans çalıştırmayı göster',
  nohist:'Bu aralıkta henüz veri yok. Telemetri toplamak için simülasyonu çalıştırın.',
  twinrun:'İkiz çalıştırma',baserun:'Referans çalıştırma',limit:'sınır',band:'Konfor bandı',
- e_title:'Günlük enerji tüketimi',e_lede:'Oda ve cihaz bazında simüle sayaçlar. İnce çizgi aynı odanın referans çalıştırmadaki değeridir.',
+ e_title:'Günlük enerji tüketimi',e_lede:'Oda ve cihaz bazında enerji sayaçları.',
  e_none:'Simülasyon henüz bu güne ulaşmadı.',total:'Toplam',saving:'Tasarruf',
  c_title:'İkiz çalıştırma ve referans çalıştırma',c_lede:'İki çalıştırma aynı senaryoyu kullanır: ders programı, kullanıcılar, pencereler, hava durumu, arızalar ve {s} tohumu. Referans çalıştırmada EcoTwin bağlı değildir ve cihazlar Manuel Davranış Modeline (sabit mesai takvimi: hafta içi 08:00–18:00 tüm cihazlar açık, klima 22 °C) göre çalışır. Uyum, Değerlendirme Kaydındaki gerçek oda değerleriyle (dolu dakikalar) hesaplanır.',
  c_energy:'Şu ana kadarki enerji',c_comf:'Konfor uyumu',c_aq:'Hava kalitesi uyumu',c_start:'Ders başında konforlu',
@@ -1071,7 +1099,7 @@ tr:{
  req_title:'Gereksinim kontrolü',req_lede:'EcoTwin.URD/4’teki ölçülebilir gereksinimlerin mevcut ikiz çalıştırmaya göre canlı değerlendirmesi. Hafta ilerledikçe güncellenir.',
  r_id:'No',r_req:'Gereksinim',r_target:'Hedef',r_meas:'Ölçülen',r_status:'Durum',
  pass:'Sağlandı',fail:'Sağlanmadı',pending:'Veri yetersiz',
- s_title:'Ayarlar',s_lede:'Sınırları ve senaryoyu yalnızca Operatör değiştirebilir (UR-CN-05).',s_ro:'Rolünüz için salt okunur.',
+ s_title:'Ayarlar',s_lede:'Sınırları yalnızca Operatör değiştirebilir (UR-CN-05).',s_ro:'Rolünüz için salt okunur.',
  s_lo:'Konfor bandı alt (°C)',s_hi:'Konfor bandı üst (°C)',s_co2:'CO₂ sınırı (ppm)',s_pm:'PM2.5 sınırı (µg/m³)',s_ovr:'Elle müdahale süresi (override)',
  o30:'30 dk',o60:'60 dk',o90:'90 dk',oblock:'Bir sonraki ders bloğuna kadar',s_faults:'Arıza senaryosunu uygula (planlı test arızaları)',s_seed:'Senaryo tohumu (rastgele üretecin başlangıç sayısı)',
  apply:'Uygula',applied:'Ayarlar uygulandı',restarted:'Hafta yeni senaryoyla yeniden başlatıldı',
@@ -1088,6 +1116,13 @@ tr:{
  r_pmhi:'PM2.5 {v} µg/m³, {l} µg/m³ üzerinde',r_pmlo:'PM2.5 10 dk boyunca 10 µg/m³ altında',r_win:'pencere 5 dk boyunca açık',r_winClosed:'pencere kapandı, oda dolu',
  r_heat:'oda {v} °C, ayar {sp} °C',r_cool:'oda {v} °C, {sp} °C’ye soğut',r_sched:'mesai programı 08:00–18:00',
  r_resume:'elle müdahale bitti, otomatik kontrol devam ediyor',r_ovr:'{u} tarafından elle ayar',r_none:'—',deferred:'{n} komut ertelendi',
+ r_occ:'Oda kullanıcısı · {r}',si_title:'Oturum aç',si_choose:'Kim olarak giriş yapacaksınız?',si_op_d:'EcoTwin’i yönetir: kontrol modu, sınırlar, simülasyon; şifre gerekir',
+ si_off:'Oda (ofis)',si_off_d:'Ofisin kullanıcısı; o ofisteki cihazlara müdahale eder',si_cls:'Derslik',si_cls_d:'Derslikteki öğretim üyesi; o derslikteki cihazlara müdahale eder',
+ si_view_d:'Her şeyi görür, hiçbir şeyi değiştirmez; şifre gerekmez',si_room:'Oda',si_pw:'Şifre',si_go:'Giriş yap',si_back:'Geri',si_cancel:'Vazgeç',si_bad:'Şifre yanlış.',si_ok:'{r} olarak giriş yapıldı',si_hint:'Demo şifresi',si_hints:'Demo şifreleri: Operatör <b>123</b> · Oda <b>oda</b> + numara (ör. <b>oda 1</b>), Bölüm Başkanı <b>başkan</b> · Derslik <b>derslik</b> + numara (ör. <b>derslik 1</b>) · İzleyici: şifre yok',opmode:'Operatör modu',
+ tab_rep:'Raporlar',tab_demo:'Demo / Değerlendirme',simbadge:'SİMÜLASYON · {s}×',simpaused:'SİMÜLASYON · duraklatıldı',simbadge_h:'Kat simüle ediliyor; hız Demo / Değerlendirme sayfasından ayarlanır',
+ d_title:'Demo ve değerlendirme',d_lede:'Bu sayfa bir binanın kullanacağı ikize değil, simüle kata ve EcoTwin’in değerlendirmesine aittir: simülasyonu çalıştırma, senaryo, referans çalıştırmayla karşılaştırma, doğrulama ve belirtimler.',
+ d_sim:'Simülasyon',d_cmp:'İkiz ve referans',d_ver:'Doğrulama',d_spec:'Belirtimler',d_run:'Simülasyonu çalıştır',d_ff:'Hızlı ileri sar (1–600× aralığı dışında)',
+ d_scen:'Senaryo',d_scen_l:'Yeni senaryo uygulanınca hafta yeniden başlar.',d_apply:'Uygula ve yeniden başlat',d_ro:'Simülasyonu yalnızca Operatör çalıştırabilir ve senaryoyu değiştirebilir.',
  legend_dev:'AC = klima · VU = havalandırma ünitesi · PU = hava temizleyici',
  k_out:'Dış hava',fcmade:'{t}’de yapıldı',hq_title:'Klima sağlığı',hq_sup:'üfleme (çıkan hava)',hq_ret:'dönüş (emilen hava)',hq_dp:'filtre Δp (basınç farkı)',hq_vib:'titreşim',
  al_mt_filter:'Filtre tıkalı: Δp {v} Pa',al_mt_vib:'Fan titreşimi {v} mm/s: yatak aşınması',al_mt_eff:'Düşük verim (COP {v}: harcanan elektrik başına verilen ısı): olası soğutucu kaybı',al_mt_fail:'Klima ısı vermiyor',
@@ -1121,8 +1156,9 @@ tr:{
   'UR-DA-06':['Makul olmayan örnekler modellerden dışlanır','tümü'],'UR-CN-06':['Klima durum değişiklikleri arası en az 10 dk','0 ihlal'],
   'UR-PF-05':['600 hızlandırmada bir simüle hafta','≤ 20 dk gerçek süre'],'UR-PF-07':['Kaydedilen telemetri örnekleri','≥ %99']}
 }};
-const ui={tab:'live',room:'c1',layer:'temp',lang:'tr',role:'operator',hRoom:'c1',hQ:'T',hRange:'r24',hBase:true,eDay:0,wi:{ac:'on',sp:21,vu:'cur'}};
+const ui={tab:'live',room:'c1',layer:'temp',lang:'tr',role:'viewer',hRoom:'c1',hQ:'T',hRange:'r24',hBase:false,eDay:0,demo:'sim',wi:{ac:'on',sp:21,vu:'cur'}};
 try{const s=JSON.parse(localStorage.getItem('ecotwin-ui2')||'{}');['tab','layer','lang','room'].forEach(k=>{if(s[k])ui[k]=s[k]})}catch(_){}
+if(ui.tab==='cmp')ui.tab='rep';if(ui.tab==='req'||ui.tab==='test')ui.tab='demo';
 function saveUI(){try{localStorage.setItem('ecotwin-ui2',JSON.stringify({tab:ui.tab,layer:ui.layer,lang:ui.lang,room:ui.room}))}catch(_){}}
 document.documentElement.lang=ui.lang;
 function t(k,p){let s=I18N[ui.lang][k];if(s==null)s=I18N.en[k];if(s==null)return k;if(p)s=s.replace(/\{(\w+)\}/g,(_,q)=>p[q]!=null?(typeof p[q]==='string'&&I18N[ui.lang][p[q]]?I18N[ui.lang][p[q]]:p[q]):'');return s}
@@ -1152,22 +1188,19 @@ function loop(now){if(dirty&&!ptrDown&&now-lastRender>250){lastRender=now;dirty=
 /* ---------------- roles ---------------- */
 const isOp=()=>ui.role==='operator';
 const canOverride=id=>canOverrideRole(ui.role,id);
-function userLabel(){return t('r_'+ui.role)}
+function roleLabel(r){if(r==='operator'||r==='viewer'||r==='occ_o2'||r==='occ_c1')return t('r_'+r);if(typeof r==='string'&&r.startsWith('occ:')&&RM[r.slice(4)])return t('r_occ',{r:rname(r.slice(4))});return String(r)}
+function userLabel(){return roleLabel(ui.role)}
 
 /* ---------------- header ---------------- */
 function renderHeader(){
+  document.documentElement.setAttribute('data-role',ui.role);
   document.getElementById('sub').textContent=t('sub');
   const op=isOp();
   document.getElementById('ctrls').innerHTML=`
-   <div class="field"><span class="lbl">${t('speed')}</span><div style="display:flex;gap:6px;flex-wrap:wrap">
-     <button class="btn pri" id="play" ${op&&twin.m<WEEK?'':'disabled'}>${running?t('pause'):t('run')}</button>
-     <select class="btn" id="speed" aria-label="${t('speed')}" ${op?'':'disabled'}>${SPEEDS.map(v=>`<option value="${v}" ${v===speed?'selected':''}>${v}×</option>`).join('')}</select>
-     <button class="btn" id="jh" ${op&&twin.m<WEEK?'':'disabled'}>${t('jh')}</button><button class="btn" id="jd" ${op&&twin.m<WEEK?'':'disabled'}>${t('jd')}</button>
-     <button class="btn" id="rst" ${op?'':'disabled'}>${t('reset')}</button></div></div>
    <div class="field"><span class="lbl">${t('mode')}</span><div class="seg" role="group" aria-label="${t('mode')}">${['manual','rule','pred'].map(k=>`<button data-mode="${k}" aria-pressed="${twin.mode===k}" ${op?'':'disabled'}>${t('m_'+k)}</button>`).join('')}</div></div>
-   <div class="field"><label class="lbl" for="role">${t('role')}</label><select class="btn" id="role">${['operator','occ_o2','occ_c1','viewer'].map(k=>`<option value="${k}" ${ui.role===k?'selected':''}>${t('r_'+k)}</option>`).join('')}</select></div>
+   <div class="field"><span class="lbl">${t('role')}</span><button class="btn" id="signin" aria-haspopup="dialog">${esc(roleLabel(ui.role))} ▾</button></div>
    <div class="field"><span class="lbl">${t('lang')}</span><div class="seg"><button data-lang="en" aria-pressed="${ui.lang==='en'}">EN</button><button data-lang="tr" aria-pressed="${ui.lang==='tr'}">TR</button></div></div>`;
-  document.getElementById('tabs').innerHTML=['live','hist','energy','cmp','req','test','set'].map(k=>`<button role="tab" data-tab="${k}" aria-selected="${ui.tab===k}">${t('tab_'+k)}</button>`).join('');
+  document.getElementById('tabs').innerHTML=['live','hist','energy','rep','set','demo'].map(k=>`<button role="tab" data-tab="${k}" aria-selected="${ui.tab===k}">${t('tab_'+k)}</button>`).join('');
   document.getElementById('foot').textContent=t('foot');
   renderClock();
 }
@@ -1176,7 +1209,7 @@ function opState(){if(twin.m>=WEEK)return'shutdown';if(twin.m<=START_M+1)return'
 function renderClock(){
   document.getElementById('clock').textContent=fullStamp(Math.min(twin.m,WEEK-1));
   const s=opState(),cls={init:'idle',normal:'ok',alerting:'warn',degraded:'crit',shutdown:'idle'}[s];
-  document.getElementById('clocksub').innerHTML=`<span class="pill ${cls}" title="${esc(t('st_h_'+s))}">${t('st_'+s)}</span> ${esc(t('week')+' · '+(twin.m>=WEEK?t('done'):running?t('running',{s:speed}):t('paused'))+' · '+t('m_'+twin.mode))}`;
+  document.getElementById('clocksub').innerHTML=`<span class="pill ${cls}" title="${esc(t('st_h_'+s))}">${t('st_'+s)}</span> ${isOp()?`<span class="pill acc">${t('opmode')}</span> `:''}<span class="pill warn" title="${esc(t('simbadge_h'))}">${running&&twin.m<WEEK?t('simbadge',{s:speed}):t('simpaused')}</span> ${esc(t('week')+(twin.m>=WEEK?' · '+t('done'):'')+' · '+t('m_'+twin.mode))}`;
 }
 document.getElementById('ctrls').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;
@@ -1251,7 +1284,7 @@ function qColor(k,v,id){
   if(k==='PM')return v<10?'var(--ok)':v<Lr.pm?'var(--warn)':'var(--crit)';
   return'var(--line)';
 }
-function whyText(w){const p=Object.assign({},w[1]);if(p.u)p.u=p.u;return t(w[0],p)}
+function whyText(w){const p=Object.assign({},w[1]);if(typeof p.u==='string'&&p.u.startsWith('r_'))p.u=roleLabel(p.u.slice(2));return t(w[0],p)}
 function valText(act,v){if(!v)return'';if(v.on===false)return t('standby');if(v.on===true)return t('on')+(v.sp!=null?' · '+v.sp+' °C':'');if(v.sp!=null)return t('sp',{v:v.sp});return''}
 function predStrip(x){
   const e=twin.est[x.id],m=twin.m,bars=[];
@@ -1299,7 +1332,6 @@ function detailHTML(){
   if(!can)h+=`<p class="muted" style="font-size:13px;margin:8px 0 0">${t(isOp()?'nopriv_op':'nopriv')}</p>`;
   const last=twin.log.find(l=>l.room===x.id);
   h+=`<div class="reason"><span class="lbl">${t('latest')}</span>${last?`<span class="mono" style="font-size:12.5px">${stamp(last.m)}</span> · ${actName(last.act)}${last.val?' → '+esc(valText(last.act,last.val)):''}: ${esc(whyText(last.why))}`:t('nodec')}</div>`;
-  if(ui.role.startsWith('occ')&&can)h+=`<div style="margin-top:12px"><div class="lbl">${t('vote')}</div><div class="votes"><button class="btn sm" data-vote="cold">${t('v_cold')}</button><button class="btn sm" data-vote="fine">${t('v_fine')}</button><button class="btn sm" data-vote="warm">${t('v_warm')}</button></div></div>`;
   return h;
 }
 function kpisHTML(){
@@ -1309,7 +1341,7 @@ function kpisHTML(){
    <div class="kpi"><div class="lbl">${t('k_occ')}</div><div class="v">${occN}<small> / ${ROOMS.length}</small></div></div>
    <div class="kpi"><div class="lbl">${t('k_cards')}</div><div class="v">${twin.cardsToday.student||0}<small> ${t('stud')}</small> ${twin.cardsToday.professor||0}<small> ${t('prof')}</small></div></div>
    <div class="kpi"><div class="lbl">${t('k_power')}</div><div class="v">${(twin.pw/1000).toFixed(2)}<small> kW</small></div></div>
-   <div class="kpi"><div class="lbl">${t('k_today')}</div><div class="v">${dayE(twin).toFixed(1)}<small> kWh</small></div><div class="muted" style="font-size:12px">${t('baserun')}: ${dayE(base).toFixed(1)} kWh</div></div>
+   <div class="kpi"><div class="lbl">${t('k_today')}</div><div class="v">${dayE(twin).toFixed(1)}<small> kWh</small></div></div>
    <div class="kpi"><div class="lbl">${t('k_out')}</div><div class="v">${twin.outdoor?twin.outdoor.v.toFixed(1):'—'}<small> °C</small></div></div>
    <div class="kpi"><div class="lbl">${t('k_alerts')}</div><div class="v" style="color:${act?'var(--crit)':'inherit'}">${act}</div></div></div>`;
 }
@@ -1325,7 +1357,7 @@ function logHTML(){
 }
 function auditHTML(){
   if(!twin.audit.length)return`<div class="empty">${t('noaudit')}</div>`;
-  return`<ul class="list">`+twin.audit.slice(0,40).map(l=>`<li><span class="tm">${stamp(l.m)}</span><span><b>${esc(rname(l.room))}</b> · ${l.kind==='start'?esc(t('ovr_start',{u:t('r_'+l.user),a:actName(l.act),v:valText(l.act,l.val)})):esc(t('ovr_end',{a:actName(l.act)}))}</span></li>`).join('')+`</ul>`;
+  return`<ul class="list">`+twin.audit.slice(0,40).map(l=>`<li><span class="tm">${stamp(l.m)}</span><span><b>${esc(rname(l.room))}</b> · ${l.kind==='start'?esc(t('ovr_start',{u:roleLabel(l.user),a:actName(l.act),v:valText(l.act,l.val)})):esc(t('ovr_end',{a:actName(l.act)}))}</span></li>`).join('')+`</ul>`;
 }
 function legendHTML(){
   const m={temp:[['var(--cold)',.4],['var(--ok)',.25],['var(--warm)',.4],'legend_t'],co2:[['var(--ok)',.25],['var(--warn)',.35],['var(--crit)',.45],'legend_c'],pm:[['var(--ok)',.25],['var(--warn)',.35],['var(--crit)',.45],'legend_p'],occ:[['var(--accent)',.15],['var(--accent)',.35],['var(--accent)',.55],'legend_o']}[ui.layer];
@@ -1344,7 +1376,7 @@ function renderLive(){
     document.getElementById('log').innerHTML=logHTML();
     document.getElementById('audit').innerHTML=auditHTML();
     document.getElementById('legend').innerHTML=legendHTML();
-  }else if(ui.tab==='cmp'||ui.tab==='req'||ui.tab==='energy'||ui.tab==='hist'){
+  }else if(ui.tab==='rep'||ui.tab==='energy'||ui.tab==='hist'||(ui.tab==='demo'&&ui.demo==='cmp')){
     if(performance.now()-(renderLive.slow||0)>1200){renderLive.slow=performance.now();renderMain()}
   }
 }
@@ -1394,7 +1426,7 @@ function histHTML(){
     <div class="field"><label class="lbl" for="hRoom">${t('room')}</label><select class="btn" id="hRoom">${ROOMS.map(x=>`<option value="${x.id}" ${ui.hRoom===x.id?'selected':''}>${esc(rname(x.id))}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl" for="hQ">${t('quantity')}</label><select class="btn" id="hQ">${['T','RH','CO2','PM'].map(k=>`<option value="${k}" ${ui.hQ===k?'selected':''}>${t('q_'+k)}</option>`).join('')}</select></div>
     <div class="field"><span class="lbl">${t('range')}</span><div class="seg">${['r6','r24','rw'].map(k=>`<button data-range="${k}" aria-pressed="${ui.hRange===k}">${t(k)}</button>`).join('')}</div></div>
-    ${Q.b?`<label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="hBase" ${ui.hBase?'checked':''}> ${t('showbase')}</label>`:''}</div>`;
+    </div>`;
   if(!cnt)return`<h1 class="page">${t('h_title')}</h1><p class="lede">${t('h_lede')}</p><section class="panel">${ctl}<div class="empty">${t('nohist')}</div></section>`;
   if(Q.band){lo=Math.min(lo,Q.band[0]-0.5);hi=Math.max(hi,Q.band[1]+0.5)}
   if(Q.lim){hi=Math.max(hi,Q.lim[0]*1.1);lo=Math.min(lo,0)}
@@ -1414,15 +1446,15 @@ function energyHTML(){
   const d=ui.eDay;
   const chips=`<div class="daychips">${t('days').map((n,i)=>`<button class="btn sm" data-eday="${i}" aria-pressed="${i===d}" ${i>maxD?'disabled':''} style="${i===d?'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)':''}">${n} ${19+i}</button>`).join('')}</div>`;
   const rows=ROOMS.map(x=>{const e=twin.eDay[d][x.id].map(v=>v/1000),b=base.eDay[d][x.id].reduce((p,q)=>p+q,0)/1000;return{x,e,tot:e.reduce((p,q)=>p+q,0),b}});
-  const max=Math.max(0.1,...rows.map(r=>Math.max(r.tot,r.b)));
+  const max=Math.max(0.1,...rows.map(r=>r.tot));
   const cols=['var(--c-ac)','var(--c-vu)','var(--c-pu)'];
   const tt=rows.reduce((s,r)=>s+r.tot,0),bt=rows.reduce((s,r)=>s+r.b,0);
-  const bars=rows.map(r=>`<div class="bar"><span>${esc(rname(r.x.id))}</span><div class="trk">${r.e.map((v,i)=>`<span style="width:${100*v/max}%;background:${cols[i]}" title="${actName(ACTS[i])}: ${v.toFixed(2)} kWh"></span>`).join('')}<i class="tick" style="left:calc(${Math.min(99.5,100*r.b/max)}% - 1px)"></i></div><span class="val">${r.tot.toFixed(2)} kWh</span></div>`).join('');
-  const table=`<div class="tbl"><table><thead><tr><th>${t('room')}</th>${ACTS.map(a=>`<th class="num">${actName(a)}</th>`).join('')}<th class="num">${t('twinrun')}</th><th class="num">${t('baserun')}</th><th class="num">${t('saving')}</th></tr></thead><tbody>
-   ${rows.map(r=>`<tr><td>${esc(rname(r.x.id))}</td>${r.e.map(v=>`<td class="num">${v.toFixed(2)}</td>`).join('')}<td class="num"><b>${r.tot.toFixed(2)}</b></td><td class="num">${r.b.toFixed(2)}</td><td class="num">${r.b>0?(100*(1-r.tot/r.b)).toFixed(0)+' %':'—'}</td></tr>`).join('')}
-   <tr><td><b>${t('total')}</b></td>${ACTS.map((a,i)=>`<td class="num">${rows.reduce((s,r)=>s+r.e[i],0).toFixed(2)}</td>`).join('')}<td class="num"><b>${tt.toFixed(2)}</b></td><td class="num">${bt.toFixed(2)}</td><td class="num">${bt>0?(100*(1-tt/bt)).toFixed(0)+' %':'—'}</td></tr></tbody></table></div>`;
+  const bars=rows.map(r=>`<div class="bar"><span>${esc(rname(r.x.id))}</span><div class="trk">${r.e.map((v,i)=>`<span style="width:${100*v/max}%;background:${cols[i]}" title="${actName(ACTS[i])}: ${v.toFixed(2)} kWh"></span>`).join('')}</div><span class="val">${r.tot.toFixed(2)} kWh</span></div>`).join('');
+  const table=`<div class="tbl"><table><thead><tr><th>${t('room')}</th>${ACTS.map(a=>`<th class="num">${actName(a)}</th>`).join('')}<th class="num">${t('total')}</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td>${esc(rname(r.x.id))}</td>${r.e.map(v=>`<td class="num">${v.toFixed(2)}</td>`).join('')}<td class="num"><b>${r.tot.toFixed(2)}</b></td></tr>`).join('')}
+   <tr><td><b>${t('total')}</b></td>${ACTS.map((a,i)=>`<td class="num">${rows.reduce((s,r)=>s+r.e[i],0).toFixed(2)}</td>`).join('')}<td class="num"><b>${tt.toFixed(2)}</b></td></tr></tbody></table></div>`;
   return`<h1 class="page">${t('e_title')}</h1><p class="lede">${t('e_lede')}</p><section class="panel"><div class="toolbar">${chips}</div>
-   <div class="legend" style="margin:0 0 12px">${ACTS.map((a,i)=>`<span><i style="background:${cols[i]}"></i>${actName(a)}</span>`).join('')}<span><i style="background:var(--c-base)"></i>${t('baserun')}</span></div>
+   <div class="legend" style="margin:0 0 12px">${ACTS.map((a,i)=>`<span><i style="background:${cols[i]}"></i>${actName(a)}</span>`).join('')}</div>
    <div class="bars">${bars}</div><div style="margin-top:16px">${table}</div><p class="muted" style="font-size:13px;margin:10px 0 0">kWh · ${t('days')[d]} ${19+d} ${t('mon')}${d===dOf(twin.m-1)&&twin.m<WEEK?' · '+hm(twin.m)+' →':''}</p></section>`;
 }
 
@@ -1486,33 +1518,18 @@ function setHTML(){
    <div class="field"><label class="lbl" for="s-co2">${t('s_co2')}</label><input id="s-co2" type="number" step="50" value="${S.co2}" ${dis}></div>
    <div class="field"><label class="lbl" for="s-pm">${t('s_pm')}</label><input id="s-pm" type="number" step="1" value="${S.pm}" ${dis}></div>
    <div class="field"><label class="lbl" for="s-ovr">${t('s_ovr')}</label><select id="s-ovr" ${dis}>${[['30','o30'],['60','o60'],['90','o90'],['block','oblock']].map(([v,k])=>`<option value="${v}" ${String(S.ovr)===v?'selected':''}>${t(k)}</option>`).join('')}</select></div>
-   <div class="field"><label class="lbl" for="s-vu">${t('s_vu')}</label><input id="s-vu" type="number" step="50" min="100" value="${S.vuFlow}" ${dis}></div>
-   <div class="field"><label class="lbl" for="s-off">${t('s_off')}</label><input id="s-off" type="number" min="1" max="20" step="1" value="${nOff()}" ${dis}></div>
-   <div class="field"><label class="lbl" for="s-seed">${t('s_seed')}</label><input id="s-seed" type="number" value="${S.seed}" ${dis}></div>
-   <label class="field chk"><input id="s-faults" type="checkbox" ${S.faults?'checked':''} ${dis}> ${t('s_faults')}</label>
   </div>
   <h2 style="margin-top:18px">${t('s_rooms')}</h2><p class="muted" style="font-size:13px;margin:-4px 0 8px">${t('s_rooms_l')}</p>
   <div class="tbl"><table><thead><tr><th>${t('room')}</th><th class="num">${t('s_lo')}</th><th class="num">${t('s_hi')}</th><th class="num">${t('s_co2')}</th><th class="num">${t('s_pm')}</th></tr></thead><tbody>${ROOMS.map(x=>{const o=(S.room&&S.room[x.id])||{};return`<tr><td>${esc(rname(x.id))}</td>${['lo','hi','co2','pm'].map(k=>`<td class="num"><input id="lim-${x.id}-${k}" type="number" step="${k==='lo'||k==='hi'?0.5:k==='co2'?50:1}" value="${o[k]!=null?o[k]:''}" placeholder="${S[k]}" aria-label="${esc(rname(x.id))} ${k}" style="width:90px" ${dis}></td>`).join('')}</tr>`}).join('')}</tbody></table></div>
-  <div id="s-err" class="err" hidden></div><div style="margin-top:14px"><button class="btn pri" type="submit" ${dis}>${t('apply')}</button></div></form></section>
-  <section class="panel" style="margin-top:16px"><h2>${t('s_sens')}</h2><div class="tbl"><table><thead><tr><th>${t('s_sensor')}</th><th>${t('quantity')}</th><th>${t('s_range')}</th><th>${t('s_acc')}</th><th>${t('s_res')}</th></tr></thead><tbody>
-   <tr><td>Sensirion SHT40</td><td>${t('q_T')}</td><td class="mono">−40…125 °C</td><td class="mono">±0.2 °C</td><td class="mono">0.1 °C</td></tr>
-   <tr><td>Sensirion SHT40</td><td>${t('q_RH')}</td><td class="mono">0…100 %RH</td><td class="mono">±1.8 %RH</td><td class="mono">0.1 %RH</td></tr>
-   <tr><td>Sensirion SCD41</td><td>${t('q_CO2')}</td><td class="mono">400…5000 ppm</td><td class="mono">±(50 ppm + 2.5 %)</td><td class="mono">1 ppm</td></tr>
-   <tr><td>Sensirion SPS30</td><td>${t('q_PM')}</td><td class="mono">0…1000 µg/m³</td><td class="mono">±10 µg/m³</td><td class="mono">0.1 µg/m³</td></tr></tbody></table></div>
-   <p class="muted" style="font-size:13px;margin:8px 0 0">${t('s_sensnote')}</p></section>
-  <section class="panel" style="margin-top:16px"><h2>${t('s_acts')}</h2><div class="tbl"><table><thead><tr><th>${t('s_actuator')}</th><th>${t('room')}</th><th>${t('s_params')}</th></tr></thead><tbody>
-   <tr><td>${t('a_ac')}</td><td>${t('s_all')}</td><td>${t('s_acp')}</td></tr>
-   <tr><td>${t('a_vu')}</td><td>${t('s_cls')}</td><td>${t('s_vup',{f:S.vuFlow})}</td></tr>
-   <tr><td>${t('a_pu')}</td><td>${t('s_all')}</td><td>${t('s_pup')}</td></tr></tbody></table></div></section>
-  <section class="panel" style="margin-top:16px"><h2>${t('s_faultlist')}</h2><ul class="list" style="max-height:none">${['f_stuck','f_spike','f_off','f_loss','f_filter','f_bearing','f_refrig','f_acfail'].map(k=>`<li><span class="tm">${S.faults?'●':'○'}</span><span>${t(k)}</span></li>`).join('')}</ul></section>`;
+  <div id="s-err" class="err" hidden></div><div style="margin-top:14px"><button class="btn pri" type="submit" ${dis}>${t('apply')}</button></div></form></section>`;
 }
 
 /* ---------------- shell ---------------- */
 function renderMain(){
   const el=document.getElementById('main');
   if(ui.tab==='live'){el.innerHTML=liveHTML();dirty=true;lastRender=0;renderLiveNow()}
-  else el.innerHTML={hist:histHTML,energy:energyHTML,cmp:cmpHTML,req:reqHTML,test:testHTML,set:setHTML}[ui.tab]();
-  if(ui.tab==='test'&&!TST.started)setTimeout(runAllTests,80);
+  else el.innerHTML={hist:histHTML,energy:energyHTML,rep:cmpHTML,set:setHTML,demo:demoHTML}[ui.tab]();
+  if(ui.tab==='demo'&&ui.demo==='ver'&&!TST.started)setTimeout(runAllTests,80);
 }
 function renderLiveNow(){const keep=ui.tab;ui.tab='live';const f=document.getElementById('floor');if(f){f.innerHTML=floorSVG();document.getElementById('kpis').innerHTML=kpisHTML();document.getElementById('detail').innerHTML=detailHTML();paintTopView();document.getElementById('whatif').innerHTML=whatifHTML();document.getElementById('alerts').innerHTML=alertsHTML();document.getElementById('log').innerHTML=logHTML();document.getElementById('audit').innerHTML=auditHTML();document.getElementById('legend').innerHTML=legendHTML()}ui.tab=keep}
 // What-if request to the RoomForecaster (SDD Table 6): forecasts only, the devices are not changed
@@ -1561,15 +1578,16 @@ main.addEventListener('change',e=>{
 });
 main.addEventListener('submit',e=>{
   e.preventDefault();if(!isOp())return;
+  if(e.target.id==='dform'){demoSubmit();return}
   const v=k=>document.getElementById(k).value,err=document.getElementById('s-err');
-  const lo=+v('s-lo'),hi=+v('s-hi'),co2=+v('s-co2'),pm=+v('s-pm'),vuFlow=+v('s-vu'),seed=Math.floor(+v('s-seed'))||4319,faults=document.getElementById('s-faults').checked,ovr=v('s-ovr');
+  const lo=+v('s-lo'),hi=+v('s-hi'),co2=+v('s-co2'),pm=+v('s-pm'),vuFlow=S.vuFlow,seed=S.seed,faults=S.faults,ovr=v('s-ovr');
   if(!(lo>=18&&hi<=26&&lo<hi)){err.textContent=t('e_band');err.hidden=false;return}
   if(!(co2>0&&pm>0&&vuFlow>=100)){err.textContent=t('e_lim');err.hidden=false;return}
   const room={};let bad=false;
   ROOMS.forEach(x=>{const o={};['lo','hi','co2','pm'].forEach(k=>{const el=document.getElementById('lim-'+x.id+'-'+k);if(el&&el.value!==''){const n=+el.value;if(!isFinite(n))bad=true;o[k]=n}});
     const Lr=Object.assign({lo,hi,co2,pm},o);if(!(Lr.lo>=18&&Lr.hi<=26&&Lr.lo<Lr.hi&&Lr.co2>0&&Lr.pm>0))bad=true;if(Object.keys(o).length)room[x.id]=o});
   if(bad){err.textContent=t('e_room');err.hidden=false;return}
-  const offN=clamp(Math.round(+v('s-off'))||nOff(),1,20);
+  const offN=nOff();
   S.room=room;
   if(offN!==nOff()){setOffices(offN);if(!RM[ui.room])ui.room='c1';if(!RM[ui.hRoom])ui.hRoom='c1'}
   const restart=seed!==S.seed||faults!==S.faults||vuFlow!==S.vuFlow||ROOMS.length!==twin.st.__n;
@@ -1729,9 +1747,9 @@ async function runAllTests(){
   TST.running=false;TST.cur=null;TST.at=new Date().toLocaleTimeString(ui.lang==='tr'?'tr-TR':'en-GB',{hour:'2-digit',minute:'2-digit'});paintTests();
 }
 function paintTests(light){
-  if(ui.tab!=='test')return;
+  if(!(ui.tab==='demo'&&ui.demo==='ver'))return;
   if(light){const el=document.getElementById('tprog');if(el){el.textContent=TST.cur?TST.cur+' · '+TST.prog:'';return}}
-  document.getElementById('main').innerHTML=testHTML();
+  document.getElementById('main').innerHTML=demoHTML();
 }
 function testHTML(){
   const all=TS_ORDER.map(id=>TST.res[id]).filter(Boolean).flatMap(r=>r.checks);
@@ -1753,9 +1771,125 @@ function testHTML(){
 }
 document.getElementById('main').addEventListener('click',e=>{if(e.target.closest('[data-runtests]'))runAllTests()});
 
+/* ---------------- demo / evaluation ---------------- */
+function specHTML(){
+  return`<section class="panel" style="margin-top:16px"><h2>${t('s_sens')}</h2><div class="tbl"><table><thead><tr><th>${t('s_sensor')}</th><th>${t('quantity')}</th><th>${t('s_range')}</th><th>${t('s_acc')}</th><th>${t('s_res')}</th></tr></thead><tbody>
+   <tr><td>Sensirion SHT40</td><td>${t('q_T')}</td><td class="mono">−40…125 °C</td><td class="mono">±0.2 °C</td><td class="mono">0.1 °C</td></tr>
+   <tr><td>Sensirion SHT40</td><td>${t('q_RH')}</td><td class="mono">0…100 %RH</td><td class="mono">±1.8 %RH</td><td class="mono">0.1 %RH</td></tr>
+   <tr><td>Sensirion SCD41</td><td>${t('q_CO2')}</td><td class="mono">400…5000 ppm</td><td class="mono">±(50 ppm + 2.5 %)</td><td class="mono">1 ppm</td></tr>
+   <tr><td>Sensirion SPS30</td><td>${t('q_PM')}</td><td class="mono">0…1000 µg/m³</td><td class="mono">±10 µg/m³</td><td class="mono">0.1 µg/m³</td></tr></tbody></table></div>
+   <p class="muted" style="font-size:13px;margin:8px 0 0">${t('s_sensnote')}</p></section>
+  <section class="panel" style="margin-top:16px"><h2>${t('s_acts')}</h2><div class="tbl"><table><thead><tr><th>${t('s_actuator')}</th><th>${t('room')}</th><th>${t('s_params')}</th></tr></thead><tbody>
+   <tr><td>${t('a_ac')}</td><td>${t('s_all')}</td><td>${t('s_acp')}</td></tr>
+   <tr><td>${t('a_vu')}</td><td>${t('s_cls')}</td><td>${t('s_vup',{f:S.vuFlow})}</td></tr>
+   <tr><td>${t('a_pu')}</td><td>${t('s_all')}</td><td>${t('s_pup')}</td></tr></tbody></table></div></section>
+  <section class="panel" style="margin-top:16px"><h2>${t('s_faultlist')}</h2><ul class="list" style="max-height:none">${['f_stuck','f_spike','f_off','f_loss','f_filter','f_bearing','f_refrig','f_acfail'].map(k=>`<li><span class="tm">${S.faults?'●':'○'}</span><span>${t(k)}</span></li>`).join('')}</ul></section>`;
+}
+function demoSimHTML(){
+  const op=isOp(),dis=op?'':'disabled',end=twin.m>=WEEK;
+  return`<section class="panel"><h2>${t('d_run')}</h2><div class="toolbar" style="align-items:flex-end">
+   <div class="field"><span class="lbl">${t('speed')}</span><div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button class="btn pri" data-sim="play" ${op&&!end?'':'disabled'}>${running?t('pause'):t('run')}</button>
+    <select class="btn" id="d-speed" aria-label="${t('speed')}" ${dis}>${SPEEDS.map(v=>`<option value="${v}" ${v===speed?'selected':''}>${v}×</option>`).join('')}</select>
+    <button class="btn" data-sim="rst" ${dis}>${t('reset')}</button></div></div>
+   <div class="field"><span class="lbl">${t('d_ff')}</span><div style="display:flex;gap:6px"><button class="btn" data-sim="jh" ${op&&!end?'':'disabled'}>${t('jh')}</button><button class="btn" data-sim="jd" ${op&&!end?'':'disabled'}>${t('jd')}</button></div></div>
+  </div>${op?'':`<p class="muted" style="font-size:13px;margin:8px 0 0">${t('d_ro')}</p>`}</section>
+  <section class="panel" style="margin-top:16px"><h2>${t('d_scen')}</h2><p class="muted" style="font-size:13px;margin:-4px 0 10px">${t('d_scen_l')}</p><form id="dform" novalidate><div class="form">
+   <div class="field"><label class="lbl" for="d-vu">${t('s_vu')}</label><input id="d-vu" type="number" step="50" min="100" value="${S.vuFlow}" ${dis}></div>
+   <div class="field"><label class="lbl" for="d-off">${t('s_off')}</label><input id="d-off" type="number" min="1" max="20" step="1" value="${nOff()}" ${dis}></div>
+   <div class="field"><label class="lbl" for="d-seed">${t('s_seed')}</label><input id="d-seed" type="number" value="${S.seed}" ${dis}></div>
+   <label class="field chk"><input id="d-faults" type="checkbox" ${S.faults?'checked':''} ${dis}> ${t('s_faults')}</label>
+  </div><div id="d-err" class="err" hidden></div><div style="margin-top:14px"><button class="btn pri" type="submit" ${dis}>${t('d_apply')}</button></div></form></section>`;
+}
+function demoHTML(){
+  const sub=ui.demo||'sim';
+  let h=`<h1 class="page">${t('d_title')}</h1><p class="lede">${t('d_lede')}</p><div class="seg" role="tablist" style="margin-bottom:16px;flex-wrap:wrap">${['sim','cmp','ver','spec'].map(k=>`<button data-demo="${k}" aria-pressed="${sub===k}">${t('d_'+k)}</button>`).join('')}</div>`;
+  if(sub==='sim')h+=demoSimHTML();else if(sub==='cmp')h+=cmpHTML();else if(sub==='ver')h+=reqHTML()+'<div style="height:24px"></div>'+testHTML();else h+=specHTML();
+  return h;
+}
+function simAction(a){
+  if(!isOp())return;
+  if(a==='play'){if(twin.m<WEEK)running=!running}
+  else if(a==='jh')advance(60);
+  else if(a==='jd')advance(DAY);
+  else if(a==='rst'){running=false;boot(START_M);ui.eDay=0}
+  renderAll();
+}
+function demoSubmit(){
+  const g=id=>document.getElementById(id),err=g('d-err');
+  const vu=+g('d-vu').value,seed=Math.floor(+g('d-seed').value)||4319,faults=g('d-faults').checked,offN=clamp(Math.round(+g('d-off').value)||nOff(),1,20);
+  if(!(vu>=100)){err.textContent=t('e_lim');err.hidden=false;return}
+  if(offN!==nOff()){setOffices(offN);if(!RM[ui.room])ui.room='c1';if(!RM[ui.hRoom])ui.hRoom='c1'}
+  Object.assign(S,{vuFlow:vu,seed,faults});running=false;boot(START_M);ui.eDay=0;toast(t('restarted'));renderAll();
+}
+main.addEventListener('click',e=>{
+  const b=e.target.closest('[data-demo],[data-sim]');if(!b||b.disabled)return;
+  if(b.dataset.demo){ui.demo=b.dataset.demo;renderMain();if(ui.demo==='ver'&&!TST.started)setTimeout(runAllTests,80)}
+  else simAction(b.dataset.sim);
+});
+main.addEventListener('change',e=>{if(e.target.id==='d-speed'){speed=+e.target.value;renderClock()}});
+
+/* ---------------- sign-in ---------------- */
+const SI={open:false,step:'choose',kind:null,err:''};
+function siNorm(v){return String(v||'').toLocaleLowerCase('tr').replace(/\s+/g,'')}
+function siPassword(kind,id){
+  if(kind==='op')return '123';
+  if(id==='head')return 'başkan';
+  return siNorm((kind==='cls'?'derslik':'oda')+RM[id].name.tr.replace(/^\D+/,''));
+}
+function siShow(kind,id){if(kind==='op')return '123';if(!id||!RM[id])return '';if(id==='head')return 'başkan';return (kind==='cls'?'derslik ':'oda ')+RM[id].name.tr.replace(/^\D+/,'')}
+function siHTML(){
+  if(SI.step==='choose')return`<div class="si" role="dialog" aria-modal="true" aria-labelledby="si-t"><h2 id="si-t">${t('si_title')}</h2><p class="muted" style="margin:0">${t('si_choose')}</p><p class="si-hint">${t('si_hints')}</p>
+   <div class="opts">
+    <button class="opt" data-si="op"><b>${t('r_operator')}</b><span>${t('si_op_d')}</span></button>
+    <button class="opt" data-si="off"><b>${t('si_off')}</b><span>${t('si_off_d')}</span></button>
+    <button class="opt" data-si="cls"><b>${t('si_cls')}</b><span>${t('si_cls_d')}</span></button>
+    <button class="opt" data-si="view"><b>${t('r_viewer')}</b><span>${t('si_view_d')}</span></button>
+   </div>${SI.canClose?`<div class="row" style="margin-top:14px"><span></span><button class="btn" data-si="close">${t('si_cancel')}</button></div>`:''}</div>`;
+  const rooms=SI.kind==='cls'?ROOMS.filter(x=>x.type==='class'):SI.kind==='off'?ROOMS.filter(x=>x.type!=='class'):[];
+  const title=SI.kind==='op'?t('r_operator'):SI.kind==='cls'?t('si_cls'):t('si_off');
+  return`<div class="si" role="dialog" aria-modal="true" aria-labelledby="si-t"><h2 id="si-t">${t('si_title')} · ${esc(title)}</h2><p class="si-hint" id="si-hint">${t('si_hint')}: <b>${esc(siShow(SI.kind,SI.room))}</b></p>
+   <form id="si-form" novalidate>
+    ${rooms.length?`<div class="field"><label class="lbl" for="si-room">${t('si_room')}</label><select id="si-room">${rooms.map(x=>`<option value="${x.id}" ${x.id===SI.room?'selected':''}>${esc(rname(x.id))}</option>`).join('')}</select></div>`:''}
+    <div class="field"><label class="lbl" for="si-pw">${t('si_pw')}</label><input id="si-pw" type="password" autocomplete="off"></div>
+    ${SI.err?`<div class="err" role="alert">${t('si_bad')}</div>`:''}
+    <div class="row"><button class="btn" type="button" data-si="back">${t('si_back')}</button><button class="btn pri" type="submit">${t('si_go')}</button></div>
+   </form></div>`;
+}
+function siRender(){
+  let el=document.getElementById('si-back');
+  if(!SI.open){if(el)el.remove();return}
+  if(!el){el=document.createElement('div');el.id='si-back';el.className='si-back';document.body.appendChild(el);
+    el.addEventListener('click',siClick);el.addEventListener('submit',siSubmit);el.addEventListener('change',e=>{if(e.target.id==='si-room'){SI.room=e.target.value;const h=document.getElementById('si-hint');if(h)h.innerHTML=t('si_hint')+': <b>'+esc(siShow(SI.kind,SI.room))+'</b>'}});el.addEventListener('keydown',e=>{if(e.key==='Escape'&&SI.canClose){SI.open=false;siRender()}})}
+  el.innerHTML=siHTML();
+  const f=el.querySelector('#si-pw')||el.querySelector('.opt');if(f)f.focus();
+}
+function siOpen(canClose){Object.assign(SI,{open:true,step:'choose',kind:null,err:'',canClose:!!canClose});siRender()}
+function siLogin(role,room){
+  ui.role=role;if(room){ui.room=room;ui.hRoom=room}
+  SI.open=false;siRender();renderAll();toast(t('si_ok',{r:roleLabel(role)}));
+}
+function siClick(e){
+  const b=e.target.closest('[data-si]');if(!b)return;
+  const k=b.dataset.si;
+  if(k==='close'){SI.open=false;siRender();return}
+  if(k==='back'){SI.step='choose';SI.err='';siRender();return}
+  if(k==='view'){siLogin('viewer');return}
+  SI.kind=k;SI.step='pw';SI.err='';SI.room=k==='cls'?'c1':k==='off'?offId(1):null;siRender();
+}
+function siSubmit(e){
+  e.preventDefault();
+  const pw=siNorm(document.getElementById('si-pw').value),sel=document.getElementById('si-room'),room=sel?sel.value:null;
+  if(room)SI.room=room;
+  if(pw!==siNorm(siPassword(SI.kind,room))){SI.err='bad';siRender();return}
+  siLogin(SI.kind==='op'?'operator':'occ:'+room,room);
+}
+document.addEventListener('click',e=>{if(e.target.closest('#signin'))siOpen(true)});
+
 boot(580);
 renderAll();
 requestAnimationFrame(loop);
+siOpen(false);
 </script>
 
 </body>
