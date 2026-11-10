@@ -292,3 +292,66 @@ def test_occupancy_runner_estimates_the_newest_step_beside_the_lockstep():
         assert runner.latest(RUN) == (7, {"classroom-1": "unoccupied"})
     finally:
         runner.stop()
+
+
+# ---------------------------------------------------------------- failures inside a step
+
+def test_database_failure_acknowledges_with_zero_and_degrades():
+    service, bus, store = make_service(FakeEstimator("occupied"))
+
+    def broken(*_):
+        raise RuntimeError("database down")
+
+    store.write_step = broken
+    feed(service, step_messages(0, MessageIds(), [room_frame(co2=1100)]))
+    assert service.degraded and bus.commands() == []
+    assert bus.acks() == [{"schema_version": 1, "run_id": RUN, "message_id": "a-0000000", "step": 0,
+                           "commands_sent": 0}]
+
+
+def test_commands_that_cannot_be_stored_are_not_sent():
+    service, bus, store = make_service(FakeEstimator("occupied"))
+
+    def broken(rows):
+        if rows:
+            raise RuntimeError("database down")
+
+    store.add_commands = broken
+    feed(service, step_messages(0, MessageIds(), [room_frame(co2=1100)]))
+    assert bus.commands() == [] and bus.acks()[-1]["commands_sent"] == 0
+    assert service.dispatcher.pending == {}
+
+
+def test_a_dead_estimator_does_not_stop_the_lockstep():
+    class Dead:
+        skipped = 0
+
+        def submit(self, *_):
+            raise RuntimeError("process pool broken")
+
+        def latest(self, _):
+            return None, {}
+
+    bus, store = FakeBus(), FakeStore()
+    service = TwinService(bus, store, REPO / "data", occupancy_runner=Dead())
+    service._activate(RUN, "mock-w46", 600)
+    feed(service, step_messages(0, MessageIds(), [room_frame(co2=1100)]))
+    assert bus.acks()[-1]["step"] == 0 and service.occupancy is None
+
+
+def test_command_message_ids_change_with_every_activation():
+    service, bus, _ = make_service(FakeEstimator("occupied"))
+    feed(service, step_messages(0, MessageIds(), [room_frame(co2=1100)]))
+    service._activate(RUN, "mock-w46", 600)               # e.g. the backend restarted mid-run
+    feed(service, step_messages(1, MessageIds(), [room_frame(co2=1100)]))
+    first, second = bus.commands()
+    assert first["message_id"] != second["message_id"]
+
+
+def test_liveness():
+    service, bus, _ = make_service()
+    assert service.liveness("other-run") == {"live": False, "degraded": False}
+    feed(service, step_messages(0, MessageIds(), [room_frame()]))
+    assert service.liveness(RUN) == {"live": True, "degraded": False}
+    service.degraded = True
+    assert service.liveness(RUN) == {"live": False, "degraded": True}

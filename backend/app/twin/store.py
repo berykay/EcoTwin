@@ -124,6 +124,9 @@ class TwinStore:
                 run.state, run.started_at = "running", now
             elif state in ("finished", "failed") or (state == "rejected" and run.state == "requested"):
                 run.state, run.ended_at = state, now
+            elif state == "rejected" and reason == "unknown_run" and run.state == "running":
+                # The simulator restarted and lost the run: close it, or it blocks every new one.
+                run.state, run.ended_at = "failed", now
             s.commit()
             return run.state
 

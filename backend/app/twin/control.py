@@ -83,10 +83,18 @@ class CommandDispatcher:
     def __init__(self) -> None:
         self.pending: dict[str, Pending] = {}
         self._counter = 0
+        self._session = uuid.uuid4().hex[:6]
 
     def reset(self) -> None:
+        """Start a run. The message ids get a new session part, so that after a backend
+        restart in the middle of a run they never repeat ids the simulator has seen
+        (it drops a repeated (run_id, message_id) as a QoS 1 duplicate)."""
         self.pending.clear()
         self._counter = 0
+        self._session = uuid.uuid4().hex[:6]
+
+    def forget(self, command_ids: list[str]) -> None:
+        self.pending = {a: p for a, p in self.pending.items() if p.command_id not in command_ids}
 
     def confirm(self, actuators: dict[str, ActuatorStatus]) -> list[str]:
         """Command ids that the latest IF-02 reports as applied; they stop being pending."""
@@ -120,7 +128,7 @@ class CommandDispatcher:
                 continue
             p.sends += 1
             self._counter += 1
-            message_id = f"c-{self._counter:07d}"
+            message_id = f"c-{self._session}-{self._counter:07d}"
             out.append((messages.command_topic(run_id, actuator_id),
                         messages.command(run_id, message_id, p.command_id, step, actuator_id, p.operating_state,
                                          p.setpoint_c, p.source, issued_at)))

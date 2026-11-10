@@ -144,6 +144,11 @@ def start_run(body: RunStartRequest, request: Request):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RunConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid scenario files: {exc}") from exc
+    except Exception as exc:
+        log.exception("could not start a run")
+        raise HTTPException(status_code=503, detail="Database or broker unavailable") from exc
 
 
 @app.post("/api/runs/{run_id}/stop", status_code=202)
@@ -188,7 +193,10 @@ RunQuery = Query(default=None, max_length=128, description="defaults to the newe
 @app.get("/api/floor")
 def floor(request: Request, run_id: str | None = RunQuery):
     """Latest state of every Room: readings, devices, occupancy, Data Age (docs/contracts/dashboard-api.md)."""
-    return _read(lambda: _views(request).floor(run_id))
+    body = _read(lambda: _views(request).floor(run_id))
+    twin = getattr(request.app.state, "twin", None)
+    body.update(twin.liveness(body["run_id"]) if twin else {"live": False, "degraded": False})
+    return body
 
 
 @app.get("/api/floor/rooms/{room_id}/history")

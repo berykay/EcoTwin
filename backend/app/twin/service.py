@@ -151,9 +151,12 @@ class ProcessOccupancyRunner:
         self._pending: tuple[str, str, int] | None = None
         self._latest: dict[str, tuple[int, dict[str, str]]] = {}
         self.skipped = 0
+        self._stopped = False
 
     def submit(self, run_id: str, scenario_id: str, step: int) -> None:
         with self._lock:
+            if self._stopped:
+                return
             if self._running is not None:
                 if self._pending is not None:
                     self.skipped += 1
@@ -176,7 +179,7 @@ class ProcessOccupancyRunner:
             if states:
                 self._latest = {run_id: (step, states)}
             self._running = None
-            if self._pending is not None:
+            if self._pending is not None and not self._stopped:
                 pending, self._pending = self._pending, None
                 self._start(*pending)
 
@@ -185,6 +188,9 @@ class ProcessOccupancyRunner:
             return self._latest.get(run_id, (None, {}))
 
     def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            self._pending = None
         self._pool.shutdown(wait=False, cancel_futures=True)
 
 
@@ -264,6 +270,14 @@ class TwinService:
         self.store.add_request(request_id, run_id, "stop")
         self.bus.publish(messages.CONTROL, messages.control_stop(request_id, run_id))
         return {"run_id": run_id, "request_id": request_id}
+
+    def liveness(self, run_id: str) -> dict[str, bool]:
+        """Whether the floor data of a run is current: the run is followed, a step was
+        acknowledged in the last 10 s of wall time and EcoTwin is not Degraded."""
+        active = self.active
+        following = active is not None and active.run_id == run_id
+        recent = following and time.monotonic() - active.last_ack_wall < 10.0
+        return {"live": bool(recent and not self.degraded), "degraded": bool(following and self.degraded)}
 
     def status(self) -> dict[str, Any]:
         active = self.active
@@ -359,22 +373,29 @@ class TwinService:
         del run.buffers[step]
         run.last_done = step
         confirmed = self.dispatcher.confirm(self.acquisition.actuators)
-        self.store.write_step(buffer, confirmed, buffer.clock_at)
+        try:
+            self.store.write_step(buffer, confirmed, buffer.clock_at)
+        except Exception:
+            # Without the step's data EcoTwin must not decide: Degraded, acknowledge with 0.
+            log.exception("twin: could not write step %s: Degraded", step)
+            self.degraded, complete = True, False
 
         commands: list[tuple[str, dict]] = []
         if complete:
             if self.degraded:
                 log.info("twin: step %s complete, leaving the Degraded state", step)
             self.degraded = False
-            if self.occupancy is not None:
-                self.occupancy.submit(run.run_id, run.scenario_id, step)
-                run.occupancy = self.occupancy.latest(run.run_id)[1] or run.occupancy
-            else:
-                run.occupancy = self._estimate(run, step) or run.occupancy
+            run.occupancy = self._occupancy(run, step)
             decisions = self.control.decide(self.acquisition.rooms, self.acquisition.actuators,
                                             run.occupancy, buffer.clock_at)
             commands, rows = self.dispatcher.close_step(run.run_id, step, buffer.clock_at, decisions)
-            self.store.add_commands(rows)
+            try:
+                self.store.add_commands(rows)
+            except Exception:
+                # A Command that is not on record (audit, Recommendation) is not sent.
+                log.exception("twin: could not store the Commands of step %s; none sent", step)
+                self.dispatcher.forget([r["id"] for r in rows])
+                commands = []
             for topic, body in commands:
                 self.bus.publish(topic, body)
         self.bus.publish(messages.ack_topic(run.run_id), messages.ack(run.run_id, step, len(commands)))
@@ -382,6 +403,18 @@ class TwinService:
         self.step_ms.append((run.last_ack_wall - started) * 1000)
         if step % 500 == 0:
             log.info("twin: run %s step %s, %s", run.run_id, step, self.status())
+
+    def _occupancy(self, run: ActiveRun, step: int) -> dict[str, str]:
+        """Start the estimate of this step and return the newest finished one."""
+        if self.occupancy is None:
+            return self._estimate(run, step) or run.occupancy
+        try:
+            self.occupancy.submit(run.run_id, run.scenario_id, step)
+        except Exception:   # e.g. the estimator process died: keep the lockstep going without it
+            log.exception("twin: occupancy estimator unavailable; continuing without new estimates")
+            self.occupancy = None
+            return run.occupancy
+        return self.occupancy.latest(run.run_id)[1] or run.occupancy
 
     def _estimate(self, run: ActiveRun, step: int) -> dict[str, str]:
         if self.estimator is None:

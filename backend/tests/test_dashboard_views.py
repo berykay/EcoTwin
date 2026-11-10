@@ -117,3 +117,11 @@ def test_floor_history_recommendations_and_energy(db, run):
 
     assert client.get("/api/floor", params={"run_id": "no-such-run"}).status_code == 404
     assert client.get("/api/floor/rooms/lab-9/history", params={"run_id": run_id}).status_code == 404
+
+
+def test_a_run_the_simulator_lost_is_closed_by_its_stop(db, run):
+    run_id, service = run
+    service.store.apply_status(run_id, None, "running", None)
+    assert service.store.active_run()[0] == run_id
+    assert service.store.apply_status(run_id, None, "rejected", "unknown_run") == "failed"
+    assert service.store.active_run() is None or service.store.active_run()[0] != run_id

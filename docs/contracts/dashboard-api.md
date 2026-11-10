@@ -20,7 +20,7 @@ Her oda için son geçerli ölçümler, cihazlar, pencere, doluluk tahmini ve Da
 
 ```json
 { "run_id": "twin-mock-w46-20261110-144228", "scenario_id": "mock-w46", "state": "running",
-  "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00",
+  "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00", "live": true, "degraded": false,
   "rooms": [
     { "room_id": "classroom-1", "kind": "classroom", "name_tr": "Derslik", "name_en": "Classroom", "capacity": 40,
       "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00",
@@ -33,8 +33,9 @@ Her oda için son geçerli ölçümler, cihazlar, pencere, doluluk tahmini ve Da
       "occupancy_at": "2026-11-09T15:34:00+03:00" } ] }
 ```
 
+- `live`: koşu izleniyor, son 10 saniyede bir adım onaylandı ve EcoTwin Degraded değil. `false` ise (koşu bitti, simülatör durdu, bağlantı yok) arayüz değerleri "güncel değil" diye göstermeli. `degraded: true` ayrıca "simülatörle bağlantı yok, cihazlar son ayarında" uyarısıdır (UR-CN-07).
 - `kind`: `head`, `office`, `classroom`. Ofislerde `vent_state` her zaman `null`'dır (havalandırma ünitesi yok).
-- `data_age_s`: odanın son ölçümünün katın en son ölçümünden kaç simüle saniye eski olduğu. `stale` 60 saniyeyi aşınca `true` olur (UR-DA-01). Veri hiç yoksa `stale: true`, değerler `null`.
+- `data_age_s`: odanın son ölçümünün katın en son ölçümünden kaç simüle saniye eski olduğu; tek bir odanın sensörü sustuğunda büyür. `stale` 60 saniyeyi aşınca `true` olur (UR-DA-01). Veri hiç yoksa `stale: true`, değerler `null`. Bütün katın verisi durduğunda bunu `data_age_s` değil `live` gösterir.
 - `energy_wh`: odadaki cihazların **son adımda** harcadığı enerji (toplam değil).
 - `headcount`, `occupancy_state`: doluluk tahmini. Koşunun ilk ~30 simüle dakikasında ve model yüklü değilken `null`'dır; arayüz bunu "tahmin yok" diye göstermeli, "boş" diye değil. `occupancy_at` tahminin zamanıdır (birkaç adım geride olabilir).
 
