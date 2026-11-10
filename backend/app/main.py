@@ -28,6 +28,7 @@ from app.twin.bus import MqttBus
 from app.twin.scenario import ScenarioNotFound
 from app.twin.service import ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
 from app.twin.store import TwinStore
+from app.twin.views import DashboardViews, NoRun
 
 log = logging.getLogger(__name__)
 
@@ -159,6 +160,52 @@ def stop_run(run_id: str, request: Request):
 @app.get("/api/runs")
 def list_runs(request: Request):
     return {"runs": _twin(request).store.runs()}
+
+
+def _views(request: Request) -> DashboardViews:
+    views = getattr(request.app.state, "views", None)
+    if views is None:
+        views = request.app.state.views = DashboardViews()
+    return views
+
+
+def _read(call):
+    """Run a dashboard query: 404 without a run or Room, 503 when the database is down."""
+    try:
+        return call()
+    except NoRun as exc:
+        raise HTTPException(status_code=404, detail=f"No run: {exc}") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Unknown room {exc}") from exc
+    except Exception as exc:
+        log.exception("dashboard query failed")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+
+RunQuery = Query(default=None, max_length=128, description="defaults to the newest Twin Run")
+
+
+@app.get("/api/floor")
+def floor(request: Request, run_id: str | None = RunQuery):
+    """Latest state of every Room: readings, devices, occupancy, Data Age (docs/contracts/dashboard-api.md)."""
+    return _read(lambda: _views(request).floor(run_id))
+
+
+@app.get("/api/floor/rooms/{room_id}/history")
+def room_history(request: Request, room_id: str, minutes: int = Query(default=60, ge=1, le=1440),
+                 run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).room_history(room_id, minutes, run_id))
+
+
+@app.get("/api/recommendations")
+def recommendations(request: Request, since: int | None = Query(default=None, ge=0),
+                    run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).recommendations(run_id, since))
+
+
+@app.get("/api/energy")
+def energy(request: Request, run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).energy(run_id))
 
 
 @app.get("/api/twin/status")

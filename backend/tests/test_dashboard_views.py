@@ -1,0 +1,119 @@
+"""Dashboard read API against a real PostgreSQL (the compose database on localhost:5433).
+
+A step written by TwinService is read back through the endpoints. The test
+creates its own run and deletes it afterwards; it is skipped when no migrated
+database is reachable (DATABASE_URL), so it never blocks a machine without Docker.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "simulator"))
+
+from messaging import messages as sim  # noqa: E402
+from messaging.messages import ActuatorReport, MessageIds, RoomFrame, StepFrame  # noqa: E402
+
+T0 = datetime.fromisoformat("2026-11-09T09:00:00+03:00")
+
+
+@pytest.fixture(scope="module")
+def db():
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+    try:
+        with SessionLocal() as s:
+            s.execute(text("SELECT 1 FROM commands LIMIT 1"))
+    except Exception as exc:  # no database, or not migrated
+        pytest.skip(f"no migrated PostgreSQL: {exc}")
+    return SessionLocal
+
+
+@pytest.fixture()
+def run(db):
+    from sqlalchemy import text
+
+    from app.twin.service import TwinService
+    from app.twin.store import TwinStore
+
+    class Bus:
+        published = []
+
+        def subscribe(self, *_):
+            pass
+
+        def publish(self, topic, body):
+            self.published.append((topic, body))
+
+    store = TwinStore(db)
+    files = store.ensure_scenario("mock-w46", REPO / "data")
+    run_id = f"test-views-{datetime.now().strftime('%H%M%S%f')}"
+    store.create_run(run_id, f"r-{run_id}", files, "twin", 600)
+    service = TwinService(Bus(), store, REPO / "data", occupancy_async=False)
+    service._activate(run_id, "mock-w46", 600)
+    yield run_id, service
+    with db() as s:
+        s.execute(text("DELETE FROM runs WHERE id = :r"), {"r": run_id})
+        s.commit()
+
+
+def feed_step(service, run_id, ids, step, co2, window="closed", vent="standby", last_vent=None):
+    room = "classroom-1"
+    frame = RoomFrame(room,
+                      ((f"{room}.th", "temperature_c", 21.4), (f"{room}.th", "relative_humidity_pct", 41.8),
+                       (f"{room}.aq", "co2_ppm", co2), (f"{room}.aq", "pm25_ugm3", 7.3)),
+                      (ActuatorReport(f"{room}.ac", "on", 22.0, 30),
+                       ActuatorReport(f"{room}.vent", vent, None, 5, last_vent),
+                       ActuatorReport(f"{room}.purifier", "standby", None, 0)),
+                      window)
+    for topic, body in sim.build_step(run_id, ids, T0, StepFrame(step, (frame,)), 600):
+        service._on_message(topic, json.dumps(body).encode())
+
+
+def test_floor_history_recommendations_and_energy(db, run):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    run_id, service = run
+    ids = MessageIds()
+    feed_step(service, run_id, ids, 0, 650)
+    feed_step(service, run_id, ids, 1, 1100, window="open")      # ventilation On is decided here
+    command = [b for t, b in service.bus.published if "/commands/" in t][0]
+    feed_step(service, run_id, ids, 2, 1080, window="open", vent="on", last_vent=command["command_id"])
+
+    app.state.twin = None
+    client = TestClient(app)
+    floor = client.get("/api/floor", params={"run_id": run_id}).json()
+    room = next(r for r in floor["rooms"] if r["room_id"] == "classroom-1")
+    assert floor["step"] == 2 and floor["simulated_at"] == "2026-11-09T09:03:00+03:00"
+    assert room["co2_ppm"] == 1080 and room["window_state"] == "open" and room["vent_state"] == "on"
+    assert room["ac_state"] == "on" and room["ac_setpoint_c"] == 22.0 and room["energy_wh"] == 35
+    assert room["data_age_s"] == 0 and room["stale"] is False
+    office = next(r for r in floor["rooms"] if r["room_id"] == "office-1")
+    assert office["co2_ppm"] is None and office["stale"] is True       # no data for that Room
+
+    history = client.get("/api/floor/rooms/classroom-1/history", params={"run_id": run_id, "minutes": 60}).json()
+    assert [r["step"] for r in history["readings"]] == [0, 1, 2]
+    assert [r["window_state"] for r in history["readings"]] == ["closed", "open", "open"]
+    assert history["readings"][0]["co2_ppm"] == 650
+
+    recs = client.get("/api/recommendations", params={"run_id": run_id}).json()
+    [item] = recs["items"]
+    assert item["command_id"] == command["command_id"] and item["operating_state"] == "on"
+    assert item["confirmed"] is True and "CO2" in item["reason"]
+    assert client.get("/api/recommendations", params={"run_id": run_id, "since": recs["next"]}).json()["items"] == []
+
+    energy = client.get("/api/energy", params={"run_id": run_id}).json()
+    [day] = energy["days"]
+    assert day["day"] == "2026-11-09" and day["total_wh"] == 3 * 35
+
+    assert client.get("/api/floor", params={"run_id": "no-such-run"}).status_code == 404
+    assert client.get("/api/floor/rooms/lab-9/history", params={"run_id": run_id}).status_code == 404

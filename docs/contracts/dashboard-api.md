@@ -1,0 +1,157 @@
+# Dashboard API sözleşmesi (IF-09)
+
+Bu belge arayüzün backend'den okuduğu ve backend'e yazdığı REST uç noktalarını tanımlar. Kaynak SDD Bölüm 5.3 ve Tablo 19'dur. "Uygulandı" diye işaretli uç noktalar main'de çalışıyor ve testli. "Planlandı" diye işaretli olanların biçimi şimdiden sabittir; arayüz bunlara sahte veriyle (aşağıdaki örneklerle) başlayabilir.
+
+## 1. Ortak kurallar
+
+- JSON, UTF-8. Alan adları `snake_case`; birim adın parçasıdır (`temperature_c`, `co2_ppm`, `energy_wh`).
+- Bilinmeyen ya da henüz olmayan değer **`null`'dır**; alan hiçbir zaman eksik bırakılmaz.
+- Zamanlar **simüle zamandır**, katın saat dilimiyle ISO 8601 (`2026-11-09T09:02:00+03:00`). Duvar saati yalnızca `requested_at`, `started_at`, `ended_at` alanlarındadır.
+- `run_id` verilmezse en yeni ikiz koşusu kullanılır (verisi olan önce gelir). Her cevap hangi koşuyu gösterdiğini `run_id`, `scenario_id` ve `state` alanlarıyla söyler.
+- Arayüz canlı verileri **2 saniyede bir** sorgular (SDD 4.4).
+- Hata kodları: `404` koşu ya da oda yok; `409` çakışma (ör. koşu zaten çalışıyor); `422` geçersiz istek; `503` veritabanı ya da broker yok. Hata gövdesi FastAPI biçimindedir: `{"detail": "..."}`.
+- Gösterilen değerler sensör okumalarıdır. Simülatörün gerçek değerleri ve gerçek kişi sayısı EcoTwin'e hiçbir zaman gelmez.
+
+## 2. Uygulanan uç noktalar
+
+### `GET /api/floor?run_id=` — katın anlık durumu
+
+Her oda için son geçerli ölçümler, cihazlar, pencere, doluluk tahmini ve Data Age. Kat planı ve oda kartları bunu okur.
+
+```json
+{ "run_id": "twin-mock-w46-20261110-144228", "scenario_id": "mock-w46", "state": "running",
+  "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00",
+  "rooms": [
+    { "room_id": "classroom-1", "kind": "classroom", "name_tr": "Derslik", "name_en": "Classroom", "capacity": 40,
+      "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00",
+      "temperature_c": 18.4, "relative_humidity_pct": 38.6, "co2_ppm": 454.0, "pm25_ugm3": 3.1,
+      "data_age_s": 0.0, "stale": false,
+      "window_state": "open",
+      "ac_state": "standby", "ac_setpoint_c": 22.0, "vent_state": "standby", "purifier_state": "standby",
+      "energy_wh": 0.0,
+      "headcount": 0, "occupancy_state": "unoccupied", "occupancy_low_confidence": false,
+      "occupancy_at": "2026-11-09T15:34:00+03:00" } ] }
+```
+
+- `kind`: `head`, `office`, `classroom`. Ofislerde `vent_state` her zaman `null`'dır (havalandırma ünitesi yok).
+- `data_age_s`: odanın son ölçümünün katın en son ölçümünden kaç simüle saniye eski olduğu. `stale` 60 saniyeyi aşınca `true` olur (UR-DA-01). Veri hiç yoksa `stale: true`, değerler `null`.
+- `energy_wh`: odadaki cihazların **son adımda** harcadığı enerji (toplam değil).
+- `headcount`, `occupancy_state`: doluluk tahmini. Koşunun ilk ~30 simüle dakikasında ve model yüklü değilken `null`'dır; arayüz bunu "tahmin yok" diye göstermeli, "boş" diye değil. `occupancy_at` tahminin zamanıdır (birkaç adım geride olabilir).
+
+### `GET /api/floor/rooms/{room_id}/history?minutes=60&run_id=` — oda geçmişi
+
+Son `minutes` simüle dakika (1–1440), adım başına bir satır, eskiden yeniye. Grafikler bunu okur (UR-UX-04).
+
+```json
+{ "run_id": "twin-mock-w46-20261110-144228", "scenario_id": "mock-w46", "state": "running",
+  "room_id": "classroom-1",
+  "readings": [
+    { "step": 932, "simulated_at": "2026-11-09T15:33:00+03:00",
+      "temperature_c": 18.4, "relative_humidity_pct": 38.0, "co2_ppm": 448.0, "pm25_ugm3": 2.1,
+      "window_state": "open", "ac_state": "standby", "ac_setpoint_c": 22.0,
+      "vent_state": "on", "purifier_state": "standby", "headcount": null } ] }
+```
+
+Geçersiz ölçümler (Plausible Range dışı, UR-DA-06) gösterilmez, o alan `null` olur. Comfort Band ve hava kalitesi sınırları ayarlardan gelecek (planlanan `GET /api/settings`). O zamana kadar 20–24 °C, CO₂ 1000 ppm, PM2.5 15 µg/m³ kullanılabilir.
+
+### `GET /api/recommendations?since=&run_id=` — komutlar ve önerileri
+
+EcoTwin'in gönderdiği her komut, gerekçesiyle birlikte (UR-RC-01/02). `since` imleçtir: cevaptaki `next` bir sonraki sorguda `since` olarak gönderilir, böylece iki sorgu arasında hiçbir öneri kaçmaz.
+
+```json
+{ "run_id": "twin-mock-w46-20261110-144228", "scenario_id": "mock-w46", "state": "running",
+  "items": [
+    { "recommendation_id": 6, "command_id": "9adfbcc1-5f26-4f96-9a2c-5c4bfd18d927", "step": 575,
+      "issued_at": "2026-11-09T09:36:00+03:00", "room_id": "classroom-1", "actuator_id": "classroom-1.vent",
+      "operating_state": "on", "setpoint_c": null, "source": "twin",
+      "reason": "CO2 918 ppm above 900 ppm in an occupied room",
+      "confirmed": true, "confirmed_at": "2026-11-09T09:37:00+03:00" } ],
+  "next": 11 }
+```
+
+- `confirmed`: simülatör cihaza uyguladığını bildirdi mi. Arayüz bir değişikliği **ancak `confirmed: true` olunca** "uygulandı" diye göstermeli.
+- `source`: `twin` (otomatik), `override` (kullanıcı), `schedule`.
+- `reason` şimdilik İngilizce serbest metindir. Türkçe/İngilizce arayüz (UR-CN-08) için ileride bir `reason_code` alanı eklenecek.
+
+### `GET /api/energy?run_id=` — günlük enerji
+
+Simüle gün, oda ve cihaz başına Wh (UR-UX-05). Bir adım, başladığı güne sayılır.
+
+```json
+{ "run_id": "...", "scenario_id": "mock-w46", "state": "finished",
+  "days": [
+    { "day": "2026-11-09", "total_wh": 1716.0,
+      "rooms": [ { "room_id": "classroom-1", "total_wh": 1167.0,
+                   "actuators": { "classroom-1.ac": 0.0, "classroom-1.vent": 1167.0, "classroom-1.purifier": 0.0 } } ] } ] }
+```
+
+### Koşular (IF-06)
+
+| Uç nokta | Ne yapar |
+| --- | --- |
+| `POST /api/runs` `{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}` | Koşu başlatır. `202` ve `{"run_id", "request_id", "state": "requested"}`. Senaryo yoksa `404`, ikiz koşusu çalışıyorsa `409`. `run_type`: `twin` ya da `baseline`; `speed_up` 1–600. |
+| `POST /api/runs/{run_id}/stop` | Koşuyu durdurur. `202`; koşu yoksa `404`, çalışmıyorsa `409`. |
+| `GET /api/runs` | `{"runs": [{"run_id", "scenario_id", "run_type", "state", "speed_up", "requested_at", "started_at", "ended_at"}]}`, en yeni önce. `state`: `requested`, `running`, `finished`, `rejected`, `failed`. |
+| `GET /api/twin/status` | Teknik durum: `active_run`, `last_step`, `degraded`, `pending_commands`, adım süreleri. Demo/Değerlendirme sayfası için. `degraded: true` iken arayüz "simülatörle bağlantı yok, cihazlar son ayarında" uyarısı göstermeli (UR-CN-07). |
+
+### Diğer
+
+- `GET /api/occupancy?run_id=`: odaların son doluluk tahmini ve 60 dakikalık öngörü (Eren). `forecast_headcounts[i]`, `made_at`'ten `i + 1` dakika sonrası içindir.
+- `GET /api/simulation/defaults`, `POST /api/simulation/forecast`: "what-if" tahmini (IF-11, mevcut).
+
+## 3. Planlanan uç noktalar (biçim sabit, sahte veriyle başlanabilir)
+
+### Giriş ve roller (UR-CN-05)
+
+```
+POST /api/session        { "username": "operator", "password": "..." }
+200 { "token": "...", "role": "operator", "room_id": null, "expires_at": "..." }
+```
+
+Diğer bütün isteklerde `Authorization: Bearer <token>`. Roller: `operator`, `occupant` (bir odaya bağlı), `viewer`. Yetkisiz istek `401`, yetki dışı `403` döner. Başlangıçta sabit demo hesapları olacak.
+
+### Override (UR-RC-03..05)
+
+```
+POST /api/overrides      { "actuator_id": "office-3.ac", "operating_state": "on", "setpoint_c": 23.0 }
+201 { "override_id": 42, "state": "pending", "starts_at": "...", "ends_at": "...",
+      "command_id": null, "held_until": "2026-11-09T10:21:00+03:00" }
+DELETE /api/overrides/{override_id}      → 204
+```
+
+Yalnızca kendi odasının cihazı (`occupant`); setpoint 18–26 °C'ye kırpılır. `held_until` 10 dakika kuralı yüzünden beklerken doludur. Aynı cihazda aktif override varsa `409`.
+
+### Ayarlar (UR-CT-09, UR-CT-10)
+
+```
+GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
+200 { "control_mode": "predictive", "override_minutes": 60,
+      "rooms": [ { "room_id": "classroom-1", "comfort_min_c": 20.0, "comfort_max_c": 24.0,
+                   "co2_limit_ppm": 1000, "pm25_limit_ugm3": 15 } ] }
+```
+
+`control_mode`: `manual`, `rule_based`, `predictive`.
+
+### Alarmlar (UR-AL-01..05)
+
+```
+GET /api/alerts?since=&run_id=
+200 { "items": [ { "alert_id": 3, "kind": "co2", "severity": "warning", "room_id": "classroom-1",
+                   "message": "...", "raised_at": "...", "cleared_at": null } ], "next": 3 }
+```
+
+`kind`: `comfort`, `co2`, `pm25`, `window`, `sensor`, `anomaly`; Connection Alert için `connection` eklenecek (veritabanında küçük bir migration gerekiyor).
+
+### Karşılaştırma (UR-UX-06, IF-12)
+
+```
+POST /api/runs/{run_id}/evaluation-log      (gövde text/csv; ya da sunucu data/generated/evaluation-logs/ altından okur)
+GET  /api/runs/compare?twin=&baseline=
+200 { "scenario_id": "mock-w46",
+      "energy_kwh": { "twin": 412.6, "baseline": 489.3, "saving_pct": 15.7 },
+      "rooms": [ { "room_id": "classroom-1", "occupied_minutes": 1840,
+                   "comfort_compliance_pct": { "twin": 86.1, "baseline": 71.4 },
+                   "air_quality_compliance_pct": { "twin": 93.0, "baseline": 88.2 } } ] }
+```
+
+Dolu dakikası olmayan odada uyum oranları `null`'dır.
