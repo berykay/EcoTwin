@@ -1,0 +1,159 @@
+"""Database side of the twin: one transaction per step, run records and commands."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Actuator,
+    ActuatorState,
+    CardReadEvent,
+    Command,
+    EnergyReading,
+    Room,
+    Run,
+    RunRequest,
+    Scenario,
+    Sensor,
+    Telemetry,
+    TimetableEntry,
+    WindowState,
+)
+from app.twin import scenario as scenario_files
+from app.twin.ingest import StepBuffer
+
+TABLES = {"telemetry": Telemetry, "actuator_states": ActuatorState, "energy_readings": EnergyReading,
+          "window_states": WindowState, "card_read_events": CardReadEvent}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _upsert(session: Session, model, rows: list[dict]) -> None:
+    """INSERT ... ON CONFLICT DO NOTHING as one executemany on the Core table.
+
+    A cached statement with "insertmanyvalues" batching; building a multi-row
+    VALUES clause per step instead costs about 0.25 s of CPU per step.
+    """
+    if rows:
+        session.execute(insert(model.__table__).on_conflict_do_nothing(), rows)
+
+
+class TwinStore:
+    def __init__(self, session_factory: Callable[[], Session] | None = None):
+        if session_factory is None:
+            from app.db import SessionLocal
+            session_factory = SessionLocal
+        self._session = session_factory
+
+    # -- floor data
+
+    def write_step(self, buffer: StepBuffer, confirmed: list[str], confirmed_at: datetime | None) -> None:
+        """All rows of one step and the Commands it confirms, in one transaction."""
+        with self._session() as s:
+            for table, rows in buffer.rows.items():
+                if rows:
+                    _upsert(s, TABLES[table], rows)
+            if confirmed:
+                s.execute(update(Command).where(Command.id.in_(confirmed), Command.confirmed_at.is_(None))
+                          .values(confirmed_at=confirmed_at))
+            s.commit()
+
+    def add_commands(self, rows: list[dict[str, Any]]) -> None:
+        if not rows:
+            return
+        with self._session() as s:
+            s.execute(insert(Command).values(rows).on_conflict_do_nothing())
+            s.commit()
+
+    # -- scenarios and runs
+
+    def ensure_scenario(self, scenario_id: str, data_dir: Path) -> scenario_files.ScenarioFiles:
+        """Load the IF-07 files of a scenario and its Rooms into the tables (idempotent)."""
+        files = scenario_files.load(scenario_id, data_dir)
+        rooms, sensors, actuators = scenario_files.reference_rows(files.config["room_capacity"])
+        config = {"attendance_rate": files.config.get("attendance_rate"),
+                  "office_assignment": files.config.get("office_assignment") or {},
+                  "start": files.start.isoformat(), "days": files.config.get("days")}
+        with self._session() as s:
+            _upsert(s, Room, rooms)
+            _upsert(s, Sensor, sensors)
+            _upsert(s, Actuator, actuators)
+            _upsert(s, Scenario, [{"id": files.scenario_id, "seed": files.seed, "config": config,
+                                   "weather_profile": {"rows": files.weather}, "created_at": _now()}])
+            if s.execute(select(TimetableEntry.id).where(TimetableEntry.scenario_id == files.scenario_id)
+                         .limit(1)).first() is None:
+                _upsert(s, TimetableEntry, [{"scenario_id": files.scenario_id, "course": f"class-{i + 1}", **t}
+                                            for i, t in enumerate(files.timetable)])
+            s.commit()
+        return files
+
+    def create_run(self, run_id: str, request_id: str, scenario: scenario_files.ScenarioFiles,
+                   run_type: str, speed_up: int) -> None:
+        now = _now()
+        with self._session() as s:
+            s.add(Run(id=run_id, scenario_id=scenario.scenario_id, seed=scenario.seed, mode=run_type,
+                      state="requested", speed_up=speed_up, settings_snapshot={}, requested_at=now))
+            s.flush()
+            s.add(RunRequest(id=request_id, run_id=run_id, action="start", requested_at=now))
+            s.commit()
+
+    def add_request(self, request_id: str, run_id: str, action: str) -> None:
+        with self._session() as s:
+            s.add(RunRequest(id=request_id, run_id=run_id, action=action, requested_at=_now()))
+            s.commit()
+
+    def apply_status(self, run_id: str, request_id: str | None, state: str, reason: str | None) -> str | None:
+        """Record an IF-06 status; returns the run's new state, or None for an unknown run."""
+        now = _now()
+        with self._session() as s:
+            run = s.get(Run, run_id)
+            if run is None:
+                return None
+            if request_id is not None:
+                s.execute(update(RunRequest).where(RunRequest.id == request_id)
+                          .values(status=state, reason=reason, answered_at=now))
+            if state == "running" and run.state == "requested":
+                run.state, run.started_at = "running", now
+            elif state in ("finished", "failed") or (state == "rejected" and run.state == "requested"):
+                run.state, run.ended_at = state, now
+            s.commit()
+            return run.state
+
+    def reference_ids(self) -> dict[str, set[str]]:
+        """Room, sensor and actuator ids the floor data may use (foreign keys of the ingest tables)."""
+        with self._session() as s:
+            return {"rooms": set(s.execute(select(Room.id)).scalars()),
+                    "sensors": set(s.execute(select(Sensor.id)).scalars()),
+                    "actuators": set(s.execute(select(Actuator.id)).scalars())}
+
+    def active_run(self) -> tuple[str, str] | None:
+        """(run_id, scenario_id) of the newest requested or running Twin Run."""
+        with self._session() as s:
+            row = s.execute(select(Run.id, Run.scenario_id)
+                            .where(Run.mode == "twin", Run.state.in_(("requested", "running")))
+                            .order_by(Run.requested_at.desc()).limit(1)).first()
+            return (row.id, row.scenario_id) if row else None
+
+    def run(self, run_id: str) -> dict[str, Any] | None:
+        with self._session() as s:
+            run = s.get(Run, run_id)
+            return _run_dict(run) if run else None
+
+    def runs(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._session() as s:
+            return [_run_dict(r) for r in s.execute(select(Run).order_by(Run.requested_at.desc()).limit(limit))
+                    .scalars()]
+
+
+def _run_dict(run: Run) -> dict[str, Any]:
+    return {"run_id": run.id, "scenario_id": run.scenario_id, "run_type": run.mode, "state": run.state,
+            "speed_up": run.speed_up, "requested_at": run.requested_at, "started_at": run.started_at,
+            "ended_at": run.ended_at}

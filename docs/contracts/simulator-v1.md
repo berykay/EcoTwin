@@ -2,7 +2,7 @@
 
 Bu belge `SIM_MODE=v1` simülatörünün EcoTwin ile MQTT üzerinden nasıl konuştuğunu ve hangi dosyaları okuyup yazdığını tanımlar. Kaynak SDD'dir (EcoTwin.SDD/1, Bölüm 4.1, 4.4, 5.1–5.3); SDD'den ayrılan yerler gerekçesiyle Bölüm 10'da listelenir. Senaryo dosyalarının biçimi (Bölüm 9) öneridir ve senaryo sahibiyle kesinleşir. Tek oda demosu (`ecotwin/demo/...`, [demo-v1](demo-v1.md)) bundan ayrıdır ve değişmez.
 
-Durum: sözleşme yazıldı, uygulama sürüyor. Backend tarafındaki karşılığı (StepSynchronizer, DataAcquisition, CommandDispatcher) bu belgeye göre yazılmalıdır.
+Durum: simülatör tarafı uygulandı. Backend tarafı `backend/app/twin/` altındadır (DataAcquisition, StepSynchronizer, ilk kontrol kuralı ve CommandDispatcher); bkz. [backend/README.md](../../backend/README.md#twin-runs-simulator-v1).
 
 ## 1. Kat ve kimlikler
 

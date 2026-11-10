@@ -1,17 +1,53 @@
+import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
-from app.config import OCCUPANCY_ENABLED
+from app.config import (
+    MQTT_HOST,
+    MQTT_PORT,
+    OCCUPANCY_ENABLED,
+    OCCUPANCY_LOOP,
+    SCENARIO_DATA_DIR,
+    TWIN_CLOCK_MARGIN_S,
+    TWIN_DATA_TIMEOUT_S,
+    TWIN_ENABLED,
+)
 from app.db import check_database
 from app.mqtt import check_mqtt
 from app.schemas.demo import VentilationRequest
 from app.schemas.occupancy import OccupancyResponse
+from app.schemas.runs import RunStartRequest
 from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
-from app.services.occupancy import OccupancyRepository, start_occupancy_loop
+from app.services.occupancy import OccupancyRepository, load_predictor, start_occupancy_loop
+from app.twin.bus import MqttBus
+from app.twin.scenario import ScenarioNotFound
+from app.twin.service import ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
+from app.twin.store import TwinStore
+
+log = logging.getLogger(__name__)
+
+
+def start_twin() -> TwinService:
+    """Follow simulator-v1 runs: ingest, lockstep, occupancy and control (app/twin)."""
+    runner = None
+    if OCCUPANCY_ENABLED:
+        try:
+            load_predictor()       # fail here, not in the estimator process, if ml/ or the model is missing
+            runner = ProcessOccupancyRunner()
+        except Exception as exc:  # missing ml package or model artifact
+            log.warning("Occupancy estimator disabled: %s", exc)
+    bus = MqttBus(MQTT_HOST, MQTT_PORT)
+    service = TwinService(bus, TwinStore(), Path(SCENARIO_DATA_DIR), None,
+                          Timeouts(data_s=TWIN_DATA_TIMEOUT_S, clock_margin_s=TWIN_CLOCK_MARGIN_S),
+                          occupancy_runner=runner)
+    service.start()
+    bus.start()
+    return service
 
 
 @asynccontextmanager
@@ -19,12 +55,16 @@ async def lifespan(app: FastAPI):
     service = DemoService()
     app.state.demo_service = service
     service.start()
-    app.state.occupancy_loop = start_occupancy_loop() if OCCUPANCY_ENABLED else None
+    app.state.twin = start_twin() if TWIN_ENABLED else None
+    app.state.occupancy_loop = start_occupancy_loop() if OCCUPANCY_ENABLED and OCCUPANCY_LOOP else None
     try:
         yield
     finally:
         if app.state.occupancy_loop is not None:
             app.state.occupancy_loop.stop()
+        if app.state.twin is not None:
+            app.state.twin.stop()
+            app.state.twin.bus.stop()
         service.stop()
 
 
@@ -84,6 +124,47 @@ def occupancy(request: Request, run_id: str | None = Query(default=None, max_len
     if not rows:
         raise HTTPException(status_code=404, detail=f"No occupancy estimates for run {run!r}")
     return {"run_id": run, "rooms": rows}
+
+
+def _twin(request: Request) -> TwinService:
+    twin = getattr(request.app.state, "twin", None)
+    if twin is None:
+        raise HTTPException(status_code=503, detail="Twin service is disabled")
+    return twin
+
+
+@app.post("/api/runs", status_code=202)
+def start_run(body: RunStartRequest, request: Request):
+    """Start a Twin or Baseline Run through IF-06; the Simulator's status follows on /api/runs."""
+    twin = _twin(request)
+    try:
+        return twin.start_run(body.scenario_id, body.run_type, body.speed_up)
+    except ScenarioNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RunConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/runs/{run_id}/stop", status_code=202)
+def stop_run(run_id: str, request: Request):
+    twin = _twin(request)
+    run = twin.store.run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+    if run["state"] not in ("requested", "running"):
+        raise HTTPException(status_code=409, detail=f"Run {run_id!r} is {run['state']}")
+    return twin.stop_run(run_id)
+
+
+@app.get("/api/runs")
+def list_runs(request: Request):
+    return {"runs": _twin(request).store.runs()}
+
+
+@app.get("/api/twin/status")
+def twin_status(request: Request):
+    """Active run, last acknowledged step, Degraded flag and step timing (for checks and the demo)."""
+    return _twin(request).status()
 
 
 @app.get("/api/simulation/defaults")
