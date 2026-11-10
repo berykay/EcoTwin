@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTwin } from '../app/contexts'
+import { useFloorData } from '../app/contexts'
 import { ForecastChart } from '../components/ForecastChart'
 import { ForecastSummary } from '../components/ForecastSummary'
 import { SimulationControls } from '../components/SimulationControls'
 import { formatNumber } from '../lib/format'
-import { buildRequest, initialForm, type SimulationForm } from '../lib/simulation'
+import { buildRequest, initialForm, type LiveStart, type SimulationForm } from '../lib/simulation'
 import { getSimulationDefaults, runForecast, simulationErrorMessage } from '../services/simulationApi'
-import type { Telemetry } from '../types/demo'
 import type { ForecastRequest, ForecastResponse, SimulationDefaults } from '../types/simulation'
 
 type Outcome = { response: ForecastResponse; request: ForecastRequest; source: 'live' | 'manual' }
 
 export function SimulationPage() {
-  const { latest } = useTwin()
+  const classroom = useFloorData().rooms['classroom-1']
+  // The forecast starts from Classroom 1's latest sensor readings when they are fresh.
+  const latest: LiveStart | null = classroom && !classroom.stale && classroom.co2_ppm !== null && classroom.temperature_c !== null
+    ? { co2_ppm: classroom.co2_ppm, temperature_c: classroom.temperature_c, ventilation_on: classroom.vent_state === 'on' }
+    : null
   const [defaults, setDefaults] = useState<SimulationDefaults | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -50,7 +53,7 @@ export function SimulationPage() {
   )
 }
 
-function Workspace({ defaults, latest }: { defaults: SimulationDefaults; latest: Telemetry | null }) {
+function Workspace({ defaults, latest }: { defaults: SimulationDefaults; latest: LiveStart | null }) {
   const [form, setForm] = useState<SimulationForm>(() => initialForm(defaults))
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [running, setRunning] = useState(false)

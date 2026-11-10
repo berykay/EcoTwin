@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useDemoTwin } from '../hooks/useDemoTwin'
+import { useFloor } from '../hooks/useFloor'
 import { readSetting, writeSetting } from '../lib/storage'
 import { USER_ROLES, type UserRole } from '../types/domain'
-import { DemoTwinContext, RoleContext } from './contexts'
+import { FloorContext, RoleContext } from './contexts'
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <RoleProvider>
-      <DemoTwinProvider>{children}</DemoTwinProvider>
+      <FloorProvider>{children}</FloorProvider>
     </RoleProvider>
   )
 }
@@ -25,7 +25,7 @@ function RoleProvider({ children }: { children: ReactNode }) {
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>
 }
 
-function DemoTwinProvider({ children }: { children: ReactNode }) {
-  const twin = useDemoTwin()
-  return <DemoTwinContext.Provider value={twin}>{children}</DemoTwinContext.Provider>
+function FloorProvider({ children }: { children: ReactNode }) {
+  const floor = useFloor()
+  return <FloorContext.Provider value={floor}>{children}</FloorContext.Provider>
 }

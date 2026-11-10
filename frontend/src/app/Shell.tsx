@@ -1,12 +1,11 @@
 import { useEffect, type ReactNode } from 'react'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { FLOOR, findRoom } from '../config/floor'
-import type { FeedState } from '../hooks/useDemoTwin'
+import type { FloorReadings } from '../hooks/useFloor'
 import { formatClock } from '../lib/format'
 import { roomName } from '../lib/rooms'
 import { USER_ROLES, type UserRole } from '../types/domain'
-import type { Telemetry } from '../types/demo'
-import { useRole, useTwin } from './contexts'
+import { useFloorData, useRole } from './contexts'
 import { pageHref, type PageName, type Route } from './router'
 
 // Icon paths are drawn on a 24 x 24 grid with round strokes.
@@ -25,9 +24,8 @@ const ROLE_LABELS: Record<UserRole, string> = { operator: 'Operatör', occupant:
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const { role, setRole } = useRole()
-  const { latest, feed, runRestart, dismissRunRestart } = useTwin()
+  const floor = useFloorData()
   const activePage: PageName | null = route.name === 'room' ? 'floor' : route.name === 'notFound' ? null : route.name
-  const connected = FLOOR.rooms.filter((room) => room.demoRoomId).length
 
   useEffect(() => {
     const room = route.name === 'room' ? findRoom(route.roomId) : undefined
@@ -48,7 +46,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         </a>
         <p className="sample-note"><span className="sample-chip">Örnek</span> Simülasyon verisi; gerçek sensör ya da ML tahmini değildir.</p>
         <div className="topbar-tools">
-          <FeedBadge feed={feed} latest={latest} connected={connected} total={FLOOR.rooms.length} />
+          <FeedBadge floor={floor} />
           <ThemeToggle />
           <label className="role-select" title={ROLE_NOTE}>
             <span className="sr-only">Rol</span>
@@ -73,31 +71,26 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         </ul>
       </nav>
 
-      {runRestart && (
-        <div className="banner" role="status">
-          <span>Simülasyon yeniden başladı. Geçmiş ve grafik yeni oturumdan itibaren gösteriliyor.</span>
-          <button type="button" onClick={dismissRunRestart}>Tamam</button>
-        </div>
-      )}
-
       <main id="main" className="content" tabIndex={-1}>{children}</main>
-      <footer className="footer-line">EcoTwin · proje iskeleti ve tek oda bağlantı demosu</footer>
+      <footer className="footer-line">EcoTwin · tam kat simülatörü, sensör okumaları (gürültülü)</footer>
     </div>
   )
 }
 
-function FeedBadge({ feed, latest, connected, total }: { feed: FeedState; latest: Telemetry | null; connected: number; total: number }) {
-  const text = feed === 'live' ? 'Canlı'
-    : feed === 'stale' ? 'Veri eski'
-    : feed === 'offline' ? 'Bağlantı yok'
-    : feed === 'empty' ? 'Ölçüm bekleniyor'
-    : 'Bağlanıyor'
+/** Floor status: live while at least one room has a fresh reading. */
+function FeedBadge({ floor }: { floor: FloorReadings }) {
+  const readings = Object.values(floor.rooms)
+  const fresh = readings.filter((reading) => !reading.stale).length
+  const feed = floor.offline ? 'offline' : fresh > 0 ? 'live' : readings.length > 0 ? 'stale' : 'empty'
+  const text = { offline: 'Bağlantı yok', live: 'Canlı', stale: 'Veri eski', empty: 'Ölçüm bekleniyor' }[feed]
+  const times = readings.map((reading) => reading.simulated_at).sort()
+  const newest = times[times.length - 1]
   return (
     <p className={`feed feed-${feed}`} role="status">
       <span className="feed-dot" aria-hidden="true" />
-      <span className="feed-text">Derslik 1: {text}</span>
-      {latest && <span className="feed-time">sim. {formatClock(latest.simulated_at)}</span>}
-      <span className="feed-rooms">{connected}/{total} oda bağlı</span>
+      <span className="feed-text">Kat: {text}</span>
+      {newest && <span className="feed-time">sim. {formatClock(newest)}</span>}
+      <span className="feed-rooms">{fresh}/{FLOOR.rooms.length} oda canlı</span>
     </p>
   )
 }
