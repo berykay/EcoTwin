@@ -19,3 +19,7 @@ Gerçek occupancy/kişi sayısı yalnız ayrı bir değerlendirme etiketi olabil
 ## Arayüz API'si
 
 [Dashboard API sözleşmesi](dashboard-api.md), arayüzün okuduğu ve yazdığı REST uç noktalarını (IF-09) örnek cevaplarla tanımlar: uygulananlar ve biçimi sabitlenmiş planlananlar.
+
+## Kontrol ve alarm yorumları
+
+[URD yorumları](control-interpretations.md), kontrol ve alarm kodunun URD'nin açıkça söylemediği yerlerde ne yaptığını (ayar değeri, ön koşullandırma, pencere, 10 dk kuralı, tahmin yokken doluluk…) gerekçesiyle listeler. Değiştirmek isteyen önce buraya bakmalı.

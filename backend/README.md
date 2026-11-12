@@ -97,6 +97,8 @@ curl localhost:8000/api/runs
   Predictive control runs the same rules for now (no forecast-based decisions yet).
   UR-CT-03 is read as "switch the AC On with a Comfort Band Setpoint", so it wins
   over UR-CT-02 for a Classroom whose class starts within 30 min.
+  Every such interpretation of the URD is listed with its reason in
+  [docs/contracts/control-interpretations.md](../docs/contracts/control-interpretations.md).
 - **CommandDispatcher:** stores each Command with its Recommendation (text and
   `reason_code`) in `commands`, sends it with the step's acknowledgement count,
   marks it `confirmed_at` when IF-02 echoes its id, and sends it again (same
