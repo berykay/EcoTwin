@@ -21,6 +21,7 @@ step is complete again (SDD 3.4, UR-CN-07).
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import threading
 import time
@@ -41,6 +42,14 @@ log = logging.getLogger(__name__)
 
 QUEUE_SIZE = 20_000     # about 150 steps of a 9-room floor
 MAX_ESTIMATE_AGE_STEPS = 10   # an occupancy estimate older than this is not used for control
+# Start an estimate only every N steps. 1 = every step; a larger N frees CPU for the lockstep at
+# Speed-up 600 (UR-PF-05) at the cost of older estimates (UR-OC-01).
+OCCUPANCY_EVERY_STEPS = max(1, int(os.getenv("OCCUPANCY_EVERY_STEPS", "1")))
+
+
+def _median(values) -> float | None:
+    ordered = sorted(values)
+    return round(ordered[len(ordered) // 2], 1) if ordered else None
 
 
 class RunConflict(RuntimeError):
@@ -131,7 +140,13 @@ def _process_init() -> None:
     import os
     # XGBoost and BLAS would otherwise take every core and starve the lockstep worker.
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-        os.environ.setdefault(var, os.getenv("OCCUPANCY_THREADS", "2"))
+        os.environ.setdefault(var, os.getenv("OCCUPANCY_THREADS", "1"))
+    # Lower priority: the lockstep gets the CPU first, the estimate uses what is left (UR-PF-05).
+    if hasattr(os, "nice"):
+        try:
+            os.nice(int(os.getenv("OCCUPANCY_NICE", "10")))
+        except OSError:
+            pass
     from app.services.occupancy import OccupancyEstimator, OccupancyRepository
     _process_estimator = OccupancyEstimator(OccupancyRepository())
 
@@ -218,6 +233,8 @@ class TwinService:
         self.active: ActiveRun | None = None
         self.dropped = 0
         self.step_ms: deque[float] = deque(maxlen=500)   # wall time from complete data to ack
+        self.receive_ms: deque[float] = deque(maxlen=500)  # first message of a step -> its ack
+        self.gap_ms: deque[float] = deque(maxlen=500)      # our ack -> first message of the next step
         self._queue: queue.Queue = queue.Queue(maxsize=QUEUE_SIZE)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -300,6 +317,8 @@ class TwinService:
             "occupancy_skipped": self.occupancy.skipped if self.occupancy else None,
             "step_ms_median": round(ms[len(ms) // 2], 1) if ms else None,
             "step_ms_p95": round(ms[int(len(ms) * 0.95)], 1) if ms else None,
+            "receive_ms_median": _median(self.receive_ms),
+            "gap_ms_median": _median(self.gap_ms),
         }
 
     # ------------------------------------------------------------ worker
@@ -375,6 +394,8 @@ class TwinService:
         buffer = run.buffers.get(msg.step)
         if buffer is None:
             buffer = run.buffers[msg.step] = StepBuffer(msg.step)
+            if run.last_done >= 0 and msg.step == run.last_done + 1:
+                self.gap_ms.append((buffer.first_wall - run.last_ack_wall) * 1000)
         if msg.kind == "clock":
             buffer.expected, buffer.clock_at, buffer.clock_wall = msg.data_messages, msg.simulated_at, time.monotonic()
             run.speed_up = msg.speed_up or run.speed_up
@@ -435,6 +456,7 @@ class TwinService:
         run.last_clock_at = buffer.clock_at or run.last_clock_at
         self._alerts(run, buffer.clock_at)
         self.step_ms.append((run.last_ack_wall - started) * 1000)
+        self.receive_ms.append((run.last_ack_wall - buffer.first_wall) * 1000)
         if step % 500 == 0:
             log.info("twin: run %s step %s, %s", run.run_id, step, self.status())
 
@@ -471,7 +493,8 @@ class TwinService:
         if self.occupancy is None:
             return self._estimate(run, step) or run.occupancy
         try:
-            self.occupancy.submit(run.run_id, run.scenario_id, step)
+            if step % OCCUPANCY_EVERY_STEPS == 0:
+                self.occupancy.submit(run.run_id, run.scenario_id, step)
         except Exception:   # e.g. the estimator process died: keep the lockstep going without it
             log.exception("twin: occupancy estimator unavailable; continuing without new estimates")
             self.occupancy = None

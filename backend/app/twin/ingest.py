@@ -9,6 +9,7 @@ dropped here and, after a restart, by the UNIQUE constraints of the tables.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,6 +61,7 @@ class StepBuffer:
     expected: int | None = None          # data_messages of the clock
     clock_at: Any = None                 # simulated_at of the clock (end of the step)
     clock_wall: float | None = None      # time.monotonic() when the clock arrived
+    first_wall: float = field(default_factory=time.monotonic)   # when its first message arrived
     rows: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: {
         "telemetry": [], "actuator_states": [], "energy_readings": [], "window_states": [], "card_read_events": []})
 

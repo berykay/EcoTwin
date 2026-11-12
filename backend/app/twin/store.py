@@ -60,8 +60,14 @@ class TwinStore:
     # -- floor data
 
     def write_step(self, buffer: StepBuffer, confirmed: list[str], confirmed_at: datetime | None) -> None:
-        """All rows of one step and the Commands it confirms, in one transaction."""
+        """All rows of one step and the Commands it confirms, in one transaction.
+
+        The commit does not wait for the disk flush (synchronous_commit off, this transaction
+        only): a database crash can lose the last fraction of a second of floor data but never
+        corrupts it, and the lockstep saves several milliseconds per step (UR-PF-05).
+        """
         with self._session() as s:
+            s.execute(text("SET LOCAL synchronous_commit = off"))
             for table, rows in buffer.rows.items():
                 if rows:
                     _upsert(s, TABLES[table], rows)
