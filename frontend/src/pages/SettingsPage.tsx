@@ -6,7 +6,7 @@ import { LIMITS } from '../config/limits'
 import { usePolling } from '../hooks/usePolling'
 import { t, type TextKey } from '../i18n'
 import { roomNameById } from '../lib/rooms'
-import { ApiError } from '../services/demoApi'
+import { ApiError } from '../lib/api'
 import { getSettings, putSettings } from '../services/dashboardApi'
 import type { ControlModeSetting, RoomLimits, Settings } from '../types/dashboard'
 

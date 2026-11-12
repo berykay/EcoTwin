@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError } from '../services/demoApi'
+import { ApiError } from '../lib/api'
 import { isMissingEndpoint } from '../services/dashboardApi'
 
 export type Polled<T> = {

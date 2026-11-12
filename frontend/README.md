@@ -1,16 +1,14 @@
-# EcoTwin demo arayüzü
+# EcoTwin arayüzü
 
-React ve Vite arayüzü, tek bir örnek dersliği gösterir. Sıcaklık, CO₂ ve havalandırma durumu yalnızca backend'in `/api/demo/room` telemetrisinden gelir. Ekrandaki görünür uyarı, verinin demo simülasyonu olduğunu ve kalibre edilmiş fizik modeli veya ML tahmini olmadığını belirtir. Arayüz kişi sayısı üretmez veya göstermez.
+React ve Vite arayüzü, dijital ikizin kat panosudur: canlı kat, oda ayrıntısı (üstten görünüm dahil), geçmiş, enerji, alarmlar, ikiz–referans karşılaştırması, ya-olursa tahmini, ayarlar ve Demo / Değerlendirme. Bütün veriler backend'in REST API'sinden gelir (`docs/contracts/dashboard-api.md`); arayüz kontrol, alarm veya enerji hesaplamaz, yalnız gösterir.
 
-## Veri ve komut davranışı
+## Veri davranışı
 
-- `/api/demo/room` hemen ve her 2 saniyede bir sorgulanır. Önceki sorgu bitmeden yenisi başlamaz; istek 5 saniyede zaman aşımına uğrar. Ekran kapanırken etkin sorgu iptal edilir.
-- HTTP hatası veya zaman aşımında son örnek bağlam için görünür kalabilir, ancak durum açıkça çevrimdışı olur ve havalandırma kontrolü devre dışı kalır. API `stale: true` ya da `latest: null` döndürdüğünde de kontrol kullanılamaz.
-- Havalandırma isteği `/api/demo/ventilation` adresine `{ "enabled": boolean }` gövdesiyle gönderilir. `202 published` yanıtı komutun yayımlandığını gösterir; gerçek fan durumu telemetry'den okunur.
-- Komut, aynı `run_id` içindeki bir ölçüm `last_command_id` değerini komut kimliğiyle ve `ventilation_on` değerini istenen durumla eşleştirdiğinde doğrulanır. Oturum değişirse önceki komut doğrulanmaz. 12 saniye içinde eşleşme gelmezse zaman aşımı bildirilir.
-- Geçmiş grafik geçerli `run_id` içindeki son 60 simülasyon dakikasını gösterir: CO₂, sıcaklık, havalandırmanın açık olduğu aralıklar ve onaylanan komutlar. Eksik sıra numarasında çizgi kesilir. Simülasyon zamanı ile sunucuya ulaşma zamanı ayrı etiketlenir (ayrıntılar alttaki açılır bölümdedir).
-- Plan, hava akışını yalnız canlı telemetri havalandırmayı açık gösterdiğinde çizer. Veri eski/çevrimdışıyken zemin rengi ve akış kapanır, son değer "son bilinen" olarak etiketlenir. Simülatör yeniden başlarsa ekranda bildirim çıkar.
-- CO₂ bantları ve grafik çizgileri `src/config/limits.ts` içindeki URD limitlerinden gelir (1000 ppm uyum, 1200 ppm alarm eşiği). Alarm kararı backend işidir; arayüz yalnız eşiği gösterir.
+- `/api/floor`, `/api/recommendations`, `/api/alerts` ve `/api/runs` 2 saniyede bir sorgulanır. Öneri ve alarm listeleri sözleşmedeki `since`/`next` imleciyle okunur, böylece iki sorgu arasında kayıt kaçmaz.
+- Gösterilen değerler sensör okumalarıdır. Kişi tahmini yoksa (`headcount: null`) "Tahmin yok" yazılır, "Boş" değil. Veri eskiyse "son bilinen" etiketi çıkar; `degraded: true` iken UR-CN-07 uyarısı gösterilir.
+- Öneri metinleri `reason_code`'dan, alarm metinleri alarm türünden üretilir (TR/EN, UR-CN-08).
+- Bir değişiklik ancak simülatör onaylayınca (`confirmed: true`) "uygulandı" olarak gösterilir.
+- Planlanan uç noktalar (`/api/session`, `/api/settings`, `/api/runs/compare`, `/api/overrides`) 404/405/501 döndürürse ilgili ekran "henüz yok" der ve değer üretmez.
 
 ## Yerel çalıştırma
 
@@ -28,12 +26,12 @@ npm run lint
 
 ## Yapı
 
-- `src/app/`: uygulama kabuğu (`Shell.tsx`), hash yönlendirme (`router.ts`), sağlayıcılar ve rol/veri bağlamları.
-- `src/pages/`: her URD ekranı için bir sayfa; tablo `src/pages/README.md` içinde.
-- `src/components/`: plan, kat planı, ölçüm paneli, komut kontrolü, grafik, yer tutucu çerçeve.
-- `src/hooks/useDemoTwin.ts`: demo API sorgusu ve komut onay durum makinesi (uygulama genelinde tek sorgu).
+- `src/app/`: uygulama kabuğu (`Shell.tsx`: üst bar, menü), hash yönlendirme (`router.ts`), sağlayıcılar ve oturum/veri bağlamları.
+- `src/pages/`: her ekran için bir sayfa; tablo `src/pages/README.md` içinde.
+- `src/components/`: kat planı, odanın üstten görünümü, grafik, karar kaydı, alarm listesi, giriş penceresi.
+- `src/hooks/`: `useFloor` (kat), `useTwinFeed` (öneriler, alarmlar, koşular), `useRoomHistory`, `usePolling`.
+- `src/i18n/`: Türkçe (varsayılan) ve İngilizce metinler.
 - `src/config/`: kat yerleşimi (`floor.ts`) ve URD limitleri (`limits.ts`).
-- `src/types/`: `demo.ts` (çalışan demo sözleşmesi) ve `domain.ts` (URD terimleri).
-- `src/lib/`, `src/services/`: biçimlendirme/CO₂ yardımcıları ve HTTP erişimi.
+- `src/types/`, `src/services/`, `src/lib/`: API tipleri, HTTP erişimi (`lib/api.ts`), biçimlendirme ve etiket yardımcıları.
 
-Ek kütüphane yoktur; plan ve grafikler SVG ile çizilir. Açık/koyu tema, yalnız Türkçe arayüz, klavye ile grafikte gezinme ve `prefers-reduced-motion` desteklenir. Rol seçici yalnız arayüz önizlemesidir. Ekran → URD eşlemesi: `docs/FRONTEND-ROADMAP.md`.
+Ek kütüphane yoktur; plan ve grafikler SVG ile çizilir. Açık/koyu tema, TR/EN arayüz ve `prefers-reduced-motion` desteklenir. Giriş şifresi `POST /api/session` ile sunucuda doğrulanır; bu uç nokta yokken seçilen rol "önizleme" olarak işaretlenir ve yalnız arayüzü değiştirir. Ekran → URD eşlemesi: `docs/FRONTEND-ROADMAP.md`.

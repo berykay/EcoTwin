@@ -1,6 +1,6 @@
 import { roomHref } from '../app/router'
 import { t, type TextKey } from '../i18n'
-import { formatClock, formatNumber } from '../lib/format'
+import { formatDayClock, formatNumber } from '../lib/format'
 import { actuatorText, deviceText, reasonText } from '../lib/labels'
 import { roomNameById } from '../lib/rooms'
 import type { Recommendation } from '../types/dashboard'
@@ -16,7 +16,7 @@ export function DecisionLog({ items, limit = 12, showRoom = true }: { items: Rec
     <ol className="log">
       {shown.map((item) => (
         <li key={item.recommendation_id}>
-          <time className="log-time">{formatClock(item.issued_at)}</time>
+          <time className="log-time" dateTime={item.issued_at}>{formatDayClock(item.issued_at)}</time>
           <div className="log-body">
             <p className="log-what">
               {showRoom && <><a href={roomHref(item.room_id)}>{roomNameById(item.room_id, true)}</a> · </>}

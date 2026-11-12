@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError } from '../services/demoApi'
+import { ApiError } from '../lib/api'
 import { getAlerts, getRecommendations, getRuns } from '../services/dashboardApi'
 import type { Alert, Recommendation, Run } from '../types/dashboard'
 

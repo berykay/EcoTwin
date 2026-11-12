@@ -3,7 +3,7 @@ import { useRole, type SessionInfo } from '../app/contexts'
 import { FLOOR } from '../config/floor'
 import { t } from '../i18n'
 import { roomName } from '../lib/rooms'
-import { ApiError } from '../services/demoApi'
+import { ApiError } from '../lib/api'
 import { createSession, isMissingEndpoint } from '../services/dashboardApi'
 import type { UserRole } from '../types/domain'
 

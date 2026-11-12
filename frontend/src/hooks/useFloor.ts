@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError } from '../services/demoApi'
+import { ApiError } from '../lib/api'
 import { getFloor } from '../services/floorApi'
 import type { FloorRoomReading, RunState } from '../types/floor'
 

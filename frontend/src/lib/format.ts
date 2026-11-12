@@ -13,13 +13,14 @@ function numberFormat(digits: number) {
   return format
 }
 
-type DateKind = 'clock' | 'seconds' | 'full' | 'day'
+type DateKind = 'clock' | 'seconds' | 'full' | 'day' | 'dayClock'
 
 const DATE_OPTIONS: Record<DateKind, Intl.DateTimeFormatOptions> = {
   clock: { hour: '2-digit', minute: '2-digit' },
   seconds: { hour: '2-digit', minute: '2-digit', second: '2-digit' },
   full: { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' },
   day: { weekday: 'short', day: 'numeric', month: 'short' },
+  dayClock: { weekday: 'short', hour: '2-digit', minute: '2-digit' },
 }
 
 function dateFormat(kind: DateKind) {
@@ -50,6 +51,12 @@ function parse(value: string | number) {
 export function formatClock(value: string | number, seconds = false) {
   const date = parse(value)
   return date ? dateFormat(seconds ? 'seconds' : 'clock').format(date) : '—'
+}
+
+/** Weekday and time, e.g. "Cum 17:39": enough to order a log that spans several simulated days. */
+export function formatDayClock(value: string) {
+  const date = parse(value)
+  return date ? dateFormat('dayClock').format(date) : '—'
 }
 
 export function formatDateTime(value: string | null) {

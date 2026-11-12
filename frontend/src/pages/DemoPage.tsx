@@ -4,7 +4,7 @@ import { RunsTable } from '../components/RunsTable'
 import { usePolling } from '../hooks/usePolling'
 import { t, type TextKey } from '../i18n'
 import { formatNumber } from '../lib/format'
-import { ApiError } from '../services/demoApi'
+import { ApiError } from '../lib/api'
 import { getTwinStatus, startRun, stopRun } from '../services/dashboardApi'
 import type { RunType } from '../types/dashboard'
 

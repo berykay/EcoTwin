@@ -1,5 +1,9 @@
 # API erişimi
 
-Backend HTTP çağrıları burada toplanır. Bugün yalnız `demoApi.ts` vardır (`/api/demo/room`, `/api/demo/ventilation`); 2xx dışı yanıtlar `ApiError` olarak döner ve metne arayüzde çevrilir. Frontend PostgreSQL veya MQTT broker'a doğrudan erişmez.
+Backend HTTP çağrıları burada toplanır; hepsi `lib/api.ts`'teki `apiFetch` üzerinden gider (JSON, oturum varsa `Authorization: Bearer`, 2xx dışı yanıt `ApiError`). Frontend PostgreSQL veya MQTT broker'a doğrudan erişmez.
 
-Ürün API'si kesinleştiğinde (bkz. `docs/contracts/`) her alan için ayrı bir dosya ekleyin (ör. `roomsApi.ts`, `alertsApi.ts`) ve dönüş tiplerini `src/types/domain.ts` ile eşleyin.
+- `floorApi.ts`: `GET /api/floor`, `GET /api/floor/rooms/{id}/history`
+- `dashboardApi.ts`: öneriler, alarmlar, enerji, koşular, ikiz durumu; planlanan `session`, `settings`, `runs/compare` (404/405/501 "henüz yok" sayılır)
+- `simulationApi.ts`: ya-olursa tahmini (`/api/simulation/*`)
+
+Sözleşme: `docs/contracts/dashboard-api.md`; tipler `src/types/floor.ts` ve `dashboard.ts`.

@@ -1,7 +1,14 @@
-import { ApiError } from '../services/demoApi'
-
 // One fetch wrapper for the dashboard API: JSON in and out, the session token
 // as a bearer token (UR-CN-05), and ApiError for any status outside 2xx.
+
+/** An HTTP response outside 2xx; the UI turns the status into a message. */
+export class ApiError extends Error {
+  readonly status: number
+  constructor(status: number) {
+    super(`HTTP ${status}`)
+    this.status = status
+  }
+}
 
 let token: string | null = null
 
