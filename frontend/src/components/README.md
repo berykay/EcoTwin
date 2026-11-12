@@ -8,7 +8,7 @@ Kat ve oda:
 - `DecisionLog.tsx`: ikizin komutları ve gerekçeleri (`reason_code`'dan), "uygulandı / onay bekliyor".
 - `AlertList.tsx`: backend'in açtığı alarmlar.
 - `RunsTable.tsx`: `GET /api/runs` listesi.
-- `NotConnectedGrid.tsx`: URD'de olup uç noktası henüz olmayan öğeler (değer göstermez).
+- `OverridePanel.tsx`: oda sayfasında kullanıcı müdahalesi (`GET/POST/DELETE /api/overrides`); odanın kullanıcısı cihazı süreli ayarlar, herkes durumunu görür.
 - `LimitsTable.tsx`: `config/limits.ts` değerlerinin salt okunur tablosu.
 
 Kabuk: `SignInDialog.tsx` (giriş penceresi, `POST /api/session`), `ThemeToggle.tsx`.

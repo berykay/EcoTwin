@@ -2,7 +2,7 @@ import { useFloorData, useTwinFeedData } from '../app/contexts'
 import { pageHref } from '../app/router'
 import { AlertList } from '../components/AlertList'
 import { DecisionLog } from '../components/DecisionLog'
-import { NotConnectedGrid, type PendingItem } from '../components/NotConnectedGrid'
+import { OverridePanel } from '../components/OverridePanel'
 import { RoomTopView } from '../components/RoomTopView'
 import { SensorChart } from '../components/SensorChart'
 import { findRoom, type FloorRoom } from '../config/floor'
@@ -12,9 +12,6 @@ import { formatDateTime, formatNumber, formatValue } from '../lib/format'
 import { deviceText, occupancyText, windowText } from '../lib/labels'
 import { roomName } from '../lib/rooms'
 import type { FloorRoomReading } from '../types/floor'
-
-// The override endpoint is planned (POST /api/overrides); until then it is shown as not connected.
-const PENDING: PendingItem[] = [{ label: 'roomPage.override', urd: 'UR-RC-03' }]
 
 export function RoomPage({ roomId }: { roomId: string }) {
   const room = findRoom(roomId)
@@ -97,10 +94,7 @@ function ConnectedRoom({ room, reading, runId }: { room: FloorRoom; reading: Flo
         </section>
       </div>
 
-      <section className="card" aria-labelledby="pending-title">
-        <h2 id="pending-title" className="panel-title">{t('roomPage.pending')}</h2>
-        <NotConnectedGrid items={PENDING} />
-      </section>
+      <OverridePanel room={room} />
 
       <details className="card details">
         <summary>{t('roomPage.details')}</summary>

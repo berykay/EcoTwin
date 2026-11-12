@@ -151,6 +151,20 @@
 .stack { display: flex; height: 14px; overflow: hidden; border-radius: 4px; background: var(--surface-2); }
 .stack span { height: 100%; }
 
+/* ---- occupant override (room page) ---- */
+.override { display: grid; gap: 10px; }
+.override > .panel-title + * { margin-top: 0; }
+.override-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.override-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.override-list li:first-child { border-top: 0; }
+.override-list .muted { margin: 2px 0 0; font-size: 12.5px; }
+.override-form fieldset { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; margin: 0; padding: 0; border: 0; }
+.override-form input[type="number"] { width: 96px; }
+.override-history summary { width: fit-content; color: var(--ink-2); font-size: 13.5px; cursor: pointer; }
+@media (max-width: 560px) {
+  .override-list li { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
 /* ---- demo: simulation badge, run monitor, start form, comparison steps, step cycle ---- */
 a.sim-badge { text-decoration: none; }
 a.sim-badge:hover { border-color: var(--warn); }

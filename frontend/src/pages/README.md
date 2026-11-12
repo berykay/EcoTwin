@@ -5,7 +5,7 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 | Sayfa | Rota | Durum |
 | --- | --- | --- |
 | `FloorPage` | `#/kat` | Canlı kat: özet göstergeler, kat planı ya da oda kartları (sıcaklık / CO₂ / PM2.5 / doluluğa göre renk), oda tablosu (kişi tahmini dahil), etkin alarmlar, karar kaydı |
-| `RoomPage` | `#/oda/:id` | Okumalar, doluluk tahmini, üstten görünüm, son 60 dk, odanın alarmları ve kararları; müdahale (`POST /api/overrides`) bekliyor |
+| `RoomPage` | `#/oda/:id` | Okumalar, doluluk tahmini, üstten görünüm, son 60 dk, odanın alarmları ve kararları, kullanıcı müdahalesi (`/api/overrides`) |
 | `HistoryPage` | `#/gecmis` | Oda ve aralık seçimi (60 dk / 6 sa / 24 sa) |
 | `EnergyPage` | `#/enerji` | `GET /api/energy`: gün, oda ve cihaz bazında kWh |
 | `AlertsPage` | `#/alarmlar` | `GET /api/alerts`: etkin ve son değişen alarmlar |

@@ -139,6 +139,24 @@ POST /api/session        { "username": "operator", "password": "123" }
 - Okuma uçları (`GET`) açıktır: İzleyici şifresiz okur. Değişiklik yapan uçlar rol ister: belirteç yok ya da geçersizse `401`, rol uygun değilse `403`. Koşu kontrolü (`POST /api/runs`, `/stop`) yalnız `operator`'dır.
 - Yanlış kullanıcı adı ya da şifre `401` döner.
 
+### Override (UR-RC-03..05)
+
+```
+POST /api/overrides      { "actuator_id": "office-3.ac", "operating_state": "on", "setpoint_c": 23.0 }
+201 { "override_id": 42, "state": "pending", "starts_at": "2026-11-09T10:11:00+03:00",
+      "ends_at": "2026-11-09T11:11:00+03:00", "command_id": null, "held_until": null }
+DELETE /api/overrides/{override_id}      → 204
+GET /api/overrides?room_id=&run_id=
+200 { "run_id": "...", "items": [ { "override_id": 42, "actuator_id": "office-3.ac", "room_id": "office-3",
+      "user_id": "office-3", "operating_state": "on", "setpoint_c": 23.0, "starts_at": "...", "ends_at": "...",
+      "state": "active", "command_id": "6f1c...", "held_until": null } ] }
+```
+
+- Yalnızca `occupant` ve yalnızca kendi odasının cihazı (başka oda `403`). `operating_state` ve `setpoint_c`'den en az biri gerekir; `setpoint_c` yalnız klimada geçerlidir ve 18–26 °C'ye kırpılır (UR-CT-08). Aynı cihazda süren bir override ya da çalışan ikiz koşusu yoksa `409`; bilinmeyen cihaz `404`.
+- Override, en son adımın simüle zamanında başlar ve Operatör'ün `override_minutes` süresi kadar sürer. ControlManager onu bir sonraki adımdan itibaren `source: "override"`, `reason_code: "override"` komutuyla gönderir; klimanın açık/kapalı değişikliği 10 dakika kuralına uyar (UR-CN-06). Süre bitince ya da `DELETE` ile kontrol ikize döner. Her override `overrides` tablosunda kalır (UR-RC-05); `DELETE` onu silmez, bitişini o ana çeker.
+- `state`: `held` (10 dakika kuralı bekletiyor; `held_until` ne zaman uygulanacağını söyler), `pending` (komut gönderildi ya da gönderilecek, simülatör henüz onaylamadı), `active` (simülatör uyguladı ya da cihaz zaten istenen durumda), `ended`.
+- `GET` okuma ucudur, oturum istemez; `run_id` verilmezse izlenen ikiz koşusu kullanılır, en yeni override önce gelir.
+
 ### Ayarlar (UR-CT-09, UR-CT-10, UR-RC-03)
 
 ```
@@ -158,17 +176,6 @@ GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
 - `GET /api/simulation/defaults`, `POST /api/simulation/forecast`: "what-if" tahmini (IF-11, mevcut).
 
 ## 3. Planlanan uç noktalar (biçim sabit, sahte veriyle başlanabilir)
-
-### Override (UR-RC-03..05)
-
-```
-POST /api/overrides      { "actuator_id": "office-3.ac", "operating_state": "on", "setpoint_c": 23.0 }
-201 { "override_id": 42, "state": "pending", "starts_at": "...", "ends_at": "...",
-      "command_id": null, "held_until": "2026-11-09T10:21:00+03:00" }
-DELETE /api/overrides/{override_id}      → 204
-```
-
-Yalnızca kendi odasının cihazı (`occupant`); setpoint 18–26 °C'ye kırpılır. `held_until` 10 dakika kuralı yüzünden beklerken doludur. Aynı cihazda aktif override varsa `409`.
 
 ### Karşılaştırma (UR-UX-06, IF-12)
 

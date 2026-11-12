@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.models import (
     CardReadEvent,
     Command,
     EnergyReading,
+    Override,
     Room,
     RoomSettings,
     Run,
@@ -198,6 +199,61 @@ class TwinStore:
             s.execute(insert(Command).values(rows).on_conflict_do_nothing())
             s.commit()
 
+    # -- overrides (UR-RC-03..05)
+
+    def add_override(self, run_id: str, actuator_id: str, user: dict[str, Any], state: str | None,
+                     setpoint_c: float | None, starts_at: datetime, ends_at: datetime) -> int:
+        with self._session() as s:
+            _upsert(s, User, [user])
+            override_id = s.execute(insert(Override).values(
+                run_id=run_id, actuator_id=actuator_id, user_id=user["id"], state=state, setpoint_c=setpoint_c,
+                starts_at=starts_at, ends_at=ends_at).returning(Override.id)).scalar_one()
+            s.commit()
+        return override_id
+
+    def override(self, override_id: int) -> dict[str, Any] | None:
+        with self._session() as s:
+            row = s.get(Override, override_id)
+            return _override_dict(row) if row else None
+
+    def end_override(self, override_id: int, at: datetime) -> None:
+        """End an override at Simulated Time ``at`` (kept for the record; removed if it never began)."""
+        with self._session() as s:
+            row = s.get(Override, override_id)
+            if row is None:
+                return
+            if at <= row.starts_at:
+                s.delete(row)
+            elif at < row.ends_at:
+                row.ends_at = at
+            s.commit()
+
+    def overrides(self, run_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Overrides of a run, newest first, with the first Command each one caused."""
+        with self._session() as s:
+            rows = s.execute(text(
+                """SELECT o.id, o.run_id, o.actuator_id, o.user_id, o.state, o.setpoint_c, o.starts_at, o.ends_at,
+                          c.id AS command_id, c.confirmed_at
+                   FROM overrides o
+                   LEFT JOIN LATERAL (
+                       SELECT id, confirmed_at FROM commands c
+                       WHERE c.run_id = o.run_id AND c.actuator_id = o.actuator_id AND c.source = 'override'
+                         AND c.published_at >= o.starts_at AND c.published_at < o.ends_at
+                       ORDER BY c.seq LIMIT 1) c ON true
+                   WHERE o.run_id = :r ORDER BY o.starts_at DESC, o.id DESC LIMIT :n"""),
+                {"r": run_id, "n": limit}).mappings().all()
+        return [dict(r) for r in rows]
+
+    def open_overrides(self, run_id: str) -> list[dict[str, Any]]:
+        """Overrides still running at the newest step of the run (restored after a restart)."""
+        with self._session() as s:
+            latest = s.execute(select(func.max(ActuatorState.simulated_at))
+                               .where(ActuatorState.run_id == run_id)).scalar()
+            query = select(Override).where(Override.run_id == run_id)
+            if latest is not None:
+                query = query.where(Override.ends_at > latest)
+            return [_override_dict(r) for r in s.execute(query.order_by(Override.starts_at)).scalars()]
+
     # -- scenarios and runs
 
     def ensure_scenario(self, scenario_id: str, data_dir: Path) -> scenario_files.ScenarioFiles:
@@ -280,6 +336,11 @@ class TwinStore:
         with self._session() as s:
             return [_run_dict(r) for r in s.execute(select(Run).order_by(Run.requested_at.desc()).limit(limit))
                     .scalars()]
+
+
+def _override_dict(row: Override) -> dict[str, Any]:
+    return {"id": row.id, "run_id": row.run_id, "actuator_id": row.actuator_id, "user_id": row.user_id,
+            "state": row.state, "setpoint_c": row.setpoint_c, "starts_at": row.starts_at, "ends_at": row.ends_at}
 
 
 def _run_dict(run: Run) -> dict[str, Any]:

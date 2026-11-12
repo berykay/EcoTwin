@@ -23,6 +23,7 @@ from app.db import check_database
 from app.mqtt import check_mqtt
 from app.schemas.demo import VentilationRequest
 from app.schemas.occupancy import OccupancyResponse
+from app.schemas.overrides import OverrideRequest
 from app.schemas.runs import RunStartRequest
 from app.schemas.session import SessionRequest
 from app.schemas.settings import SettingsBody
@@ -32,9 +33,9 @@ from app.services.demo import BrokerUnavailable, DemoService
 from app.services.occupancy import OccupancyRepository, load_predictor, start_occupancy_loop
 from app.twin.bus import MqttBus
 from app.twin.scenario import ScenarioNotFound
-from app.twin.service import ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
+from app.twin.service import OverrideRejected, ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
 from app.twin.store import TwinStore, UnknownRoom
-from app.twin.views import DashboardViews, NoRun
+from app.twin.views import DashboardViews, NoRun, iso
 
 log = logging.getLogger(__name__)
 
@@ -144,6 +145,7 @@ def create_session(body: SessionRequest):
 
 
 Operator = Depends(auth.require("operator"))
+Occupant = Depends(auth.require("occupant"))
 
 
 def _twin(request: Request) -> TwinService:
@@ -239,6 +241,42 @@ def alerts(request: Request, since: datetime | None = Query(default=None, descri
 @app.get("/api/energy")
 def energy(request: Request, run_id: str | None = RunQuery):
     return _read(lambda: _views(request).energy(run_id))
+
+
+def _override_call(call):
+    try:
+        return call()
+    except OverrideRejected as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    except Exception as exc:
+        log.exception("override request failed")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+
+def _override_json(item: dict) -> dict:
+    return {**item, **{k: iso(item[k]) for k in ("starts_at", "ends_at", "held_until") if k in item}}
+
+
+@app.get("/api/overrides")
+def list_overrides(request: Request, run_id: str | None = RunQuery,
+                   room_id: str | None = Query(default=None, max_length=64)):
+    """Overrides of the followed twin run (or ``run_id``), newest first, with their state now."""
+    body = _override_call(lambda: _twin(request).list_overrides(run_id, room_id))
+    return {"run_id": body["run_id"], "items": [_override_json(i) for i in body["items"]]}
+
+
+@app.post("/api/overrides", status_code=201)
+def create_override(body: OverrideRequest, request: Request, user: User = Occupant):
+    """A time-boxed override of a device in the Occupant's own Room (UR-RC-03..05)."""
+    twin = _twin(request)
+    return _override_json(_override_call(
+        lambda: twin.create_override(user, body.actuator_id, body.operating_state, body.setpoint_c)))
+
+
+@app.delete("/api/overrides/{override_id}", status_code=204)
+def delete_override(override_id: int, request: Request, user: User = Occupant):
+    twin = _twin(request)
+    _override_call(lambda: twin.end_override(user, override_id))
 
 
 def _store(request: Request) -> TwinStore:

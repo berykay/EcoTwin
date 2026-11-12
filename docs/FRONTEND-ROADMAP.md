@@ -8,7 +8,8 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 - **Çalışan (tahmin):** Ya-olursa sayfası, tek oda için kısa "ne olur" tahmini üretir (model tahmini, ölçüm değil). Karşılaştırmadan farkı: Karşılaştırma bir haftalık ikiz ve referans koşularını değerlendirme için yan yana koyar (UR-UX-06); Ya-olursa etkileşimli ve yalnız ikiz modeline dayanan bir tahmindir.
 - **Giriş:** `POST /api/session` demo hesaplarıyla çalışır (şifreler sözleşmede); değişiklik yapan istekler oturum belirteci ister, okuma açıktır.
 - **Ayarlar:** `GET/PUT /api/settings` çalışır; Operatör kontrol modunu, müdahale süresini ve oda sınırlarını değiştirir, çalışan koşu bir sonraki adımdan itibaren uygular.
-- **Ekranı hazır, backend uç noktası bekleyen:** karşılaştırma (`GET /api/runs/compare`), kullanıcı müdahalesi (`POST/DELETE /api/overrides`). Uç nokta yokken ekran bunu söyler, değer üretmez.
+- **Kullanıcı müdahalesi:** oda sayfasında odanın kullanıcısı cihazı süreli ayarlar, herkes durumunu (10 dk kuralı, onay bekliyor, uygulandı) görür (`GET/POST/DELETE /api/overrides`).
+- **Ekranı hazır, backend uç noktası bekleyen:** karşılaştırma (`GET /api/runs/compare`). Uç nokta yokken ekran bunu söyler, değer üretmez.
 - **Kural:** Bağlı olmayan oda, sensör veya cihaz için sahte canlı değer gösterilmez. Kontrol, alarm ve enerji hesabı backend'dedir; arayüz yalnız gösterir.
 
 ## Ekran eşlemesi
@@ -17,7 +18,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 | --- | --- | --- | --- | --- |
 | Canlı kat (`#/kat`) | UR-UX-02, UR-UX-07, UR-OC-01, UR-RC-01/02 | I | `GET /api/floor`, `/api/recommendations`, `/api/alerts` | `pages/FloorPage.tsx`, `components/FloorPlan.tsx`, `DecisionLog.tsx`, `AlertList.tsx`, `config/floor.ts` |
 | Oda ayrıntısı (`#/oda/:id`) | UR-UX-01, UR-UX-03, UR-OC-01, UR-RC-02 | I, XI | `GET /api/floor`, oda geçmişi, öneriler, alarmlar | `pages/RoomPage.tsx`, `components/RoomTopView.tsx`, `SensorChart.tsx` |
-| Müdahale | UR-RC-03, UR-RC-04, UR-RC-05 | XI | `POST/DELETE /api/overrides` (planlandı) | Oda sayfasında yer ayrıldı; yalnız odanın kendi kullanıcısı (`can.overrideRoom`) |
+| Müdahale | UR-RC-03, UR-RC-04, UR-RC-05 | XI | `GET/POST/DELETE /api/overrides` | `components/OverridePanel.tsx` (oda sayfası); yalnız odanın kendi kullanıcısı (`can.overrideRoom`) |
 | Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | `GET /api/floor/rooms/{id}/history?minutes=` | `pages/HistoryPage.tsx`, `components/SensorChart.tsx` |
 | Ya-olursa (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
 | Enerji (`#/enerji`) | UR-UX-05, UR-PM-01 | III | `GET /api/energy` | `pages/EnergyPage.tsx` |

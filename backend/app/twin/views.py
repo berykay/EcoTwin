@@ -33,6 +33,9 @@ def _iso(value: datetime | None) -> str | None:
     return value.astimezone(FLOOR_TZ).isoformat() if value is not None else None
 
 
+iso = _iso
+
+
 class DashboardViews:
     def __init__(self, session_factory: Callable[[], Session] | None = None):
         if session_factory is None:

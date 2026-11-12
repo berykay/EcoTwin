@@ -1,7 +1,9 @@
 import { apiFetch, query } from '../lib/api'
 import type {
-  AlertPage, EnergyReport, RecommendationPage, Run, RunComparison, RunType, Session, Settings, StartedRun, TwinStatus,
+  AlertPage, EnergyReport, OverrideItem, OverrideList, RecommendationPage, Run, RunComparison, RunType,
+  Session, Settings, StartedRun, TwinStatus,
 } from '../types/dashboard'
+import type { DeviceState } from '../types/floor'
 
 // Endpoints of docs/contracts/dashboard-api.md. The frontend only reads and
 // requests: control decisions, alerts and energy are computed by the backend.
@@ -24,7 +26,17 @@ export const stopRun = (runId: string) =>
 
 export const getTwinStatus = (signal?: AbortSignal) => apiFetch<TwinStatus>('/api/twin/status', { signal })
 
-// ---- planned endpoints: a 404/405/501 means "not built yet" ----
+export const getOverrides = (roomId: string, signal?: AbortSignal) =>
+  apiFetch<OverrideList>(`/api/overrides${query({ room_id: roomId })}`, { signal })
+
+export const createOverride = (body: { actuator_id: string; operating_state: DeviceState | null; setpoint_c: number | null }) =>
+  apiFetch<Pick<OverrideItem, 'override_id' | 'state' | 'starts_at' | 'ends_at' | 'command_id' | 'held_until'>>(
+    '/api/overrides', { method: 'POST', body })
+
+export const deleteOverride = (overrideId: number) =>
+  apiFetch<void>(`/api/overrides/${overrideId}`, { method: 'DELETE' })
+
+// ---- endpoints that may be missing in an older backend: a 404/405/501 means "not built yet" ----
 
 export const createSession = (username: string, password: string) =>
   apiFetch<Session>('/api/session', { method: 'POST', body: { username, password } })
