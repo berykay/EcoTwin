@@ -20,7 +20,7 @@ Her oda için son geçerli ölçümler, cihazlar, pencere, doluluk tahmini ve Da
 
 ```json
 { "run_id": "twin-mock-w46-20261110-144228", "scenario_id": "mock-w46", "state": "running",
-  "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00", "live": true, "degraded": false,
+  "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00", "live": true, "degraded": false, "paused": false,
   "rooms": [
     { "room_id": "classroom-1", "kind": "classroom", "name_tr": "Derslik", "name_en": "Classroom", "capacity": 40,
       "step": 933, "simulated_at": "2026-11-09T15:34:00+03:00",
@@ -33,7 +33,8 @@ Her oda için son geçerli ölçümler, cihazlar, pencere, doluluk tahmini ve Da
       "occupancy_at": "2026-11-09T15:34:00+03:00" } ] }
 ```
 
-- `live`: koşu izleniyor, son 10 saniyede bir adım onaylandı ve EcoTwin Degraded değil. `false` ise (koşu bitti, simülatör durdu, bağlantı yok) arayüz değerleri "güncel değil" diye göstermeli. `degraded: true` ayrıca "simülatörle bağlantı yok, cihazlar son ayarında" uyarısıdır (UR-CN-07).
+- `paused`: ikiz koşusu duraklatıldı; değerler günceldir ve `live` `true` kalır.
+- `live`: koşu izleniyor, son 10 saniyede bir adım onaylandı (ya da koşu duraklatıldı) ve EcoTwin Degraded değil. `false` ise (koşu bitti, simülatör durdu, bağlantı yok) arayüz değerleri "güncel değil" diye göstermeli. `degraded: true` ayrıca "simülatörle bağlantı yok, cihazlar son ayarında" uyarısıdır (UR-CN-07).
 - `kind`: `head`, `office`, `classroom`. Ofislerde `vent_state` her zaman `null`'dır (havalandırma ünitesi yok).
 - `data_age_s`: odanın son ölçümünün katın en son ölçümünden kaç simüle saniye eski olduğu; tek bir odanın sensörü sustuğunda büyür. `stale` 60 saniyeyi aşınca `true` olur (UR-DA-01). Veri hiç yoksa `stale: true`, değerler `null`. Bütün katın verisi durduğunda bunu `data_age_s` değil `live` gösterir.
 - `energy_wh`: odadaki cihazların **son adımda** harcadığı enerji (toplam değil).
@@ -92,8 +93,11 @@ Simüle gün, oda ve cihaz başına Wh (UR-UX-05). Bir adım, başladığı gün
 | --- | --- |
 | `POST /api/runs` `{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}` | Koşu başlatır. `202` ve `{"run_id", "request_id", "state": "requested"}`. Senaryo yoksa `404`, ikiz koşusu çalışıyorsa `409`. `run_type`: `twin` ya da `baseline`; `speed_up` 1–600. |
 | `POST /api/runs/{run_id}/stop` | Koşuyu durdurur. `202`; koşu yoksa `404`, çalışmıyorsa `409`. |
+| `POST /api/runs/{run_id}/pause` | İkiz koşusunu iki adım arasında bekletir (simulator-v1 Bölüm 6). `202` ve `{"run_id", "request_id", "paused": true}`. Bekleme süresinde EcoTwin Degraded olmaz; `GET /api/floor` `live: true, paused: true` döner. |
+| `POST /api/runs/{run_id}/resume` | Duraklatılmış ikiz koşusunu sürdürür. `202` ve `{"run_id", "request_id", "paused": false}`. |
+| `POST /api/runs/{run_id}/fast-forward` `{"minutes": 60}` | Sonraki `minutes` simüle dakikayı (1–10080) anında atlar: simülatör onları EcoTwin'e göstermeden, cihazları sabit mesai takvimiyle çalıştırarak hesaplar (simulator-v1 Bölüm 6); ikiz `until_step` adımından devam eder. `202` ve `{"run_id", "request_id", "until_step"}`. Atlanan dakikalar geçmiş ve enerji görünümlerinde yoktur, karşılaştırmaya girmez. |
 | `GET /api/runs` | `{"runs": [{"run_id", "scenario_id", "run_type", "state", "speed_up", "requested_at", "started_at", "ended_at"}]}`, en yeni önce. `state`: `requested`, `running`, `finished`, `rejected`, `failed`. |
-| `GET /api/twin/status` | Teknik durum: `active_run`, `last_step`, `degraded`, `pending_commands`, adım süreleri. Demo/Değerlendirme sayfası için. `degraded: true` iken arayüz "simülatörle bağlantı yok, cihazlar son ayarında" uyarısı göstermeli (UR-CN-07). |
+| `GET /api/twin/status` | Teknik durum: `active_run`, `last_step`, `degraded`, `paused`, `fast_forward_until_step` (ileri sarma bitince `null`), `pending_commands`, adım süreleri. Demo/Değerlendirme sayfası için. `degraded: true` iken arayüz "simülatörle bağlantı yok, cihazlar son ayarında" uyarısı göstermeli (UR-CN-07). |
 
 ### `GET /api/alerts?since=&run_id=` — alarmlar
 
@@ -136,7 +140,7 @@ POST /api/session        { "username": "operator", "password": "123" }
 
   `DEMO_PASSWORDS='{"operator": "..."}'` ortam değişkeni şifreleri değiştirir. Sunucu şifreleri yalnız PBKDF2 özeti olarak tutar.
 - `token` imzalı bir oturum belirtecidir (HMAC-SHA256; kullanıcı, rol, oda ve bitiş zamanı). Değişiklik yapan her istekte `Authorization: Bearer <token>` gönderilir. `expires_at` duvar saatidir (varsayılan 12 saat, `SESSION_HOURS`). İmza anahtarı `SESSION_SECRET`; verilmezse backend her açılışta yenisini üretir ve eski oturumlar geçersiz olur.
-- Okuma uçları (`GET`) açıktır: İzleyici şifresiz okur. Değişiklik yapan uçlar rol ister: belirteç yok ya da geçersizse `401`, rol uygun değilse `403`. Koşu kontrolü (`POST /api/runs`, `/stop`) yalnız `operator`'dır.
+- Okuma uçları (`GET`) açıktır: İzleyici şifresiz okur. Değişiklik yapan uçlar rol ister: belirteç yok ya da geçersizse `401`, rol uygun değilse `403`. Koşu kontrolü (`POST /api/runs`, `/stop`, `/pause`, `/resume`, `/fast-forward`) yalnız `operator`'dır.
 - Yanlış kullanıcı adı ya da şifre `401` döner.
 
 ### Karşılaştırma (UR-UX-06, IF-12)
@@ -144,7 +148,8 @@ POST /api/session        { "username": "operator", "password": "123" }
 ```
 GET  /api/runs/compare?twin=<run_id>&baseline=<run_id>
 200 { "scenario_id": "mock-w46", "twin_run_id": "...", "baseline_run_id": "...",
-      "steps_compared": 10080, "simulated_from": "2026-11-09T00:00:00+03:00", "simulated_to": "2026-11-16T00:00:00+03:00",
+      "steps_compared": 10080, "steps_skipped": 0,
+      "simulated_from": "2026-11-09T00:00:00+03:00", "simulated_to": "2026-11-16T00:00:00+03:00",
       "energy_kwh": { "twin": 412.6, "baseline": 489.3, "saving_pct": 15.7 },
       "rooms": [ { "room_id": "classroom-1", "occupied_minutes": 1840,
                    "comfort_compliance_pct": { "twin": 86.1, "baseline": 71.4 },
@@ -155,7 +160,7 @@ GET  /api/runs/compare?twin=<run_id>&baseline=<run_id>
 
 - Kaynak simülatörün Evaluation Log'larıdır (gerçek değerler ve gerçek kişi sayısı; simulator-v1 sözleşmesi Bölüm 8). Backend onları `SCENARIO_DATA_DIR/generated/evaluation-logs/{run_id}.csv` altından okur (Docker'da `data/` salt okunur bağlı); bu yüzden `POST /api/runs/{run_id}/evaluation-log` gerekmedi ve yazılmadı.
 - İki koşu da `finished` olmalı (değilse `409`), biri `twin` biri `baseline` ve aynı senaryodan olmalı (değilse `422`). Bilinmeyen koşu ya da bulunamayan log `404`.
-- Karşılaştırma iki logun **ortak adımları** üzerinden yapılır (`steps_compared`, `simulated_from`–`simulated_to`); yarıda durdurulmuş bir ikiz koşusu referansın aynı kısmıyla karşılaştırılır.
+- Karşılaştırma iki logun **ortak adımları** üzerinden yapılır (`steps_compared`, `simulated_from`–`simulated_to`); yarıda durdurulmuş bir ikiz koşusu referansın aynı kısmıyla karşılaştırılır. İkizin görmediği adımlar (ileri sarmayla atlananlar; EcoTwin'in o koşu için cihaz raporu almadığı adımlar) iki koşudan da çıkarılır ve sayısı `steps_skipped`'tir.
 - Enerji bütün odaların bütün cihazlarıdır; `saving_pct = 100 × (1 − ikiz / referans)`, referans 0 ise `null`. Dolu dakika gerçek kişi sayısı 0'dan büyük olan adımdır (senaryodan gelir, iki koşuda aynıdır). Konfor uyumu: dolu dakikalarda gerçek sıcaklık odanın konfor bandında (UR-PF-02). Hava kalitesi uyumu: CO₂ ve PM2.5 ikisi birden sınırın altında; ayrıca ayrı ayrı `co2_compliance_pct` (UR-PF-03) ve `pm25_compliance_pct` (UR-PF-04). Sınırlar ikiz koşusunun başladığı andaki ayarlardır (`runs.settings_snapshot`). Dolu dakikası olmayan odada oranlar `null`'dır.
 
 ### Override (UR-RC-03..05)

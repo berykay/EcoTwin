@@ -10,11 +10,17 @@ Server answers run control (IF-06) and runs one run at a time:
   their state (UR-CN-07). At the start every device is in Standby.
 - Baseline Run, without EcoTwin. The Manual Behaviour Model operates the
   devices, only the run status is published and the run goes as fast as it can.
+
+A Twin Run can be paused between two steps and fast-forwarded: the minutes up
+to a given step are computed at once, with the Manual Behaviour Model running
+the devices and nothing published, so EcoTwin does not see them (contract
+section 6). The Evaluation Log still has every minute.
 """
 
 import logging
 import queue
 import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -100,6 +106,63 @@ def _state(on):
     return "on" if on else "standby"
 
 
+class Pacing:
+    """Pause and fast-forward of a Twin Run; set by run control, read by the run loop."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._paused = False
+        self._until_step = -1
+
+    @property
+    def paused(self):
+        with self._cond:
+            return self._paused
+
+    def pause(self):
+        with self._cond:
+            self._paused = True
+            self._cond.notify_all()
+
+    def resume(self):
+        with self._cond:
+            self._paused = False
+            self._cond.notify_all()
+
+    def fast_forward(self, until_step):
+        with self._cond:
+            self._until_step = until_step
+            self._cond.notify_all()
+
+    def wake(self):
+        """Let a waiting or paused run see that it was stopped."""
+        with self._cond:
+            self._cond.notify_all()
+
+    def skipping(self, step):
+        """Step k is skipped by a fast-forward."""
+        with self._cond:
+            return step < self._until_step
+
+    def wait_step(self, started, min_step_s, stop=None):
+        """The rest of the step's minimum wall time (60 / Speed-up); a fast-forward,
+        a pause or a stop ends it at once, so even at 1x they act without delay."""
+        deadline = started + min_step_s
+        with self._cond:
+            until = self._until_step
+            while self._until_step == until and not self._paused and not (stop is not None and stop.is_set()):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return
+                self._cond.wait(min(remaining, 0.2))
+
+    def hold(self, stop=None):
+        """Between two steps: wait while the run is paused (or until it is stopped)."""
+        with self._cond:
+            while self._paused and not (stop is not None and stop.is_set()):
+                self._cond.wait(0.2)
+
+
 def _reports(room_id, devices, energy, last_command):
     reports = [ActuatorReport(f"{room_id}.ac", _state(devices.ac_on), devices.ac_setpoint_c,
                               energy["ac"], last_command.get(f"{room_id}.ac"))]
@@ -111,8 +174,9 @@ def _reports(room_id, devices, energy, last_command):
     return tuple(reports)
 
 
-def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=None, steps=None):
+def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=None, steps=None, pacing=None):
     """Run a Twin Run in lockstep with EcoTwin; returns 'finished' or 'stopped'."""
+    pacing = pacing or Pacing()
     rooms = scenario.room_ids
     devices = {room: STANDBY for room in rooms}
     last_command = {}
@@ -123,16 +187,35 @@ def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=No
     events = StepEvents(scenario)
     ids = MessageIds()
     min_step_s = d.STEP_SECONDS / speed_up
-    physics = floor.run_steps(scenario, lambda room, _params, _start: devices[room], steps)
+    skipping = False
+
+    def device_states(room, params, step_start):
+        # While fast-forwarding the Manual Behaviour Model runs the devices, as in a Baseline Run.
+        return manual_device_states(step_start, params.has_ventilation) if skipping else devices[room]
+
+    physics = floor.run_steps(scenario, device_states, steps)
 
     with EvaluationLog(path, run_id, scenario, run_type="twin") as evaluation:
         step = 0
         while True:
-            lockstep.begin_step(step)
+            skipping = pacing.skipping(step)
+            if not skipping:
+                lockstep.begin_step(step)
             try:
                 step, simulated_at, results = next(physics)
             except StopIteration:
                 return "finished"
+            if skipping:
+                # Nothing is published and EcoTwin is not waited for: it never sees these minutes.
+                # The devices stay as the schedule leaves them; window state follows the Scenario.
+                for room, result in results.items():
+                    evaluation.write(step, simulated_at, room, result)
+                    events.window(step, room)
+                    devices[room] = result.devices
+                if stop is not None and stop.is_set():
+                    return "stopped"
+                step += 1
+                continue
             frames = []
             for room, result in results.items():
                 evaluation.write(step, simulated_at, room, result)
@@ -147,11 +230,13 @@ def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=No
             frame = StepFrame(step, tuple(frames), events.cards(step))
             for topic, body in messages.build_step(run_id, ids, scenario.start, frame, speed_up):
                 bus.publish(topic, body)
-            outcome = lockstep.wait(min_step_s)
+            outcome = lockstep.wait(min_step_s, sleep=False)
             for command in outcome.commands:
                 room = command.actuator_id.rsplit(".", 1)[0]
                 devices[room] = apply_command(devices[room], command)
                 last_command[command.actuator_id] = command.command_id
+            pacing.wait_step(lockstep.step_started, min_step_s, stop)
+            pacing.hold(stop)        # a pause takes effect here, after the step's Commands
             if stop is not None and stop.is_set():
                 return "stopped"
             step += 1
@@ -184,20 +269,22 @@ class Server:
         self._control = RunControl(self._scenario_exists)
         self._starts = queue.Queue()
         self._stop_run = threading.Event()
+        self._pacing = Pacing()      # of the active run
         bus.subscribe(topics.CONTROL, self._on_control)
 
     def stop(self):
         """End the active run and serve_forever()."""
         self._stop_run.set()
+        self._pacing.wake()
         self.shutdown.set()
 
     def serve_forever(self):
         while not self.shutdown.is_set():
             try:
-                request = self._starts.get(timeout=0.2)
+                request, pacing = self._starts.get(timeout=0.2)
             except queue.Empty:
                 continue
-            self._run(request)
+            self._run(request, pacing)
 
     def _scenario_exists(self, scenario_id):
         try:
@@ -211,13 +298,21 @@ class Server:
             decision = self._control.handle(payload)
             if decision.start is not None:
                 self._stop_run.clear()
-                self._starts.put(decision.start)
+                self._pacing = Pacing()
+                self._starts.put((decision.start, self._pacing))
             if decision.stop:
                 self._stop_run.set()
+                self._pacing.wake()
+            if decision.pause:
+                self._pacing.pause()
+            if decision.resume:
+                self._pacing.resume()
+            if decision.fast_forward is not None:
+                self._pacing.fast_forward(decision.fast_forward)
             for body in decision.statuses:
                 self.bus.publish(topics.STATUS, body)
 
-    def _run(self, request):
+    def _run(self, request, pacing=None):
         log.info("%s run %s of scenario %s started", request.run_type, request.run_id, request.scenario_id)
         try:
             scenario = load_scenario(request.scenario_id, self.data_dir)
@@ -229,7 +324,7 @@ class Server:
         try:
             if request.run_type == "twin":
                 outcome = twin_run(scenario, request.run_id, self.bus, request.speed_up, path,
-                                   self.timeouts, self._stop_run, self.steps)
+                                   self.timeouts, self._stop_run, self.steps, pacing)
             else:
                 outcome = baseline_run(scenario, request.run_id, path, self._stop_run, self.steps)
         except Exception:

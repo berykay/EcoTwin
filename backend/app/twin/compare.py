@@ -5,6 +5,8 @@ The Simulator writes ``data/generated/evaluation-logs/{run_id}.csv`` for every r
 the energy of every device. EcoTwin never reads it during a run; after both runs
 have finished, this module compares them over the steps both logs cover, so a
 Twin Run stopped half way is still compared fairly with the same part of the week.
+Minutes the twin never saw (skipped by a fast-forward, when the schedule ran the
+devices) are left out of both runs.
 
 - Energy: all devices of all Rooms, in kWh (UR-PM-01); saving = 1 - twin / baseline.
 - Occupied Minutes: steps with a true Headcount above 0. The Headcount comes from the
@@ -103,14 +105,18 @@ def _pct(part: int, whole: int) -> float | None:
     return round(100.0 * part / whole, 1) if whole else None
 
 
-def compare(twin: EvaluationLog, baseline: EvaluationLog, limits: dict[str, RoomLimits]) -> dict[str, Any]:
+def compare(twin: EvaluationLog, baseline: EvaluationLog, limits: dict[str, RoomLimits],
+            seen_steps: set[int] | None = None) -> dict[str, Any]:
+    """seen_steps: the steps the twin received (from its floor data); None or empty compares every step."""
     if twin.run_type != "twin" or baseline.run_type != "baseline":
         raise LogInvalid("the first log must be a twin run and the second a baseline run")
     if twin.scenario_id != baseline.scenario_id:
         raise LogInvalid(f"different scenarios: {twin.scenario_id} and {baseline.scenario_id}")
-    keys = sorted(set(twin.rows) & set(baseline.rows))
+    common = set(twin.rows) & set(baseline.rows)
+    keys = sorted(k for k in common if not seen_steps or k[0] in seen_steps)
+    skipped = len({k[0] for k in common}) - len({k[0] for k in keys})
     if not keys:
-        raise LogInvalid("the two logs share no step")
+        raise LogInvalid("the two logs share no step the twin saw")
     energy = {"twin": 0.0, "baseline": 0.0}
     rooms: dict[str, dict[str, int]] = {}
     for key in keys:
@@ -137,6 +143,7 @@ def compare(twin: EvaluationLog, baseline: EvaluationLog, limits: dict[str, Room
         "scenario_id": twin.scenario_id,
         "twin_run_id": twin.run_id, "baseline_run_id": baseline.run_id,
         "steps_compared": len(steps),
+        "steps_skipped": skipped,
         "simulated_from": (first_end - timedelta(minutes=1)).isoformat(),
         "simulated_to": twin.rows[keys[-1]][0],
         "energy_kwh": {"twin": round(twin_kwh, 2), "baseline": round(baseline_kwh, 2),

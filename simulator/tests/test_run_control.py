@@ -13,6 +13,18 @@ def stop(request_id="r-2", run_id="twin-1"):
     return json.dumps(messages.control_stop(request_id, run_id))
 
 
+def pause(request_id="r-p", run_id="twin-1"):
+    return json.dumps(messages.control_pause(request_id, run_id))
+
+
+def resume(request_id="r-r", run_id="twin-1"):
+    return json.dumps(messages.control_resume(request_id, run_id))
+
+
+def fast_forward(request_id="r-f", run_id="twin-1", until_step=600):
+    return json.dumps(messages.control_fast_forward(request_id, run_id, until_step))
+
+
 class RunControlTests(unittest.TestCase):
     def setUp(self):
         self.control = RunControl(scenario_exists=lambda scenario_id: scenario_id == "mock-w46")
@@ -73,6 +85,34 @@ class RunControlTests(unittest.TestCase):
         self.assertEqual(self.only_status(decision), ("rejected", "invalid_request", "r-1"))
         self.assertEqual(self.control.handle(b"{not json").statuses, ())
         self.assertEqual(self.control.handle(json.dumps({"schema_version": 1, "action": "start"})).statuses, ())
+
+    def test_pause_resume_and_fast_forward_of_a_twin_run(self):
+        self.control.handle(start())
+        paused = self.control.handle(pause())
+        self.assertEqual(self.only_status(paused), ("paused", None, "r-p"))
+        self.assertTrue(paused.pause)
+        resumed = self.control.handle(resume())
+        self.assertEqual(self.only_status(resumed), ("running", "resumed", "r-r"))
+        self.assertTrue(resumed.resume)
+        forward = self.control.handle(fast_forward())
+        self.assertEqual(self.only_status(forward), ("running", "fast_forward", "r-f"))
+        self.assertEqual(forward.fast_forward, 600)
+        self.assertIsNotNone(self.control.active)           # none of them ends the run
+
+    def test_pause_needs_the_running_twin_run(self):
+        self.assertEqual(self.only_status(self.control.handle(pause())), ("rejected", "unknown_run", "r-p"))
+        self.control.handle(start(run_type="baseline", speed_up=None))
+        self.assertEqual(self.only_status(self.control.handle(pause("r-p2"))), ("rejected", "invalid_request", "r-p2"))
+        self.assertEqual(self.only_status(self.control.handle(fast_forward("r-f2"))),
+                         ("rejected", "invalid_request", "r-f2"))
+
+    def test_fast_forward_needs_a_target_step(self):
+        self.control.handle(start())
+        body = messages.control_fast_forward("r-f3", "twin-1", 0)
+        self.assertEqual(self.only_status(self.control.handle(json.dumps(body))), ("rejected", "invalid_request", "r-f3"))
+        del body["until_step"]
+        body["request_id"] = "r-f4"
+        self.assertEqual(self.only_status(self.control.handle(json.dumps(body))), ("rejected", "invalid_request", "r-f4"))
 
     def test_status_message_ids_are_sequential(self):
         ids = [self.control.handle(start(f"r-{n}", "x", "w99")).statuses[0]["message_id"] for n in range(3)]

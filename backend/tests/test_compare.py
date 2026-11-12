@@ -116,6 +116,9 @@ class Store:
     def run_limits(self, run_id):
         return {}
 
+    def seen_steps(self, run_id):
+        return set()
+
 
 def test_compare_api(logs, monkeypatch):
     runs = {"twin-a": {"run_type": "twin", "state": "finished"},
@@ -156,7 +159,16 @@ def test_a_run_keeps_the_limits_it_started_with():
         current = {r["room_id"]: r for r in store.settings()["rooms"]}
         assert set(limits) == set(current)
         assert limits["classroom-1"].comfort_min_c == current["classroom-1"]["comfort_min_c"]
+        assert store.seen_steps(run_id) == set()            # nothing received yet
     finally:
         with SessionLocal() as s:
             s.execute(text("DELETE FROM runs WHERE id = :r"), {"r": run_id})
             s.commit()
+
+
+def test_minutes_the_twin_did_not_see_are_left_out(logs):
+    seen = set(range(0, 300)) | set(range(600, STEPS))        # 05:00-10:00 skipped by a fast-forward
+    result = evaluation.compare(read(logs, "twin-a"), read(logs, "base-a"), {}, seen)
+    assert (result["steps_compared"], result["steps_skipped"]) == (STEPS - 300, 300)
+    everything = evaluation.compare(read(logs, "twin-a"), read(logs, "base-a"), {}, set())
+    assert (everything["steps_compared"], everything["steps_skipped"]) == (STEPS, 0)

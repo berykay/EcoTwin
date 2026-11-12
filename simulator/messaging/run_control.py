@@ -1,9 +1,11 @@
-"""Run start and stop requests and run status (IF-06; contract section 5, UR-SM-08).
+"""Run start, stop, pause, resume and fast-forward requests and run status (IF-06;
+contract section 5, UR-SM-08).
 
 RunControl only decides: it answers each request with the status messages to
-publish on ecotwin/v1/status and tells the runner whether to start or stop a
-run. One run at a time. A repeated request_id with the same content gets its
-earlier status again and starts nothing; with other content it is rejected.
+publish on ecotwin/v1/status and tells the runner what to do with the run. One
+run at a time. A repeated request_id with the same content gets its earlier
+status again and changes nothing; with other content it is rejected. Pause,
+resume and fast-forward apply to a Twin Run only.
 """
 
 import logging
@@ -20,6 +22,9 @@ class Decision:
     statuses: tuple       # status bodies to publish, in order
     start: object = None  # ControlRequest of a run to start
     stop: bool = False    # stop the active run
+    pause: bool = False   # hold the Twin Run at the next step boundary
+    resume: bool = False  # continue a paused Twin Run
+    fast_forward: object = None  # step until which the Twin Run goes without the minimum step time
 
 
 class RunControl:
@@ -57,6 +62,14 @@ class RunControl:
 
         if self.active is None or self.active.run_id != request.run_id:
             return self._answer(request, "rejected", "unknown_run")
+        if request.action != "stop":
+            if self.active.run_type != "twin":
+                return self._answer(request, "rejected", "invalid_request")
+            if request.action == "pause":
+                return self._answer(request, "paused", pause=True)
+            if request.action == "resume":
+                return self._answer(request, "running", "resumed", resume=True)
+            return self._answer(request, "running", "fast_forward", fast_forward=request.until_step)
         decision = self._answer(request, "finished", "stopped", stop=True)
         # A repeated start request of this run now gets the run's final status.
         start = self.active
@@ -83,10 +96,10 @@ class RunControl:
         self.active = None
         return body
 
-    def _answer(self, request, state, reason=None, start=None, stop=False):
+    def _answer(self, request, state, reason=None, **effects):
         body = self._status(request.run_id, request.request_id, state, reason)
         self._requests[request.request_id] = [request, body]
-        return Decision((body,), start=start, stop=stop)
+        return Decision((body,), **effects)
 
     def _status(self, run_id, request_id, state, reason):
         return messages.status(run_id, self._ids.next(), request_id, state, reason)

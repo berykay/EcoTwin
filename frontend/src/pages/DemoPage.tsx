@@ -12,11 +12,11 @@ import { t } from '../i18n'
 import { formatNumber } from '../lib/format'
 import { ApiError } from '../lib/api'
 import { activeRun } from '../lib/runs'
-import { getTwinStatus, startRun, stopRun } from '../services/dashboardApi'
+import { fastForwardRun, getTwinStatus, pauseRun, resumeRun, startRun, stopRun } from '../services/dashboardApi'
 import type { Run, RunType } from '../types/dashboard'
 
 // Demo / Evaluation: the simulated floor, not the twin a building would use.
-// Start and stop (POST /api/runs, POST /api/runs/{id}/stop), the run as it goes
+// Start, stop, pause, resume and fast-forward (POST /api/runs, /api/runs/{id}/...), the run as it goes
 // (GET /api/floor, GET /api/twin/status), the simulated floor and the way to the comparison.
 
 function failure(error: unknown) {
@@ -66,7 +66,13 @@ export function DemoPage() {
       <p className="page-lead">{t('demo.lead')}</p>
 
       <RunMonitor run={active ?? runs[0] ?? null} floor={floor} twin={twin} allowed={allowed} busy={busy}
-        onStop={stop} message={message} />
+        onStop={stop} message={message}
+        onPause={(run) => void act(async () => { await pauseRun(run.run_id); return t('demo.pauseRequested') })}
+        onResume={(run) => void act(async () => { await resumeRun(run.run_id); return t('demo.resumeRequested') })}
+        onForward={(run, minutes) => void act(async () => {
+          await fastForwardRun(run.run_id, minutes)
+          return t('demo.forwardRequested', { minutes: formatNumber(minutes) })
+        })} />
 
       <section className="card floor-card" aria-labelledby="sim-floor-title">
         <h2 id="sim-floor-title" className="panel-title">{t('demo.floor')}</h2>

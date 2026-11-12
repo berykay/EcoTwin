@@ -129,6 +129,7 @@ function SimBadge({ run, floor }: { run: Run | null; floor: FloorReadings }) {
     ? scenarioProgress(scenario, floor.simulatedAt) : null
   const text = !run ? t('sim.badgeIdle')
     : run.state === 'requested' ? t('sim.badgeRequested')
+    : run.run_type === 'twin' && floor.runId === run.run_id && floor.paused ? t('sim.badgePaused')
     : run.run_type === 'baseline' ? t('sim.badgeBaseline')
     : progress === null ? t('sim.badge', { speed: run.speed_up })
     : t('sim.badgeProgress', { speed: run.speed_up, pct: formatNumber(progress * 100) })

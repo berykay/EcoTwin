@@ -26,6 +26,16 @@ export const stopRun = (runId: string) =>
 
 export const getTwinStatus = (signal?: AbortSignal) => apiFetch<TwinStatus>('/api/twin/status', { signal })
 
+export const pauseRun = (runId: string) =>
+  apiFetch<unknown>(`/api/runs/${encodeURIComponent(runId)}/pause`, { method: 'POST' })
+
+export const resumeRun = (runId: string) =>
+  apiFetch<unknown>(`/api/runs/${encodeURIComponent(runId)}/resume`, { method: 'POST' })
+
+export const fastForwardRun = (runId: string, minutes: number) =>
+  apiFetch<{ run_id: string; request_id: string; until_step: number }>(
+    `/api/runs/${encodeURIComponent(runId)}/fast-forward`, { method: 'POST', body: { minutes } })
+
 export const getOverrides = (roomId: string, signal?: AbortSignal) =>
   apiFetch<OverrideList>(`/api/overrides${query({ room_id: roomId })}`, { signal })
 

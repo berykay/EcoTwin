@@ -178,7 +178,10 @@ a.sim-badge:hover { border-color: var(--warn); }
 .monitor-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
 .monitor-name { display: grid; gap: 6px; min-width: 0; }
 .monitor-name p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; }
-.monitor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.monitor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.forward { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.forward > span { color: var(--ink-2); font-size: 12.5px; font-weight: 650; }
+.forward .btn { min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .monitor-text { max-width: 820px; margin: 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
 .monitor-note { margin: 0; color: var(--muted); font-size: 12.5px; }
 .monitor-body { display: grid; grid-template-columns: minmax(200px, auto) minmax(0, 1fr); gap: 16px 28px; align-items: center; }

@@ -4,7 +4,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 ## Bugünkü durum
 
-- **Çalışan:** canlı kat (9 oda, kişi tahmini, karar kaydı, etkin alarmlar), oda ayrıntısı (üstten görünüm, son 60 dk, odanın kararları ve alarmları), geçmiş (60 dk / 6 sa / 24 sa), enerji, alarmlar, Demo / Değerlendirme (koşu başlat/durdur ve hız; simüle saat, hafta çizelgesi, gerçek hız ve kalan süre; simüle kat; karşılaştırmaya hazırlık; adım döngüsü). Kat planı ya da oda kartları sıcaklık, CO₂, PM2.5 ya da doluluğa göre renklenir. Veri `simülatör → MQTT → backend → PostgreSQL → REST API` zincirinden gelir (`docs/contracts/dashboard-api.md`).
+- **Çalışan:** canlı kat (9 oda, kişi tahmini, karar kaydı, etkin alarmlar), oda ayrıntısı (üstten görünüm, son 60 dk, odanın kararları ve alarmları), geçmiş (60 dk / 6 sa / 24 sa), enerji, alarmlar, Demo / Değerlendirme (koşu başlat/durdur, hız, duraklatma ve ileri sarma; simüle saat, hafta çizelgesi, gerçek hız ve kalan süre; simüle kat; karşılaştırmaya hazırlık; adım döngüsü). Kat planı ya da oda kartları sıcaklık, CO₂, PM2.5 ya da doluluğa göre renklenir. Veri `simülatör → MQTT → backend → PostgreSQL → REST API` zincirinden gelir (`docs/contracts/dashboard-api.md`).
 - **Çalışan (tahmin):** Ya-olursa sayfası, tek oda için kısa "ne olur" tahmini üretir (model tahmini, ölçüm değil). Karşılaştırmadan farkı: Karşılaştırma bir haftalık ikiz ve referans koşularını değerlendirme için yan yana koyar (UR-UX-06); Ya-olursa etkileşimli ve yalnız ikiz modeline dayanan bir tahmindir.
 - **Giriş:** `POST /api/session` demo hesaplarıyla çalışır (şifreler sözleşmede); değişiklik yapan istekler oturum belirteci ister, okuma açıktır.
 - **Ayarlar:** `GET/PUT /api/settings` çalışır; Operatör kontrol modunu, müdahale süresini ve oda sınırlarını değiştirir, çalışan koşu bir sonraki adımdan itibaren uygular.
@@ -40,5 +40,5 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 ## Bilinen açıklar
 
 - **Kişi tahmini:** Gerçek koşuda `headcount` hep `null` geldi (`/api/twin/status`'ta `occupancy_step` de `null`); doluluk modeli bağlanınca kişi sütunu ve üstten görünümdeki koltuklar kendiliğinden dolar.
-- **Simülasyon kontrolleri:** Duraklatma ve ileri sarma için düğmeler Demo sayfasında yer alıyor ama backend ucu gelene kadar kapalı. Tohum, arıza senaryosu ve ofis sayısı simülatörde yok.
+- **Simülasyon kontrolleri:** Tohum, arıza senaryosu ve ofis sayısı simülatörde yok. İleri sarma seçilen süreyi anında atlar; o sürede ikiz devre dışıdır (cihazlar sabit mesai takvimiyle çalışır), atlanan dakikalar geçmiş ve enerji görünümlerinde yer almaz ve karşılaştırmaya girmez.
 - **Senaryo listesi:** Senaryoları listeleyen bir uç olmadığı için bilinen senaryolar ve süreleri `config/scenarios.ts` içinde yazılı; yeni senaryo eklenince oraya da eklenir.

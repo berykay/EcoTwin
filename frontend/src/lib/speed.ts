@@ -4,6 +4,8 @@ type Sample = { wall: number; sim: number }
 
 const MIN_WINDOW_MS = 20_000
 const MAX_WINDOW_MS = 360_000
+/** More simulated time between two polls than 600x can make: a fast-forward skipped it. */
+const JUMP_SIM_MS = 45 * 60_000
 /** Polls see whole steps only: fit over at least five simulated minutes. */
 const MIN_SIM_MS = 5 * 60_000
 
@@ -30,7 +32,8 @@ export function createSpeedMeter() {
       samples = []
     },
     add(id: string, wall: number, sim: number): number | null {
-      if (id !== runId) this.reset()
+      const last = samples[samples.length - 1]
+      if (id !== runId || (last && sim - last.sim > JUMP_SIM_MS)) this.reset()
       runId = id
       samples = [...samples.filter((item) => wall - item.wall <= MAX_WINDOW_MS), { wall, sim }]
       let first = samples.length - 1

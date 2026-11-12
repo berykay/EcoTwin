@@ -332,6 +332,11 @@ class TwinStore:
             run = s.get(Run, run_id)
             return _run_dict(run) if run else None
 
+    def seen_steps(self, run_id: str) -> set[int]:
+        """Steps of a run that EcoTwin received sensor readings for (the (run_id, step) index)."""
+        with self._session() as s:
+            return set(s.execute(select(Telemetry.step).where(Telemetry.run_id == run_id).distinct()).scalars())
+
     def run_limits(self, run_id: str) -> dict[str, RoomLimits]:
         """Per-room limits the run started with (settings_snapshot), else the current ones."""
         with self._session() as s:

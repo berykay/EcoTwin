@@ -4,7 +4,7 @@ import type { FloorReadings } from '../hooks/useFloor'
 import { useNow } from '../hooks/useNow'
 import { t, type TextKey } from '../i18n'
 import { formatClock, formatDayClock, formatDuration, formatLongDay, formatNumber, formatPct, formatWeekday } from '../lib/format'
-import { isActiveRun, runSeconds, scenarioDays, scenarioEnd, scenarioProgress, scenarioSteps } from '../lib/runs'
+import { isActiveRun, runSeconds, scenarioDays, scenarioEnd, scenarioProgress, scenarioStart, scenarioSteps } from '../lib/runs'
 import type { Run, TwinStatus } from '../types/dashboard'
 
 type Props = {
@@ -15,20 +15,31 @@ type Props = {
   allowed: boolean
   busy: boolean
   onStop: (run: Run) => void
+  onPause: (run: Run) => void
+  onResume: (run: Run) => void
+  onForward: (run: Run, minutes: number) => void
   message: { ok: boolean; text: string } | null
 }
+
+/** Fast-forward choices: the next hour, six hours or day of simulated time. */
+const FORWARD: Array<{ minutes: number; label: TextKey }> = [
+  { minutes: 60, label: 'monitor.ff1h' }, { minutes: 360, label: 'monitor.ff6h' }, { minutes: 1440, label: 'monitor.ff1d' },
+]
 
 /**
  * The run as the Operator follows it: simulated clock, the week so far, real
  * speed and time left. Progress comes from GET /api/floor, which follows the
  * newest twin run; a baseline run reports only its state (contract section 6).
  */
-export function RunMonitor({ run, floor, twin, allowed, busy, onStop, message }: Props) {
+export function RunMonitor({ run, floor, twin, allowed, busy, onStop, onPause, onResume, onForward, message }: Props) {
   const now = useNow()
   const active = run !== null && isActiveRun(run)
   const scenario = findScenario(run?.scenario_id)
   // The floor shows this run only when the ids match (a new run has no reading yet).
   const followed = run !== null && run.run_type === 'twin' && floor.runId === run.run_id && floor.simulatedAt !== null
+  const controllable = active && run.run_type === 'twin' && run.state === 'running'
+  const paused = controllable && (floor.paused || Boolean(twin?.paused))
+  const forwardStep = controllable && twin?.active_run === run.run_id ? twin.fast_forward_until_step : null
 
   return (
     <section className="card monitor" aria-labelledby="monitor-title">
@@ -39,15 +50,32 @@ export function RunMonitor({ run, floor, twin, allowed, busy, onStop, message }:
             <p>
               <span className="tag">{t(`runType.${run.run_type}` as TextKey)}</span>
               <span className={`tag run-${run.state}`}>{t(`runState.${run.state}` as TextKey)}</span>
+              {paused && <span className="tag tag-warn">{t('monitor.paused')}</span>}
+              {forwardStep !== null && !paused && (
+                <span className="tag tag-wait">
+                  {t('monitor.forwarding', { time: scenario ? formatDayClock(new Date(scenarioStart(scenario) + forwardStep * 60_000).toISOString()) : `#${forwardStep}` })}
+                </span>
+              )}
               <span className="mono">{run.run_id}</span>
             </p>
           )}
         </div>
         {active && (
           <div className="monitor-actions">
-            {/* Pause and fast-forward wait for their backend endpoint. */}
-            <button type="button" className="btn" disabled title={t('monitor.soon')}>{t('monitor.pause')}</button>
-            <button type="button" className="btn" disabled title={t('monitor.soon')}>{t('monitor.forward')}</button>
+            {controllable && (
+              <>
+                {paused
+                  ? <button type="button" className="btn primary" disabled={!allowed || busy} onClick={() => onResume(run)}>{t('monitor.resume')}</button>
+                  : <button type="button" className="btn" disabled={!allowed || busy} onClick={() => onPause(run)}>{t('monitor.pause')}</button>}
+                <div className="forward" role="group" aria-label={t('monitor.forward')}>
+                  <span>{t('monitor.forward')}</span>
+                  {FORWARD.map((item) => (
+                    <button key={item.minutes} type="button" className="btn" disabled={!allowed || busy}
+                      onClick={() => onForward(run, item.minutes)}>{t(item.label)}</button>
+                  ))}
+                </div>
+              </>
+            )}
             <button type="button" className="btn danger" disabled={!allowed || busy} onClick={() => onStop(run)}>{t('demo.stop')}</button>
           </div>
         )}
@@ -68,23 +96,23 @@ export function RunMonitor({ run, floor, twin, allowed, busy, onStop, message }:
         )
         : active && !followed ? <Waiting text={t('monitor.firstStep')} />
         : active ? (
-          <LiveRun run={run} floor={floor} scenario={scenario} pending={twin?.pending_commands ?? null} now={now} />
+          <LiveRun run={run} floor={floor} scenario={scenario} pending={twin?.pending_commands ?? null} now={now} paused={paused} />
         )
         : <LastRun run={run} floor={followed ? floor : null} scenario={scenario} />}
 
-      {active && <p className="monitor-note">{t('monitor.soon')}</p>}
+      {controllable && <p className="monitor-note">{t('monitor.controlsNote')}</p>}
       {message && <p className={message.ok ? 'form-ok' : 'form-error'} role="status">{message.text}</p>}
     </section>
   )
 }
 
-function LiveRun({ run, floor, scenario, pending, now }: {
-  run: Run; floor: FloorReadings; scenario: ScenarioInfo | undefined; pending: number | null; now: number
+function LiveRun({ run, floor, scenario, pending, now, paused }: {
+  run: Run; floor: FloorReadings; scenario: ScenarioInfo | undefined; pending: number | null; now: number; paused: boolean
 }) {
   const simulatedAt = floor.simulatedAt as string
   const speed = floor.measuredSpeed
   const progress = scenario ? scenarioProgress(scenario, simulatedAt) : null
-  const left = scenario && speed ? (scenarioEnd(scenario) - Date.parse(simulatedAt)) / speed / 1000 : null
+  const left = scenario && speed && !paused ? (scenarioEnd(scenario) - Date.parse(simulatedAt)) / speed / 1000 : null
   const link = floor.offline ? 'offline' : floor.degraded ? 'degraded' : floor.live ? 'live' : 'waiting'
   const linkText = {
     live: t('monitor.linkLive'), degraded: t('monitor.linkDegraded'), offline: t('monitor.linkOffline'), waiting: t('monitor.linkWaiting'),
@@ -103,7 +131,8 @@ function LiveRun({ run, floor, scenario, pending, now }: {
             <Fact label={t('monitor.progress')} value={formatPct(progress, 1)}
               note={floor.step === null ? undefined : t('monitor.step', { step: formatNumber(floor.step + 1), total: formatNumber(scenarioSteps(scenario)) })} />
           )}
-          <Fact label={t('monitor.speed')} value={speed === null ? t('monitor.measuring') : `${formatNumber(speed)}×`}
+          <Fact label={t('monitor.speed')}
+            value={paused ? t('monitor.paused') : speed === null ? t('monitor.measuring') : `${formatNumber(speed)}×`}
             note={t('monitor.requested', { speed: run.speed_up })} />
           <Fact label={t('monitor.remaining')} value={left === null ? '—' : `≈ ${formatDuration(left)}`} />
           <Fact label={t('monitor.elapsed')} value={formatDuration(runSeconds(run, now) ?? 0)} />

@@ -249,6 +249,8 @@ class TwinService:
         self.override_ids: dict[str, int] = {}     # actuator_id -> overrides.id of that Override
         self._override_lock = threading.Lock()     # the API thread writes, the worker reads
         self.degraded = False
+        self.paused = False                        # the Simulator holds the twin run between two steps
+        self.fast_forward_until: int | None = None  # the Simulator skips the steps before this one
         self.active: ActiveRun | None = None
         self.dropped = 0
         self.step_ms: deque[float] = deque(maxlen=500)   # wall time from complete data to ack
@@ -401,13 +403,48 @@ class TwinService:
         """The Operator changed the settings: the worker reads them before the next step."""
         self._queue.put(("reload", None))
 
+    # ------------------------------------------------------------ pause and fast-forward (IF-06)
+
+    def _following(self, run_id: str) -> ActiveRun:
+        run = self.active
+        if run is None or run.run_id != run_id:
+            raise RunConflict(f"run {run_id!r} is not the twin run being followed")
+        return run
+
+    def pause_run(self, run_id: str) -> dict[str, Any]:
+        """Hold the twin run at the next step boundary; no step is missed and none counts as late."""
+        self._following(run_id)
+        request_id = f"r-{uuid.uuid4().hex[:12]}"
+        self.paused = True
+        self.bus.publish(messages.CONTROL, messages.control_pause(request_id, run_id))
+        return {"run_id": run_id, "request_id": request_id, "paused": True}
+
+    def resume_run(self, run_id: str) -> dict[str, Any]:
+        run = self._following(run_id)
+        request_id = f"r-{uuid.uuid4().hex[:12]}"
+        run.last_ack_wall = time.monotonic()       # the clock time-out counts from now
+        self.paused = False
+        self.bus.publish(messages.CONTROL, messages.control_resume(request_id, run_id))
+        return {"run_id": run_id, "request_id": request_id, "paused": False}
+
+    def fast_forward(self, run_id: str, minutes: int) -> dict[str, Any]:
+        """Skip the next ``minutes`` simulated minutes: the Simulator computes them at once with the
+        schedule running the devices and publishes nothing; the twin goes on from the step after."""
+        run = self._following(run_id)
+        until_step = run.last_done + 1 + minutes
+        request_id = f"r-{uuid.uuid4().hex[:12]}"
+        self.fast_forward_until = until_step
+        self.bus.publish(messages.CONTROL, messages.control_fast_forward(request_id, run_id, until_step))
+        return {"run_id": run_id, "request_id": request_id, "until_step": until_step}
+
     def liveness(self, run_id: str) -> dict[str, bool]:
         """Whether the floor data of a run is current: the run is followed, a step was
-        acknowledged in the last 10 s of wall time and EcoTwin is not Degraded."""
+        acknowledged in the last 10 s of wall time (or the run is paused) and EcoTwin is not Degraded."""
         active = self.active
         following = active is not None and active.run_id == run_id
-        recent = following and time.monotonic() - active.last_ack_wall < 10.0
-        return {"live": bool(recent and not self.degraded), "degraded": bool(following and self.degraded)}
+        recent = following and (self.paused or time.monotonic() - active.last_ack_wall < 10.0)
+        return {"live": bool(recent and not self.degraded), "degraded": bool(following and self.degraded),
+                "paused": bool(following and self.paused)}
 
     def status(self) -> dict[str, Any]:
         active = self.active
@@ -416,6 +453,8 @@ class TwinService:
             "active_run": active.run_id if active else None,
             "last_step": active.last_done if active else None,
             "degraded": self.degraded,
+            "paused": self.paused,
+            "fast_forward_until_step": self.fast_forward_until,
             "queue": self._queue.qsize(),
             "dropped_messages": self.dropped,
             "pending_commands": len(self.dispatcher.pending),
@@ -463,6 +502,8 @@ class TwinService:
         self._load_inputs(self.active)
         self._restore(self.active)
         self.degraded = False
+        self.paused = False
+        self.fast_forward_until = None
         log.info("twin: following run %s (scenario %s)", run_id, scenario_id)
 
     def _restore(self, run: ActiveRun) -> None:
@@ -498,6 +539,8 @@ class TwinService:
             log.info("twin: run %s %s", self.active.run_id, reason)
         self.active = None
         self.degraded = False
+        self.paused = False
+        self.fast_forward_until = None
 
     def _on_message(self, topic: str, payload: bytes) -> None:
         if topic == messages.STATUS:
@@ -531,7 +574,14 @@ class TwinService:
             log.warning("twin: dropped status: %s", exc)
             return
         state = self.store.apply_status(status.run_id, status.request_id, status.state, status.reason)
-        log.info("twin: run %s is %s (%s)", status.run_id, state, status.reason)
+        log.info("twin: run %s is %s (%s)", status.run_id, status.state if status.state == "paused" else state,
+                 status.reason)
+        if self.active and status.run_id == self.active.run_id:
+            if status.state == "paused":
+                self.paused = True
+            elif status.state == "running" and status.reason == "resumed" and self.paused:
+                self.paused = False
+                self.active.last_ack_wall = time.monotonic()
         if self.active and status.run_id == self.active.run_id and state in ("finished", "failed", "rejected"):
             self._deactivate(state)
 
@@ -542,6 +592,8 @@ class TwinService:
             del run.buffers[older]
         del run.buffers[step]
         run.last_done = step
+        if self.fast_forward_until is not None and step + 1 >= self.fast_forward_until:
+            self.fast_forward_until = None
         confirmed = self.dispatcher.confirm(self.acquisition.actuators)
         try:
             self.store.write_step(buffer, confirmed, buffer.clock_at)
@@ -656,6 +708,8 @@ class TwinService:
                 self.degraded = True
                 self._close_step(run, buffer, complete=False)
         step_s = 60.0 / max(1, run.speed_up)
+        if self.paused:
+            return          # a paused run sends no clock; that is not a lost connection
         if not self.degraded and run.last_done >= 0 and now - run.last_ack_wall > step_s + self.timeouts.clock_margin_s:
             log.warning("twin: no clock for step %s within %.1f s: Degraded",
                         run.last_done + 1, step_s + self.timeouts.clock_margin_s)

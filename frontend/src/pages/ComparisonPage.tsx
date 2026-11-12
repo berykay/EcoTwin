@@ -75,6 +75,7 @@ export function ComparisonPage() {
                 <p className="muted">
                   {t('reports.span', { from: formatDayClock(data.simulated_from), to: formatDayClock(data.simulated_to),
                                        steps: formatNumber(data.steps_compared) })}
+                  {data.steps_skipped > 0 && ` ${t('reports.skipped', { steps: formatNumber(data.steps_skipped) })}`}
                 </p>
                 <dl className="kpis">
                   <div className="kpi"><dt>{t('reports.energy')} · {t('reports.twin')}</dt><dd>{formatNumber(data.energy_kwh.twin, 1)} kWh</dd></div>

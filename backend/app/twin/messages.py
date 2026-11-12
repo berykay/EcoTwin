@@ -31,7 +31,7 @@ QUANTITIES = ("temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3")
 OPERATING_STATES = ("on", "standby")
 WINDOW_STATES = ("open", "closed")
 ROLES = ("student", "professor")
-RUN_STATES = ("running", "finished", "rejected", "failed")
+RUN_STATES = ("running", "paused", "finished", "rejected", "failed")
 
 
 class MessageError(ValueError):
@@ -249,3 +249,16 @@ def control_start(request_id: str, run_id: str, scenario_id: str, run_type: str,
 
 def control_stop(request_id: str, run_id: str) -> dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "stop", "run_id": run_id}
+
+
+def control_pause(request_id: str, run_id: str) -> dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "pause", "run_id": run_id}
+
+
+def control_resume(request_id: str, run_id: str) -> dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "resume", "run_id": run_id}
+
+
+def control_fast_forward(request_id: str, run_id: str, until_step: int) -> dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "fast_forward",
+            "run_id": run_id, "until_step": until_step}

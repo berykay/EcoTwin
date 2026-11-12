@@ -24,7 +24,7 @@ from app.mqtt import check_mqtt
 from app.schemas.demo import VentilationRequest
 from app.schemas.occupancy import OccupancyResponse
 from app.schemas.overrides import OverrideRequest
-from app.schemas.runs import RunStartRequest
+from app.schemas.runs import FastForwardRequest, RunStartRequest
 from app.schemas.session import SessionRequest
 from app.schemas.settings import SettingsBody
 from app.schemas.simulation import ForecastRequest
@@ -184,14 +184,53 @@ def stop_run(run_id: str, request: Request, _user: User = Operator):
     return twin.stop_run(run_id)
 
 
+def _followed_run(request: Request, run_id: str) -> TwinService:
+    """The twin service, if ``run_id`` is the twin run it follows: 404 for an unknown run, 409 otherwise."""
+    twin = _twin(request)
+    run = twin.store.run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+    if run["run_type"] != "twin" or twin.active is None or twin.active.run_id != run_id:
+        raise HTTPException(status_code=409, detail=f"Run {run_id!r} is not the twin run that is going")
+    return twin
+
+
+def _run_control(call):
+    try:
+        return call()
+    except RunConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/runs/{run_id}/pause", status_code=202)
+def pause_run(run_id: str, request: Request, _user: User = Operator):
+    """Hold the twin run between two steps (IF-06); EcoTwin does not count the wait as a lost connection."""
+    twin = _followed_run(request, run_id)
+    return _run_control(lambda: twin.pause_run(run_id))
+
+
+@app.post("/api/runs/{run_id}/resume", status_code=202)
+def resume_run(run_id: str, request: Request, _user: User = Operator):
+    twin = _followed_run(request, run_id)
+    return _run_control(lambda: twin.resume_run(run_id))
+
+
+@app.post("/api/runs/{run_id}/fast-forward", status_code=202)
+def fast_forward_run(run_id: str, body: FastForwardRequest, request: Request, _user: User = Operator):
+    """Skip the next ``minutes`` simulated minutes at once; the schedule runs the devices meanwhile."""
+    twin = _followed_run(request, run_id)
+    return _run_control(lambda: twin.fast_forward(run_id, body.minutes))
+
+
 @app.get("/api/runs/compare")
 def compare_runs(request: Request, twin: str = Query(max_length=128), baseline: str = Query(max_length=128)):
     """A finished Twin Run against a finished Baseline Run of the same scenario, from their
-    Evaluation Logs, over the steps both cover (UR-UX-06, IF-12)."""
+    Evaluation Logs, over the steps both cover and the twin saw (UR-UX-06, IF-12)."""
     store = _store(request)
     try:
         runs = {"twin": store.run(twin), "baseline": store.run(baseline)}
         limits = store.run_limits(twin) if runs["twin"] else {}
+        seen = store.seen_steps(twin) if runs["twin"] else set()
     except Exception as exc:
         log.exception("could not read the runs to compare")
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
@@ -206,7 +245,7 @@ def compare_runs(request: Request, twin: str = Query(max_length=128), baseline: 
     data_dir = Path(SCENARIO_DATA_DIR)
     try:
         logs = [evaluation.read_log(evaluation.log_path(data_dir, run_id)) for run_id in (twin, baseline)]
-        return evaluation.compare(logs[0], logs[1], limits)
+        return evaluation.compare(logs[0], logs[1], limits, seen)
     except evaluation.LogMissing as exc:
         raise HTTPException(status_code=404, detail=f"No Evaluation Log for {exc}") from exc
     except evaluation.LogInvalid as exc:
@@ -246,7 +285,7 @@ def floor(request: Request, run_id: str | None = RunQuery):
     """Latest state of every Room: readings, devices, occupancy, Data Age (docs/contracts/dashboard-api.md)."""
     body = _read(lambda: _views(request).floor(run_id))
     twin = getattr(request.app.state, "twin", None)
-    body.update(twin.liveness(body["run_id"]) if twin else {"live": False, "degraded": False})
+    body.update(twin.liveness(body["run_id"]) if twin else {"live": False, "degraded": False, "paused": False})
     return body
 
 

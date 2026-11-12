@@ -77,6 +77,10 @@ export type TwinStatus = {
   active_run: string | null
   last_step: number | null
   degraded: boolean
+  /** The Simulator holds the run between two steps (POST /api/runs/{id}/pause). */
+  paused: boolean
+  /** The run goes without the minimum step time until this step (POST /api/runs/{id}/fast-forward). */
+  fast_forward_until_step: number | null
   queue: number
   dropped_messages: number
   pending_commands: number
@@ -138,6 +142,8 @@ export type RunComparison = {
   baseline_run_id: string
   /** The steps (simulated minutes) both Evaluation Logs cover, and their span in Simulated Time. */
   steps_compared: number
+  /** Minutes of that span the twin never saw (skipped by a fast-forward); they are left out. */
+  steps_skipped: number
   simulated_from: string
   simulated_to: string
   energy_kwh: { twin: number; baseline: number; saving_pct: number | null }
