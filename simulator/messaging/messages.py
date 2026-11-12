@@ -25,8 +25,10 @@ WINDOW_STATES = ("open", "closed")
 ROLES = ("student", "professor")
 COMMAND_SOURCES = ("twin", "override", "schedule")
 RUN_TYPES = ("twin", "baseline")
-RUN_STATES = ("running", "finished", "rejected", "failed")
-ACTIONS = ("start", "stop")
+RUN_STATES = ("running", "paused", "finished", "rejected", "failed")
+ACTIONS = ("start", "stop", "pause", "resume", "fast_forward")
+# Pause, resume and fast-forward act on the running Twin Run only.
+RUN_ACTIONS = ("stop", "pause", "resume", "fast_forward")
 SPEED_UP_RANGE = (1, 600)
 
 
@@ -184,6 +186,24 @@ def control_stop(request_id, run_id):
             "run_id": run_id}
 
 
+def control_pause(request_id, run_id):
+    """IF-06: hold the Twin Run at the next step boundary."""
+    return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "pause",
+            "run_id": run_id}
+
+
+def control_resume(request_id, run_id):
+    """IF-06: continue a paused Twin Run."""
+    return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "resume",
+            "run_id": run_id}
+
+
+def control_fast_forward(request_id, run_id, until_step):
+    """IF-06: run the Twin Run without the 60 / Speed-up minimum step time until until_step."""
+    return {"schema_version": SCHEMA_VERSION, "request_id": request_id, "action": "fast_forward",
+            "run_id": run_id, "until_step": until_step}
+
+
 # ---------------------------------------------------------------- one step
 
 @dataclass(frozen=True)
@@ -311,6 +331,7 @@ class ControlRequest:
     scenario_id: object = None  # start only
     run_type: object = None     # start only
     speed_up: object = None     # start only; None allowed for a Baseline Run
+    until_step: object = None   # fast_forward only
 
 
 def decode(payload):
@@ -422,7 +443,10 @@ def parse_control(payload):
     try:
         action = _choice(body, "action", ACTIONS)
         run_id = _id(body, "run_id")
-        if action == "stop":
+        if action == "fast_forward":
+            return ControlRequest(request_id=request_id, action=action, run_id=run_id,
+                                  until_step=_int(body, "until_step", 1))
+        if action in RUN_ACTIONS:
             return ControlRequest(request_id=request_id, action=action, run_id=run_id)
         scenario_id = _id(body, "scenario_id")
         run_type = _choice(body, "run_type", RUN_TYPES)

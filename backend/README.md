@@ -57,9 +57,12 @@ single-room demo still writes to `demo_telemetry` through raw psycopg in
 (SDD 3.4, 5.3). Compose starts the simulator with `SIM_MODE=v1`; it waits for a run.
 
 ```bash
-curl -X POST localhost:8000/api/runs -H "content-type: application/json"      -d '{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}'
+TOKEN=$(curl -s -X POST localhost:8000/api/session -H "content-type: application/json" \
+     -d '{"username": "operator", "password": "123"}' | python -c "import sys, json; print(json.load(sys.stdin)['token'])")
+curl -X POST localhost:8000/api/runs -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
+     -d '{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}'
 curl localhost:8000/api/twin/status          # active run, last step, Degraded, step timing
-curl -X POST localhost:8000/api/runs/<run_id>/stop
+curl -X POST localhost:8000/api/runs/<run_id>/stop -H "authorization: Bearer $TOKEN"
 curl localhost:8000/api/runs
 ```
 
@@ -68,7 +71,10 @@ curl localhost:8000/api/runs
   `faults.yaml`) and its Rooms into the tables, records the run, then publishes
   the start. 404 for an unknown scenario, 409 while a Twin Run is active. Status
   messages update `runs` and `run_requests`. The Evaluation Log is written by the
-  simulator to `data/generated/evaluation-logs/`.
+  simulator to `data/generated/evaluation-logs/`. `POST /api/runs/{id}/pause`,
+  `/resume` and `/fast-forward` hold the twin run between two steps or skip some
+  simulated minutes at once (the simulator's schedule runs the devices meanwhile
+  and the comparison leaves them out); a paused run is not Degraded. Run control needs an Operator session (`POST /api/session`).
 - **DataAcquisition + StepSynchronizer:** MQTT handlers only queue messages; one
   worker validates them, drops repeats and unknown ids, flags samples outside the
   Plausible Range with `valid = false`, and buffers the rows of a step. When the

@@ -77,6 +77,10 @@ export type TwinStatus = {
   active_run: string | null
   last_step: number | null
   degraded: boolean
+  /** The Simulator holds the run between two steps (POST /api/runs/{id}/pause). */
+  paused: boolean
+  /** The run goes without the minimum step time until this step (POST /api/runs/{id}/fast-forward). */
+  fast_forward_until_step: number | null
   queue: number
   dropped_messages: number
   pending_commands: number
@@ -92,7 +96,7 @@ export type TwinStatus = {
 
 export type SessionRole = 'operator' | 'occupant' | 'viewer'
 
-/** POST /api/session (planned). */
+/** POST /api/session. */
 export type Session = { token: string; role: SessionRole; room_id: string | null; expires_at: string | null }
 
 export type ControlModeSetting = 'manual' | 'rule_based' | 'predictive'
@@ -105,14 +109,50 @@ export type RoomLimits = {
   pm25_limit_ugm3: number
 }
 
-/** GET/PUT /api/settings (planned). */
+/** GET /api/overrides: an Occupant override and its state now (UR-RC-03..05). */
+export type OverrideState = 'held' | 'pending' | 'active' | 'ended'
+
+export type OverrideItem = {
+  override_id: number
+  actuator_id: string
+  room_id: string
+  user_id: string
+  operating_state: DeviceState | null
+  setpoint_c: number | null
+  /** Simulated Times. */
+  starts_at: string
+  ends_at: string
+  state: OverrideState
+  command_id: string | null
+  /** While the 10 min rule (UR-CN-06) holds the change. */
+  held_until: string | null
+}
+
+export type OverrideList = { run_id: string | null; items: OverrideItem[] }
+
+/** GET/PUT /api/settings. */
 export type Settings = { control_mode: ControlModeSetting; override_minutes: number; rooms: RoomLimits[] }
 
 type Pair = { twin: number | null; baseline: number | null }
 
-/** GET /api/runs/compare (planned). */
+/** GET /api/runs/compare. */
 export type RunComparison = {
   scenario_id: string
-  energy_kwh: { twin: number; baseline: number; saving_pct: number }
-  rooms: Array<{ room_id: string; occupied_minutes: number; comfort_compliance_pct: Pair; air_quality_compliance_pct: Pair }>
+  twin_run_id: string
+  baseline_run_id: string
+  /** The steps (simulated minutes) both Evaluation Logs cover, and their span in Simulated Time. */
+  steps_compared: number
+  /** Minutes of that span the twin never saw (skipped by a fast-forward); they are left out. */
+  steps_skipped: number
+  simulated_from: string
+  simulated_to: string
+  energy_kwh: { twin: number; baseline: number; saving_pct: number | null }
+  rooms: Array<{
+    room_id: string
+    occupied_minutes: number
+    comfort_compliance_pct: Pair
+    air_quality_compliance_pct: Pair
+    co2_compliance_pct: Pair
+    pm25_compliance_pct: Pair
+  }>
 }

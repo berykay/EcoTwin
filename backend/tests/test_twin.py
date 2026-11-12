@@ -362,11 +362,11 @@ def test_command_message_ids_change_with_every_activation():
 
 def test_liveness():
     service, bus, _ = make_service()
-    assert service.liveness("other-run") == {"live": False, "degraded": False}
+    assert service.liveness("other-run") == {"live": False, "degraded": False, "paused": False}
     feed(service, step_messages(0, MessageIds(), [room_frame()]))
-    assert service.liveness(RUN) == {"live": True, "degraded": False}
+    assert service.liveness(RUN) == {"live": True, "degraded": False, "paused": False}
     service.degraded = True
-    assert service.liveness(RUN) == {"live": False, "degraded": True}
+    assert service.liveness(RUN) == {"live": False, "degraded": True, "paused": False}
 
 
 def test_a_lost_floor_raises_the_connection_alert_without_a_step(monkeypatch):

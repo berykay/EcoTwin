@@ -28,12 +28,14 @@ import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from app.auth import user_row
 from app.twin import messages
 from app.twin.alerts import AlertManager
-from app.twin.control import CommandDispatcher, ControlInputs, ControlManager
+from app.twin.control import SETPOINT_RANGE_C, CommandDispatcher, ControlInputs, ControlManager, Override
 from app.twin.ingest import DataAcquisition, StepBuffer
 from app.twin.messages import MessageError
 from app.twin.store import TwinStore
@@ -47,6 +49,12 @@ MAX_ESTIMATE_AGE_STEPS = 10   # an occupancy estimate older than this is not use
 OCCUPANCY_EVERY_STEPS = max(1, int(os.getenv("OCCUPANCY_EVERY_STEPS", "1")))
 
 
+def _holds(override: dict[str, Any], reported) -> bool:
+    """The Actuator already is as the override wants, so no Command was needed."""
+    return ((override["state"] is None or override["state"] == reported.operating_state)
+            and (override["setpoint_c"] is None or override["setpoint_c"] == reported.setpoint_c))
+
+
 def _median(values) -> float | None:
     ordered = sorted(values)
     return round(ordered[len(ordered) // 2], 1) if ordered else None
@@ -54,6 +62,15 @@ def _median(values) -> float | None:
 
 class RunConflict(RuntimeError):
     """A run is already active (IF-06 allows one at a time)."""
+
+
+class OverrideRejected(Exception):
+    """An override request the API answers with an HTTP error."""
+
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
 
 
 @dataclass
@@ -228,8 +245,12 @@ class TwinService:
         self.control = ControlManager()
         self.dispatcher = CommandDispatcher()
         self.alerts = AlertManager()
-        self.overrides: dict[str, Any] = {}      # actuator_id -> Override; set by the override API
+        self.overrides: dict[str, Override] = {}  # actuator_id -> Override; set by the override API
+        self.override_ids: dict[str, int] = {}     # actuator_id -> overrides.id of that Override
+        self._override_lock = threading.Lock()     # the API thread writes, the worker reads
         self.degraded = False
+        self.paused = False                        # the Simulator holds the twin run between two steps
+        self.fast_forward_until: int | None = None  # the Simulator skips the steps before this one
         self.active: ActiveRun | None = None
         self.dropped = 0
         self.step_ms: deque[float] = deque(maxlen=500)   # wall time from complete data to ack
@@ -295,13 +316,135 @@ class TwinService:
         self.bus.publish(messages.CONTROL, messages.control_stop(request_id, run_id))
         return {"run_id": run_id, "request_id": request_id}
 
+    # ------------------------------------------------------------ overrides (API thread, UR-RC-03..05)
+
+    def create_override(self, user, actuator_id: str, operating_state: str | None,
+                        setpoint_c: float | None) -> dict[str, Any]:
+        """A time-boxed Occupant override of one Actuator of the Occupant's own Room.
+
+        It starts at the newest step's Simulated Time and lasts the Operator's override
+        duration; the ControlManager sends it from the next step, after the 10 min rule.
+        """
+        run = self.active
+        if run is None or run.last_clock_at is None:
+            raise OverrideRejected(409, "No twin run is going")
+        room_id, _, kind = actuator_id.rpartition(".")
+        if user.room_id != room_id:
+            raise OverrideRejected(403, "Only the Room's own Occupant may override its devices")
+        current = self.acquisition.actuators.get(actuator_id)
+        if current is None:
+            raise OverrideRejected(404, f"Unknown actuator {actuator_id!r}")
+        if setpoint_c is not None:
+            if kind != "ac":
+                raise OverrideRejected(422, "Only an air conditioner has a Setpoint")
+            setpoint_c = round(min(max(setpoint_c, SETPOINT_RANGE_C[0]), SETPOINT_RANGE_C[1]), 1)   # UR-CT-08
+        now = run.last_clock_at
+        ends_at = now + timedelta(minutes=run.inputs.settings.override_minutes)
+        with self._override_lock:
+            active = self.overrides.get(actuator_id)
+            if active is not None and active.ends_at > now:
+                raise OverrideRejected(409, f"An override of {actuator_id} is already active")
+            override_id = self.store.add_override(run.run_id, actuator_id, user_row(user), operating_state,
+                                                  setpoint_c, now, ends_at)
+            self.overrides[actuator_id] = Override(actuator_id, operating_state, setpoint_c, ends_at)
+            self.override_ids[actuator_id] = override_id
+        changes_state = kind == "ac" and operating_state is not None and operating_state != current.operating_state
+        held_until = self.control.hold_until(actuator_id, now) if changes_state else None
+        return {"override_id": override_id, "state": "held" if held_until else "pending",
+                "starts_at": now, "ends_at": ends_at, "command_id": None, "held_until": held_until}
+
+    def end_override(self, user, override_id: int) -> None:
+        """Cancel an override before its end; control returns to the twin from the next step."""
+        row = self.store.override(override_id)
+        if row is None:
+            raise OverrideRejected(404, f"Unknown override {override_id}")
+        if user.room_id != row["actuator_id"].rpartition(".")[0]:
+            raise OverrideRejected(403, "Only the Room's own Occupant may end its overrides")
+        run = self.active
+        now = run.last_clock_at if run is not None and run.run_id == row["run_id"] else None
+        with self._override_lock:
+            if now is not None and row["ends_at"] > now:
+                self.store.end_override(override_id, now)
+            if self.override_ids.get(row["actuator_id"]) == override_id:
+                self.overrides.pop(row["actuator_id"], None)
+                self.override_ids.pop(row["actuator_id"], None)
+
+    def list_overrides(self, run_id: str | None = None, room_id: str | None = None) -> dict[str, Any]:
+        """Overrides of a run (the followed one by default) with their state now:
+        held (waiting for the 10 min rule), pending (Command not confirmed yet), active, ended."""
+        run = self.active
+        run_id = run_id or (run.run_id if run else None)
+        if run_id is None:
+            return {"run_id": None, "items": []}
+        now = run.last_clock_at if run is not None and run.run_id == run_id else None
+        items = []
+        for r in self.store.overrides(run_id):
+            room = r["actuator_id"].rpartition(".")[0]
+            if room_id is not None and room != room_id:
+                continue
+            reported = self.acquisition.actuators.get(r["actuator_id"]) if now is not None else None
+            held_until = None
+            if now is None or r["ends_at"] <= now:
+                state = "ended"
+            elif r["confirmed_at"] is not None or (r["command_id"] is None and reported is not None
+                                                   and _holds(r, reported)):
+                state = "active"
+            else:
+                if r["command_id"] is None and r["actuator_id"].endswith(".ac"):
+                    held_until = self.control.hold_until(r["actuator_id"], now)
+                state = "held" if held_until else "pending"
+            items.append({"override_id": r["id"], "actuator_id": r["actuator_id"], "room_id": room,
+                          "user_id": r["user_id"], "operating_state": r["state"], "setpoint_c": r["setpoint_c"],
+                          "starts_at": r["starts_at"], "ends_at": r["ends_at"], "state": state,
+                          "command_id": r["command_id"], "held_until": held_until})
+        return {"run_id": run_id, "items": items}
+
+    def reload_settings(self) -> None:
+        """The Operator changed the settings: the worker reads them before the next step."""
+        self._queue.put(("reload", None))
+
+    # ------------------------------------------------------------ pause and fast-forward (IF-06)
+
+    def _following(self, run_id: str) -> ActiveRun:
+        run = self.active
+        if run is None or run.run_id != run_id:
+            raise RunConflict(f"run {run_id!r} is not the twin run being followed")
+        return run
+
+    def pause_run(self, run_id: str) -> dict[str, Any]:
+        """Hold the twin run at the next step boundary; no step is missed and none counts as late."""
+        self._following(run_id)
+        request_id = f"r-{uuid.uuid4().hex[:12]}"
+        self.paused = True
+        self.bus.publish(messages.CONTROL, messages.control_pause(request_id, run_id))
+        return {"run_id": run_id, "request_id": request_id, "paused": True}
+
+    def resume_run(self, run_id: str) -> dict[str, Any]:
+        run = self._following(run_id)
+        request_id = f"r-{uuid.uuid4().hex[:12]}"
+        run.last_ack_wall = time.monotonic()       # the clock time-out counts from now
+        self.paused = False
+        self.bus.publish(messages.CONTROL, messages.control_resume(request_id, run_id))
+        return {"run_id": run_id, "request_id": request_id, "paused": False}
+
+    def fast_forward(self, run_id: str, minutes: int) -> dict[str, Any]:
+        """Skip the next ``minutes`` simulated minutes: the Simulator computes them at once with the
+        schedule running the devices and publishes nothing; the twin goes on from the step after."""
+        run = self._following(run_id)
+        until_step = run.last_done + 1 + minutes
+        request_id = f"r-{uuid.uuid4().hex[:12]}"
+        self.fast_forward_until = until_step
+        self.bus.publish(messages.CONTROL, messages.control_fast_forward(request_id, run_id, until_step))
+        return {"run_id": run_id, "request_id": request_id, "until_step": until_step}
+
     def liveness(self, run_id: str) -> dict[str, bool]:
         """Whether the floor data of a run is current: the run is followed, a step was
-        acknowledged in the last 10 s of wall time and EcoTwin is not Degraded."""
+        acknowledged in the last 10 s of wall time (or the run is paused) and EcoTwin is not Degraded."""
         active = self.active
         following = active is not None and active.run_id == run_id
-        recent = following and time.monotonic() - active.last_ack_wall < 10.0
-        return {"live": bool(recent and not self.degraded), "degraded": bool(following and self.degraded)}
+        recent = following and (self.paused or time.monotonic() - active.last_ack_wall < 10.0)
+        return {"live": bool(recent and not self.degraded), "degraded": bool(following and self.degraded),
+                "paused": bool(following and self.paused)}
 
     def status(self) -> dict[str, Any]:
         active = self.active
@@ -310,6 +453,8 @@ class TwinService:
             "active_run": active.run_id if active else None,
             "last_step": active.last_done if active else None,
             "degraded": self.degraded,
+            "paused": self.paused,
+            "fast_forward_until_step": self.fast_forward_until,
             "queue": self._queue.qsize(),
             "dropped_messages": self.dropped,
             "pending_commands": len(self.dispatcher.pending),
@@ -334,6 +479,8 @@ class TwinService:
                     self._on_message(*item)
                 elif kind == "activate":
                     self._activate(*item)
+                elif kind == "reload" and self.active is not None:
+                    self._load_inputs(self.active)
                 self._check_timeouts()
             except Exception:
                 log.exception("twin: worker error")
@@ -349,9 +496,14 @@ class TwinService:
         self.control.reset()
         self.dispatcher.reset()
         self.alerts.reset()
+        with self._override_lock:
+            self.overrides.clear()
+            self.override_ids.clear()
         self._load_inputs(self.active)
         self._restore(self.active)
         self.degraded = False
+        self.paused = False
+        self.fast_forward_until = None
         log.info("twin: following run %s (scenario %s)", run_id, scenario_id)
 
     def _restore(self, run: ActiveRun) -> None:
@@ -366,6 +518,15 @@ class TwinService:
         for alert_id, kind, room_id, sensor_id in alerts:
             self.alerts.active[(kind, room_id, sensor_id)] = alert_id
         self.control.restore(ac_changes)
+        try:
+            open_overrides = self.store.open_overrides(run.run_id)
+        except Exception:
+            log.exception("twin: could not restore the overrides of run %s", run.run_id)
+            return
+        with self._override_lock:
+            for o in open_overrides:
+                self.overrides[o["actuator_id"]] = Override(o["actuator_id"], o["state"], o["setpoint_c"], o["ends_at"])
+                self.override_ids[o["actuator_id"]] = o["id"]
 
     def _load_inputs(self, run: ActiveRun) -> None:
         try:
@@ -378,6 +539,8 @@ class TwinService:
             log.info("twin: run %s %s", self.active.run_id, reason)
         self.active = None
         self.degraded = False
+        self.paused = False
+        self.fast_forward_until = None
 
     def _on_message(self, topic: str, payload: bytes) -> None:
         if topic == messages.STATUS:
@@ -411,7 +574,14 @@ class TwinService:
             log.warning("twin: dropped status: %s", exc)
             return
         state = self.store.apply_status(status.run_id, status.request_id, status.state, status.reason)
-        log.info("twin: run %s is %s (%s)", status.run_id, state, status.reason)
+        log.info("twin: run %s is %s (%s)", status.run_id, status.state if status.state == "paused" else state,
+                 status.reason)
+        if self.active and status.run_id == self.active.run_id:
+            if status.state == "paused":
+                self.paused = True
+            elif status.state == "running" and status.reason == "resumed" and self.paused:
+                self.paused = False
+                self.active.last_ack_wall = time.monotonic()
         if self.active and status.run_id == self.active.run_id and state in ("finished", "failed", "rejected"):
             self._deactivate(state)
 
@@ -422,6 +592,8 @@ class TwinService:
             del run.buffers[older]
         del run.buffers[step]
         run.last_done = step
+        if self.fast_forward_until is not None and step + 1 >= self.fast_forward_until:
+            self.fast_forward_until = None
         confirmed = self.dispatcher.confirm(self.acquisition.actuators)
         try:
             self.store.write_step(buffer, confirmed, buffer.clock_at)
@@ -438,7 +610,7 @@ class TwinService:
             run.occupancy = self._occupancy(run, step)
             if step % 60 == 0:
                 self._load_inputs(run)          # settings changed by the Operator take effect within an hour
-            run.inputs.overrides = dict(self.overrides)
+            run.inputs.overrides = self._current_overrides(buffer.clock_at)
             decisions = self.control.decide(self.acquisition.rooms, self.acquisition.actuators,
                                             run.occupancy, buffer.clock_at, run.inputs, self.dispatcher.pending)
             commands, rows = self.dispatcher.close_step(run.run_id, step, buffer.clock_at, decisions)
@@ -459,6 +631,15 @@ class TwinService:
         self.receive_ms.append((run.last_ack_wall - buffer.first_wall) * 1000)
         if step % 500 == 0:
             log.info("twin: run %s step %s, %s", run.run_id, step, self.status())
+
+    def _current_overrides(self, now) -> dict[str, Override]:
+        """Overrides still running at ``now``; ended ones are dropped, so control returns to the twin."""
+        with self._override_lock:
+            if now is not None:
+                for actuator_id in [a for a, o in self.overrides.items() if o.ends_at <= now]:
+                    del self.overrides[actuator_id]
+                    self.override_ids.pop(actuator_id, None)
+            return dict(self.overrides)
 
     def _alerts(self, run: ActiveRun, now) -> None:
         """Raise and clear Alerts after the acknowledgement, so they never delay a step."""
@@ -527,6 +708,8 @@ class TwinService:
                 self.degraded = True
                 self._close_step(run, buffer, complete=False)
         step_s = 60.0 / max(1, run.speed_up)
+        if self.paused:
+            return          # a paused run sends no clock; that is not a lost connection
         if not self.degraded and run.last_done >= 0 and now - run.last_ack_wall > step_s + self.timeouts.clock_margin_s:
             log.warning("twin: no clock for step %s within %.1f s: Degraded",
                         run.last_done + 1, step_s + self.timeouts.clock_margin_s)

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.models import (
     CardReadEvent,
     Command,
     EnergyReading,
+    Override,
     Room,
     RoomSettings,
     Run,
@@ -24,13 +25,29 @@ from app.models import (
     Scenario,
     Sensor,
     Settings,
+    SettingsChange,
     Telemetry,
     TimetableEntry,
+    User,
     WindowState,
 )
 from app.twin import scenario as scenario_files
 from app.twin.control import ControlInputs, ControlSettings, RoomLimits
 from app.twin.ingest import StepBuffer
+
+ROOM_KIND_ORDER = {"head": 0, "office": 1, "classroom": 2}
+
+
+class UnknownRoom(KeyError):
+    """Settings for a Room the floor does not have (yet: Rooms come with the first scenario)."""
+
+
+def floor_order(room_id: str) -> tuple[int, int, str]:
+    """head-office, office-1..N, classroom-1..N: the order of the floor plan."""
+    kind = scenario_files.room_kind(room_id)
+    number = room_id.rsplit("-", 1)[-1]
+    return ROOM_KIND_ORDER[kind], int(number) if number.isdigit() else 0, room_id
+
 
 TABLES = {"telemetry": Telemetry, "actuator_states": ActuatorState, "energy_readings": EnergyReading,
           "window_states": WindowState, "card_read_events": CardReadEvent}
@@ -129,12 +146,113 @@ class TwinStore:
         control = ControlSettings(settings.control_mode, settings.override_minutes, limits) if settings             else ControlSettings(rooms=limits)
         return ControlInputs(control, timetable, sorted(weather))
 
+    # -- settings (UR-CT-09, UR-CT-10, UR-RC-03)
+
+    @staticmethod
+    def _settings(s: Session) -> dict[str, Any]:
+        row = s.get(Settings, 1)
+        stored = {r.room_id: r for r in s.execute(select(RoomSettings)).scalars()}
+        defaults = RoomLimits()
+        rooms = []
+        for room_id in sorted(s.execute(select(Room.id)).scalars(), key=floor_order):
+            r = stored.get(room_id) or defaults
+            rooms.append({"room_id": room_id, "comfort_min_c": r.comfort_min_c, "comfort_max_c": r.comfort_max_c,
+                          "co2_limit_ppm": r.co2_limit_ppm, "pm25_limit_ugm3": r.pm25_limit_ugm3})
+        return {"control_mode": row.control_mode if row else ControlSettings.control_mode,
+                "override_minutes": row.override_minutes if row else ControlSettings.override_minutes,
+                "rooms": rooms}
+
+    def settings(self) -> dict[str, Any]:
+        """The Operator's settings, with the URD defaults for anything not stored yet."""
+        with self._session() as s:
+            return self._settings(s)
+
+    def save_settings(self, body: dict[str, Any], user: dict[str, Any]) -> dict[str, Any]:
+        """Store new settings and who changed what (settings_changes, UR-CN-05)."""
+        now = _now()
+        with self._session() as s:
+            before = self._settings(s)
+            known = {r["room_id"] for r in before["rooms"]}
+            unknown = sorted(r["room_id"] for r in body["rooms"] if r["room_id"] not in known)
+            if unknown:
+                raise UnknownRoom(", ".join(unknown))
+            _upsert(s, User, [user])
+            values = {"control_mode": body["control_mode"], "override_minutes": body["override_minutes"],
+                      "updated_at": now, "updated_by": user["id"]}
+            s.execute(insert(Settings).values(id=1, **values)
+                      .on_conflict_do_update(index_elements=[Settings.id], set_=values))
+            for room in body["rooms"]:
+                limits = {k: room[k] for k in ("comfort_min_c", "comfort_max_c", "co2_limit_ppm", "pm25_limit_ugm3")}
+                limits.update(updated_at=now, updated_by=user["id"])
+                s.execute(insert(RoomSettings).values(room_id=room["room_id"], **limits)
+                          .on_conflict_do_update(index_elements=[RoomSettings.room_id], set_=limits))
+            s.flush()
+            after = self._settings(s)
+            s.add(SettingsChange(user_id=user["id"], changed_at=now, before=before, after=after))
+            s.commit()
+        return after
+
     def add_commands(self, rows: list[dict[str, Any]]) -> None:
         if not rows:
             return
         with self._session() as s:
             s.execute(insert(Command).values(rows).on_conflict_do_nothing())
             s.commit()
+
+    # -- overrides (UR-RC-03..05)
+
+    def add_override(self, run_id: str, actuator_id: str, user: dict[str, Any], state: str | None,
+                     setpoint_c: float | None, starts_at: datetime, ends_at: datetime) -> int:
+        with self._session() as s:
+            _upsert(s, User, [user])
+            override_id = s.execute(insert(Override).values(
+                run_id=run_id, actuator_id=actuator_id, user_id=user["id"], state=state, setpoint_c=setpoint_c,
+                starts_at=starts_at, ends_at=ends_at).returning(Override.id)).scalar_one()
+            s.commit()
+        return override_id
+
+    def override(self, override_id: int) -> dict[str, Any] | None:
+        with self._session() as s:
+            row = s.get(Override, override_id)
+            return _override_dict(row) if row else None
+
+    def end_override(self, override_id: int, at: datetime) -> None:
+        """End an override at Simulated Time ``at`` (kept for the record; removed if it never began)."""
+        with self._session() as s:
+            row = s.get(Override, override_id)
+            if row is None:
+                return
+            if at <= row.starts_at:
+                s.delete(row)
+            elif at < row.ends_at:
+                row.ends_at = at
+            s.commit()
+
+    def overrides(self, run_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Overrides of a run, newest first, with the first Command each one caused."""
+        with self._session() as s:
+            rows = s.execute(text(
+                """SELECT o.id, o.run_id, o.actuator_id, o.user_id, o.state, o.setpoint_c, o.starts_at, o.ends_at,
+                          c.id AS command_id, c.confirmed_at
+                   FROM overrides o
+                   LEFT JOIN LATERAL (
+                       SELECT id, confirmed_at FROM commands c
+                       WHERE c.run_id = o.run_id AND c.actuator_id = o.actuator_id AND c.source = 'override'
+                         AND c.published_at >= o.starts_at AND c.published_at < o.ends_at
+                       ORDER BY c.seq LIMIT 1) c ON true
+                   WHERE o.run_id = :r ORDER BY o.starts_at DESC, o.id DESC LIMIT :n"""),
+                {"r": run_id, "n": limit}).mappings().all()
+        return [dict(r) for r in rows]
+
+    def open_overrides(self, run_id: str) -> list[dict[str, Any]]:
+        """Overrides still running at the newest step of the run (restored after a restart)."""
+        with self._session() as s:
+            latest = s.execute(select(func.max(ActuatorState.simulated_at))
+                               .where(ActuatorState.run_id == run_id)).scalar()
+            query = select(Override).where(Override.run_id == run_id)
+            if latest is not None:
+                query = query.where(Override.ends_at > latest)
+            return [_override_dict(r) for r in s.execute(query.order_by(Override.starts_at)).scalars()]
 
     # -- scenarios and runs
 
@@ -162,8 +280,9 @@ class TwinStore:
                    run_type: str, speed_up: int) -> None:
         now = _now()
         with self._session() as s:
+            # The settings the run starts with; the comparison judges comfort against them.
             s.add(Run(id=run_id, scenario_id=scenario.scenario_id, seed=scenario.seed, mode=run_type,
-                      state="requested", speed_up=speed_up, settings_snapshot={}, requested_at=now))
+                      state="requested", speed_up=speed_up, settings_snapshot=self._settings(s), requested_at=now))
             s.flush()
             s.add(RunRequest(id=request_id, run_id=run_id, action="start", requested_at=now))
             s.commit()
@@ -213,10 +332,28 @@ class TwinStore:
             run = s.get(Run, run_id)
             return _run_dict(run) if run else None
 
+    def seen_steps(self, run_id: str) -> set[int]:
+        """Steps of a run that EcoTwin received sensor readings for (the (run_id, step) index)."""
+        with self._session() as s:
+            return set(s.execute(select(Telemetry.step).where(Telemetry.run_id == run_id).distinct()).scalars())
+
+    def run_limits(self, run_id: str) -> dict[str, RoomLimits]:
+        """Per-room limits the run started with (settings_snapshot), else the current ones."""
+        with self._session() as s:
+            run = s.get(Run, run_id)
+            rooms = ((run.settings_snapshot or {}).get("rooms") if run else None) or self._settings(s)["rooms"]
+        return {r["room_id"]: RoomLimits(r["comfort_min_c"], r["comfort_max_c"], r["co2_limit_ppm"], r["pm25_limit_ugm3"])
+                for r in rooms}
+
     def runs(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._session() as s:
             return [_run_dict(r) for r in s.execute(select(Run).order_by(Run.requested_at.desc()).limit(limit))
                     .scalars()]
+
+
+def _override_dict(row: Override) -> dict[str, Any]:
+    return {"id": row.id, "run_id": row.run_id, "actuator_id": row.actuator_id, "user_id": row.user_id,
+            "state": row.state, "setpoint_c": row.setpoint_c, "starts_at": row.starts_at, "ends_at": row.ends_at}
 
 
 def _run_dict(run: Run) -> dict[str, Any]:

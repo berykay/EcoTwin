@@ -43,7 +43,7 @@ Durum: simülatör tarafı uygulandı. Backend tarafı `backend/app/twin/` altı
 | `ecotwin/v1/{run_id}/clock` | Simülatör → EcoTwin | IF-04 | Her adım, en son |
 | `ecotwin/v1/{run_id}/clock/ack` | EcoTwin → Simülatör | IF-04 | Her adım |
 | `ecotwin/v1/{run_id}/commands/{room_id}/{actuator_id}` | EcoTwin → Simülatör | IF-05 | Karar verildiğinde |
-| `ecotwin/v1/control` | EcoTwin → Simülatör | IF-06 | Koşu başlatma/durdurma |
+| `ecotwin/v1/control` | EcoTwin → Simülatör | IF-06 | Koşu başlatma, durdurma, duraklatma, ileri sarma |
 | `ecotwin/v1/status` | Simülatör → EcoTwin | IF-06 | Koşu durumu değişince |
 
 `run_id`, `room_id` ve `actuator_id` topic parçası olduğu için `/`, `+`, `#` içeremez; `run_id` için `[A-Za-z0-9._-]`, en çok 64 karakter önerilir. Simülatör komutları `ecotwin/v1/{run_id}/commands/+/+` aboneliğiyle dinler.
@@ -140,7 +140,15 @@ Aynı anda tek koşu çalışır. `run_id`'yi EcoTwin seçer.
   "scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600 }
 
 { "schema_version": 1, "request_id": "r-0004", "action": "stop", "run_id": "twin-w46-a" }
+
+{ "schema_version": 1, "request_id": "r-0005", "action": "pause", "run_id": "twin-w46-a" }
+
+{ "schema_version": 1, "request_id": "r-0006", "action": "resume", "run_id": "twin-w46-a" }
+
+{ "schema_version": 1, "request_id": "r-0007", "action": "fast_forward", "run_id": "twin-w46-a", "until_step": 1440 }
 ```
+
+Duraklatma (`pause`), sürdürme (`resume`) ve ileri sarma (`fast_forward`) yalnız çalışan ikiz koşusuna uygulanır; Bölüm 6 ne yaptıklarını anlatır. `until_step` en az 1 olan bir adım numarasıdır.
 
 Durum mesajı (`ecotwin/v1/status`):
 
@@ -151,9 +159,10 @@ Durum mesajı (`ecotwin/v1/status`):
 
 | `state` | Ne zaman | `reason` |
 | --- | --- | --- |
-| `running` | Başlatma kabul edildi | `null` |
+| `running` | Başlatma kabul edildi; duraklatılmış koşu sürdü; ileri sarma kabul edildi | `null`, `resumed`, `fast_forward` |
+| `paused` | Duraklatma kabul edildi | `null` |
 | `finished` | Senaryo bitti ya da durduruldu | `null` ya da `stopped` |
-| `rejected` | İstek kabul edilmedi | `run_active`, `duplicate_request`, `unknown_scenario`, `unknown_run`, `invalid_request` |
+| `rejected` | İstek kabul edilmedi | `run_active`, `duplicate_request`, `unknown_scenario`, `unknown_run`, `invalid_request` (ör. baseline koşusunu duraklatma) |
 | `failed` | Koşu başlayamadı ya da yarıda kaldı | `scenario_error`, `internal_error` |
 
 Bilinen bir `request_id` aynı içerikle tekrar gelirse önceki durum yeniden gönderilir ve hiçbir şey başlatılmaz; aynı `request_id` farklı içerikle gelirse `duplicate_request` ile reddedilir. Koşu sürerken gelen başlatma isteği `run_active` ile reddedilir. Koşunun sonunda gönderilen `finished` mesajı başlatma isteğinin `request_id`'sini taşır.
@@ -167,6 +176,8 @@ Koşunun başında bütün cihazlar beklemededir, klimaların ayarı 22 °C'dir.
 3. Clock'u yayınladıktan sonra ack'i bekler (varsayılan 5 s duvar saati, `SIM_ACK_TIMEOUT_S`).
 4. Ack gelirse `commands_sent` kadar farklı komutu bekler (varsayılan 2 s, `SIM_COMMAND_TIMEOUT_S`). Hepsi gelirse `issued_at`, sonra `message_id` sırasıyla uygular; aynı cihaza iki komut gelirse sonraki geçerlidir. Eksik komut varsa o adımın hiçbir komutunu uygulamaz (SDD 5.3). Bildirilenden fazla komut gelirse geçerli olanların hepsi uygulanır ve durum loglanır.
 5. Adımın başından beri en az `60 / s` saniye geçmişse adım `k + 1`'e geçer.
+
+**Duraklatma ve ileri sarma.** Duraklatılan koşu, adım `k`'nın komutları uygulandıktan sonra, adım `k + 1`'i hesaplamadan bekler; bu sırada hiçbir mesaj yayınlanmaz ve EcoTwin clock beklemez. Sürdürülünce adım `k + 1` ile devam eder. Duraklatma isteği geldiği an `paused` durumuyla yanıtlanır; etkisi o anki adımın sonundadır (adımın `60 / s` en kısa süresi beklenmez). İleri sarmada `until_step`'ten küçük adımlar hemen hesaplanır: mesaj yayınlanmaz, ack ve komut beklenmez, cihazları Manuel Davranış Modeli (Bölüm 7) çalıştırır ve Evaluation Log bu adımları da yazar. Atlama o anki adımın sonunda başlar. EcoTwin sonraki clock'u `until_step` adımıyla alır; cihazlar takvimin bıraktığı durumdadır ve son komut kimlikleri değişmez. Clock'taki `speed_up` değişmez.
 
 Ack süresinde gelmezse simülatör EcoTwin'i bağlantısız sayar: cihazlar son komut edilen durumda kalır (UR-CN-07) ve koşu devam eder. Bağlantısızken her adımda ack'i yalnızca `60 / s` saniye bekler; böylece EcoTwin kapalıyken koşu adım başına 5 saniyeye yavaşlamaz. O adımın ack'i gelirse bağlantı yeniden kurulmuş sayılır. EcoTwin kendi tarafında Degraded durumundayken her adımı 0 komutla onaylar (SDD 3.4).
 
@@ -262,3 +273,4 @@ time,room_id,event,role,pseudonym,count
 6. **Bağlantısız durumda bekleme.** SDD 4.4 ack gelmezse simülatörün devam ettiğini söyler; sonraki adımlarda ne kadar bekleneceğini belirtmez. Bölüm 6'daki kural bu boşluğu doldurur.
 7. **Cihaz kimlikleri.** SDD `.ac` ve `.vent` örneklerini verir; temizleyici için `.purifier` seçildi.
 8. **Ayar aralığı.** EcoTwin ayarı 18–26 °C'de tutar (UR-CT-08). Simülatör cihazın kendi aralığını (16–30 °C) uygular; böylece EcoTwin'in sınırı aşan bir komutu Evaluation Log'da görülebilir.
+9. **Duraklatma ve ileri sarma.** SDD'de yoktur; gösterim için eklendi (Bölüm 5 IF-06, Bölüm 6). Duraklatma lockstep'i bozmaz, adım sınırında bekler. İleri sarma seçilen süreyi anında atlar; o sürede EcoTwin devre dışıdır ve cihazları sabit mesai takvimi çalıştırır (kullanıcı kararı, 13 Kasım 2026). İkiz–referans karşılaştırması bu dakikaları iki koşudan da çıkarır; EcoTwin hangi adımları gördüğünü kendi kayıtlarından bilir (dashboard-api sözleşmesi, Karşılaştırma).

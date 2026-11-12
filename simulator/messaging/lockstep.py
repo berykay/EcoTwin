@@ -58,6 +58,11 @@ class Lockstep:
         self._seen = OrderedDict()    # message ids already handled (QoS 1 duplicates)
         self._applied = OrderedDict()  # command_id -> effect of every applied Command
 
+    @property
+    def step_started(self):
+        """Wall clock (time.monotonic) at which the current or last step began."""
+        return self._started
+
     def begin_step(self, step):
         """Open step k before its messages are published."""
         with self._cond:
@@ -95,9 +100,10 @@ class Lockstep:
             self._cond.notify_all()
             return "accepted"
 
-    def wait(self, min_step_s):
+    def wait(self, min_step_s, sleep=True):
         """Wait for the acknowledgement and Commands of the current step, then
-        keep the step at least min_step_s (60 / Speed-up) long."""
+        keep the step at least min_step_s (60 / Speed-up) long; with sleep=False
+        the caller keeps the step time (and may end it early)."""
         with self._cond:
             step = self._step
             ack_window = self._timeouts.ack_s if self.connected else min_step_s
@@ -116,7 +122,7 @@ class Lockstep:
             self._step = None
             started = self._started
         rest = started + min_step_s - time.monotonic()
-        if rest > 0:
+        if sleep and rest > 0:
             time.sleep(rest)
         return outcome
 

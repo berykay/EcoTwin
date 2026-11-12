@@ -12,7 +12,7 @@ import type { ControlModeSetting, RoomLimits, Settings } from '../types/dashboar
 
 const MODES: ControlModeSetting[] = ['manual', 'rule_based', 'predictive']
 
-/** URD defaults, shown while GET /api/settings is not built. */
+/** URD defaults, shown while GET /api/settings cannot be read. */
 const DEFAULT_ROOMS: RoomLimits[] = FLOOR.rooms.map((room) => ({
   room_id: room.id,
   comfort_min_c: LIMITS.comfortBandC.min,
@@ -29,7 +29,7 @@ function valid(settings: Settings) {
     && room.co2_limit_ppm > 0 && room.pm25_limit_ugm3 > 0)
 }
 
-/** UR-CT-09, UR-CT-10, UR-RC-03: control mode, limits per room and override duration (GET/PUT /api/settings, planned). */
+/** UR-CT-09, UR-CT-10, UR-RC-03: control mode, limits per room and override duration (GET/PUT /api/settings). */
 export function SettingsPage() {
   const { role } = useRole()
   const remote = usePolling(getSettings, 0)
@@ -76,7 +76,9 @@ function SettingsForm({ initial, editable }: { initial: Settings | null; editabl
       setSettings(await putSettings(settings))
       setMessage({ ok: true, text: t('settings.saved') })
     } catch (error) {
-      setMessage({ ok: false, text: t('settings.saveFailed', { status: error instanceof ApiError ? error.status : '—' }) })
+      const status = error instanceof ApiError ? error.status : null
+      setMessage({ ok: false, text: status === 401 ? t('auth.required') : status === 403 ? t('auth.forbidden')
+        : t('settings.saveFailed', { status: status ?? '—' }) })
     } finally {
       setBusy(false)
     }

@@ -50,10 +50,12 @@ export type FloorSnapshot = {
   state: RunState | null
   step: number | null
   simulated_at: string | null
-  /** The run is followed right now and a step was acknowledged in the last 10 s. */
+  /** The run is followed right now and a step was acknowledged in the last 10 s (or it is paused). */
   live: boolean
   /** No connection to the simulator; devices keep their last setting (UR-CN-07). */
   degraded: boolean
+  /** The Simulator holds the run between two steps; the readings are current. */
+  paused?: boolean
   rooms: FloorRoomSnapshot[]
 }
 

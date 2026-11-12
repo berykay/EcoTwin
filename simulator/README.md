@@ -16,7 +16,10 @@ time (IF-06):
   for EcoTwin's acknowledgement and Commands; Commands take effect from the next
   step. Without an acknowledgement EcoTwin counts as disconnected, the devices
   keep their state and the run goes on at its Speed-up. At the start every
-  device is in Standby.
+  device is in Standby. A Twin Run can be paused between two steps and
+  fast-forwarded to a step: the minutes before it are computed at once, with
+  the Manual Behaviour Model running the devices and nothing published, so
+  EcoTwin does not see them; the Evaluation Log still has every minute.
 - **Baseline Run**: the Manual Behaviour Model operates the devices, only the
   run status is published, and the run goes as fast as it can.
 
@@ -37,7 +40,7 @@ python -m tools.start_run --run-id twin-1      # Twin Run of mock-w46 at 600x
 | `runner.py` | Run control, Twin Run (lockstep) and Baseline Run |
 | `messaging/topics.py` | Topic names of SDD Table 17 |
 | `messaging/messages.py` | Builds and checks every message of contract section 5; `build_step` gives all messages of one step, clock last |
-| `messaging/run_control.py` | Run start and stop requests and their status (IF-06) |
+| `messaging/run_control.py` | Run start, stop, pause, resume and fast-forward requests and their status (IF-06) |
 | `messaging/lockstep.py` | Waits for EcoTwin's acknowledgement and Commands of each step; disconnected state |
 | `messaging/bus.py` | MQTT client (QoS 1, no retain) and an in-memory bus for tests |
 | `tools/fake_twin.py` | Fake EcoTwin: acknowledges every step, can send Commands |

@@ -3,7 +3,7 @@ import { findRoom } from '../config/floor'
 import { useFloor } from '../hooks/useFloor'
 import { useTwinFeed } from '../hooks/useTwinFeed'
 import { LanguageProvider } from '../i18n/LanguageProvider'
-import { setAuthToken } from '../lib/api'
+import { setAuthToken, setUnauthorizedHandler } from '../lib/api'
 import { readSetting, writeSetting } from '../lib/storage'
 import { USER_ROLES } from '../types/domain'
 import { FloorContext, RoleContext, TwinFeedContext, type SessionInfo } from './contexts'
@@ -30,6 +30,8 @@ function savedSession(): SessionInfo | null {
     if (value.expiresAt && Date.parse(value.expiresAt) < Date.now()) return null
     const roomId = value.role === 'occupant' && value.roomId && findRoom(value.roomId) ? value.roomId : null
     if (value.role === 'occupant' && !roomId) return null
+    // Only a token from POST /api/session counts; an unverified (preview) role signs in again.
+    if (value.role !== 'viewer' && !value.token) return null
     return { role: value.role!, roomId, token: value.token ?? null, expiresAt: value.expiresAt ?? null }
   } catch {
     return null
@@ -51,6 +53,15 @@ function RoleProvider({ children }: { children: ReactNode }) {
     setSessionState(next)
     writeSetting('session', JSON.stringify(next))
   }, [])
+
+  // A refused token (expired, or the backend restarted): back to Viewer, and ask again.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setSession(VIEWER)
+      setSignInOpen(true)
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [setSession])
 
   // The Operator's view gets its own tint.
   useEffect(() => { document.documentElement.dataset.role = session.role }, [session.role])

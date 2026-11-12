@@ -19,6 +19,8 @@ export type FloorReadings = {
   measuredSpeed: number | null
   /** No connection to the simulator; devices keep their last setting (UR-CN-07). */
   degraded: boolean
+  /** The run is paused between two steps. */
+  paused: boolean
   /** Latest reading per room id; rooms without readings are missing. */
   rooms: Record<string, FloorRoomReading>
   /** The last request failed. */
@@ -26,7 +28,7 @@ export type FloorReadings = {
 }
 
 const EMPTY: FloorReadings = {
-  runId: null, scenarioId: null, runState: null, step: null, simulatedAt: null, live: false, measuredSpeed: null, degraded: false, rooms: {}, offline: false,
+  runId: null, scenarioId: null, runState: null, step: null, simulatedAt: null, live: false, measuredSpeed: null, degraded: false, paused: false, rooms: {}, offline: false,
 }
 
 /** Polls GET /api/floor every 2 s. */
@@ -45,7 +47,8 @@ export function useFloor(): FloorReadings {
         if (stopped) return
         const simulated = snapshot.simulated_at ? Date.parse(snapshot.simulated_at) : Number.NaN
         let measuredSpeed: number | null = null
-        if (snapshot.live && !Number.isNaN(simulated)) measuredSpeed = meter.add(snapshot.run_id, Date.now(), simulated)
+        // A pause would read as speed 0; the speed is measured again after it.
+        if (snapshot.live && !snapshot.paused && !Number.isNaN(simulated)) measuredSpeed = meter.add(snapshot.run_id, Date.now(), simulated)
         else meter.reset()
         const rooms: Record<string, FloorRoomReading> = {}
         for (const room of snapshot.rooms) {
@@ -58,6 +61,7 @@ export function useFloor(): FloorReadings {
         setState({
           runId: snapshot.run_id, scenarioId: snapshot.scenario_id ?? null, runState: snapshot.state ?? null,
           step: snapshot.step ?? null, simulatedAt: snapshot.simulated_at ?? null, live: snapshot.live, measuredSpeed, degraded: snapshot.degraded,
+          paused: snapshot.paused ?? false,
           rooms, offline: false,
         })
       } catch (error) {

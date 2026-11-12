@@ -332,6 +332,13 @@ class ControlManager:
                              f"{d.reason} (Setpoint limited to {clamped:.1f} C)", d.reason_code, d.source)
         return d
 
+    def hold_until(self, actuator_id: str, now: datetime) -> datetime | None:
+        """When the 10 min rule (UR-CN-06) next allows the AC's Operating State to change; None if now."""
+        last = self._ac_changed_at.get(actuator_id)
+        if last is None or now - last >= AC_MIN_GAP:
+            return None
+        return last + AC_MIN_GAP
+
     def _ac_change_allowed(self, actuator_id: str, now: datetime) -> bool:
         """UR-CN-06: 10 min since the last change of the AC's Operating State."""
         last = self._ac_changed_at.get(actuator_id)
