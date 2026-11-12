@@ -50,10 +50,12 @@ class DashboardViews:
         if run_id is not None:
             row = s.execute(text("SELECT id, scenario_id, state FROM runs WHERE id = :r"), {"r": run_id}).first()
         else:
+            # "Has data" through the (run_id, step) index: an EXISTS here was planned as a scan
+            # of the whole telemetry table per run (~1 s with a few weeks of runs, on every poll).
             row = s.execute(text(
                 """SELECT r.id, r.scenario_id, r.state FROM runs r
                    WHERE r.mode = 'twin'
-                   ORDER BY EXISTS (SELECT 1 FROM telemetry t WHERE t.run_id = r.id) DESC,
+                   ORDER BY (SELECT t.step FROM telemetry t WHERE t.run_id = r.id ORDER BY t.step LIMIT 1) IS NOT NULL DESC,
                             r.requested_at DESC LIMIT 1""")).first()
         if row is None:
             raise NoRun(run_id or "no twin run yet")
