@@ -151,6 +151,11 @@
 .stack { display: flex; height: 14px; overflow: hidden; border-radius: 4px; background: var(--surface-2); }
 .stack span { height: 100%; }
 
+/* ---- reports: comparison ---- */
+.pair-pick { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 10px; }
+.pair-pick .field { flex: 1 1 280px; }
+.below-target { color: var(--bad); font-weight: 650; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
 /* ---- occupant override (room page) ---- */
 .override { display: grid; gap: 10px; }
 .override > .panel-title + * { margin-top: 0; }

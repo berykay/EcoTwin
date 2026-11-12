@@ -332,6 +332,14 @@ class TwinStore:
             run = s.get(Run, run_id)
             return _run_dict(run) if run else None
 
+    def run_limits(self, run_id: str) -> dict[str, RoomLimits]:
+        """Per-room limits the run started with (settings_snapshot), else the current ones."""
+        with self._session() as s:
+            run = s.get(Run, run_id)
+            rooms = ((run.settings_snapshot or {}).get("rooms") if run else None) or self._settings(s)["rooms"]
+        return {r["room_id"]: RoomLimits(r["comfort_min_c"], r["comfort_max_c"], r["co2_limit_ppm"], r["pm25_limit_ugm3"])
+                for r in rooms}
+
     def runs(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._session() as s:
             return [_run_dict(r) for r in s.execute(select(Run).order_by(Run.requested_at.desc()).limit(limit))

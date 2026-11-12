@@ -31,6 +31,7 @@ from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
 from app.services.occupancy import OccupancyRepository, load_predictor, start_occupancy_loop
+from app.twin import compare as evaluation
 from app.twin.bus import MqttBus
 from app.twin.scenario import ScenarioNotFound
 from app.twin.service import OverrideRejected, ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
@@ -181,6 +182,35 @@ def stop_run(run_id: str, request: Request, _user: User = Operator):
     if run["state"] not in ("requested", "running"):
         raise HTTPException(status_code=409, detail=f"Run {run_id!r} is {run['state']}")
     return twin.stop_run(run_id)
+
+
+@app.get("/api/runs/compare")
+def compare_runs(request: Request, twin: str = Query(max_length=128), baseline: str = Query(max_length=128)):
+    """A finished Twin Run against a finished Baseline Run of the same scenario, from their
+    Evaluation Logs, over the steps both cover (UR-UX-06, IF-12)."""
+    store = _store(request)
+    try:
+        runs = {"twin": store.run(twin), "baseline": store.run(baseline)}
+        limits = store.run_limits(twin) if runs["twin"] else {}
+    except Exception as exc:
+        log.exception("could not read the runs to compare")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    for kind, run_id in (("twin", twin), ("baseline", baseline)):
+        run = runs[kind]
+        if run is None:
+            raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+        if run["run_type"] != kind:
+            raise HTTPException(status_code=422, detail=f"Run {run_id!r} is a {run['run_type']} run, not a {kind} run")
+        if run["state"] != "finished":
+            raise HTTPException(status_code=409, detail=f"Run {run_id!r} is {run['state']}, not finished")
+    data_dir = Path(SCENARIO_DATA_DIR)
+    try:
+        logs = [evaluation.read_log(evaluation.log_path(data_dir, run_id)) for run_id in (twin, baseline)]
+        return evaluation.compare(logs[0], logs[1], limits)
+    except evaluation.LogMissing as exc:
+        raise HTTPException(status_code=404, detail=f"No Evaluation Log for {exc}") from exc
+    except evaluation.LogInvalid as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/runs")

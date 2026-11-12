@@ -134,6 +134,19 @@ type Pair = { twin: number | null; baseline: number | null }
 /** GET /api/runs/compare. */
 export type RunComparison = {
   scenario_id: string
-  energy_kwh: { twin: number; baseline: number; saving_pct: number }
-  rooms: Array<{ room_id: string; occupied_minutes: number; comfort_compliance_pct: Pair; air_quality_compliance_pct: Pair }>
+  twin_run_id: string
+  baseline_run_id: string
+  /** The steps (simulated minutes) both Evaluation Logs cover, and their span in Simulated Time. */
+  steps_compared: number
+  simulated_from: string
+  simulated_to: string
+  energy_kwh: { twin: number; baseline: number; saving_pct: number | null }
+  rooms: Array<{
+    room_id: string
+    occupied_minutes: number
+    comfort_compliance_pct: Pair
+    air_quality_compliance_pct: Pair
+    co2_compliance_pct: Pair
+    pm25_compliance_pct: Pair
+  }>
 }

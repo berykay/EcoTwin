@@ -9,7 +9,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 - **Giriş:** `POST /api/session` demo hesaplarıyla çalışır (şifreler sözleşmede); değişiklik yapan istekler oturum belirteci ister, okuma açıktır.
 - **Ayarlar:** `GET/PUT /api/settings` çalışır; Operatör kontrol modunu, müdahale süresini ve oda sınırlarını değiştirir, çalışan koşu bir sonraki adımdan itibaren uygular.
 - **Kullanıcı müdahalesi:** oda sayfasında odanın kullanıcısı cihazı süreli ayarlar, herkes durumunu (10 dk kuralı, onay bekliyor, uygulandı) görür (`GET/POST/DELETE /api/overrides`).
-- **Ekranı hazır, backend uç noktası bekleyen:** karşılaştırma (`GET /api/runs/compare`). Uç nokta yokken ekran bunu söyler, değer üretmez.
+- **Karşılaştırma:** Raporlar sayfası seçilen bitmiş ikiz ve referans koşusunu Evaluation Log'lardan, iki koşunun ortak adımları üzerinden karşılaştırır (`GET /api/runs/compare`); URD hedefinin altındaki oranlar işaretlenir.
 - **Kural:** Bağlı olmayan oda, sensör veya cihaz için sahte canlı değer gösterilmez. Kontrol, alarm ve enerji hesabı backend'dedir; arayüz yalnız gösterir.
 
 ## Ekran eşlemesi
@@ -22,7 +22,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 | Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | `GET /api/floor/rooms/{id}/history?minutes=` | `pages/HistoryPage.tsx`, `components/SensorChart.tsx` |
 | Ya-olursa (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
 | Enerji (`#/enerji`) | UR-UX-05, UR-PM-01 | III | `GET /api/energy` | `pages/EnergyPage.tsx` |
-| Raporlar (`#/karsilastirma`) | UR-UX-06, UR-PF-01..04, UR-CN-04 | XII | `GET /api/runs`, `GET /api/runs/compare` (planlandı) | `pages/ComparisonPage.tsx`, `components/RunsTable.tsx` |
+| Raporlar (`#/karsilastirma`) | UR-UX-06, UR-PF-01..04, UR-CN-04 | XII | `GET /api/runs`, `GET /api/runs/compare` | `pages/ComparisonPage.tsx`, `components/RunsTable.tsx` |
 | Alarmlar (`#/alarmlar`) | UR-AL-01..05, UR-DA-07, UR-WN-02 | VIII–X | `GET /api/alerts` | `pages/AlertsPage.tsx` |
 | Ayarlar (`#/ayarlar`) | UR-CT-09, UR-CT-10, UR-RC-03, UR-CN-05 | — | `GET/PUT /api/settings` | `pages/SettingsPage.tsx`, `config/limits.ts` |
 | Demo / Değerlendirme (`#/demo`) | UR-SM-08, UR-CN-04, UR-CN-07 | — | `POST /api/runs`, `POST /api/runs/{id}/stop`, `GET /api/twin/status`, `GET /api/floor` | `pages/DemoPage.tsx`, `components/RunMonitor.tsx`, `FloorPlan.tsx`, `RunStartForm.tsx`, `ComparisonPrep.tsx`, `StepCycle.tsx`, `config/scenarios.ts` |

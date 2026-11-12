@@ -9,7 +9,7 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 | `HistoryPage` | `#/gecmis` | Oda ve aralık seçimi (60 dk / 6 sa / 24 sa) |
 | `EnergyPage` | `#/enerji` | `GET /api/energy`: gün, oda ve cihaz bazında kWh |
 | `AlertsPage` | `#/alarmlar` | `GET /api/alerts`: etkin ve son değişen alarmlar |
-| `ComparisonPage` (Raporlar) | `#/karsilastirma` | Koşu listesi; karşılaştırma `GET /api/runs/compare` gelince görünür |
+| `ComparisonPage` (Raporlar) | `#/karsilastirma` | Bitmiş bir ikiz ve referans koşusunu seçip karşılaştırır (`GET /api/runs/compare`): enerji, tasarruf, oda bazında konfor ve hava kalitesi uyumu; koşu listesi |
 | `SimulationPage` (Ya-olursa) | `#/simulasyon` | Derslik 1 için kısa "ne olur" tahmini (`/api/simulation/*`); metinleri henüz yalnız Türkçe |
 | `SettingsPage` | `#/ayarlar` | `GET/PUT /api/settings`: Operatör kontrol modunu, müdahale süresini ve oda sınırlarını düzenler; diğer roller salt okur |
 | `DemoPage` | `#/demo` | Koşu başlat/durdur ve hız (`POST /api/runs`); etkin koşunun simüle saati, hafta çizelgesi, gerçek hızı ve kalan süresi (`GET /api/floor`); renklendirilmiş simüle kat; karşılaştırmaya hazırlık adımları; ikizin teknik durumu ve adım döngüsü (`GET /api/twin/status`) |

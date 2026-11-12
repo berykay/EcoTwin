@@ -1,6 +1,6 @@
 # Dashboard API sözleşmesi (IF-09)
 
-Bu belge arayüzün backend'den okuduğu ve backend'e yazdığı REST uç noktalarını tanımlar. Kaynak SDD Bölüm 5.3 ve Tablo 19'dur. "Uygulandı" diye işaretli uç noktalar main'de çalışıyor ve testli. "Planlandı" diye işaretli olanların biçimi şimdiden sabittir; arayüz bunlara sahte veriyle (aşağıdaki örneklerle) başlayabilir.
+Bu belge arayüzün backend'den okuduğu ve backend'e yazdığı REST uç noktalarını tanımlar. Kaynak SDD Bölüm 5.3 ve Tablo 19'dur. Buradaki bütün uç noktalar main'de çalışıyor ve testli.
 
 ## 1. Ortak kurallar
 
@@ -139,6 +139,25 @@ POST /api/session        { "username": "operator", "password": "123" }
 - Okuma uçları (`GET`) açıktır: İzleyici şifresiz okur. Değişiklik yapan uçlar rol ister: belirteç yok ya da geçersizse `401`, rol uygun değilse `403`. Koşu kontrolü (`POST /api/runs`, `/stop`) yalnız `operator`'dır.
 - Yanlış kullanıcı adı ya da şifre `401` döner.
 
+### Karşılaştırma (UR-UX-06, IF-12)
+
+```
+GET  /api/runs/compare?twin=<run_id>&baseline=<run_id>
+200 { "scenario_id": "mock-w46", "twin_run_id": "...", "baseline_run_id": "...",
+      "steps_compared": 10080, "simulated_from": "2026-11-09T00:00:00+03:00", "simulated_to": "2026-11-16T00:00:00+03:00",
+      "energy_kwh": { "twin": 412.6, "baseline": 489.3, "saving_pct": 15.7 },
+      "rooms": [ { "room_id": "classroom-1", "occupied_minutes": 1840,
+                   "comfort_compliance_pct": { "twin": 86.1, "baseline": 71.4 },
+                   "air_quality_compliance_pct": { "twin": 93.0, "baseline": 88.2 },
+                   "co2_compliance_pct": { "twin": 95.2, "baseline": 90.1 },
+                   "pm25_compliance_pct": { "twin": 97.0, "baseline": 96.3 } } ] }
+```
+
+- Kaynak simülatörün Evaluation Log'larıdır (gerçek değerler ve gerçek kişi sayısı; simulator-v1 sözleşmesi Bölüm 8). Backend onları `SCENARIO_DATA_DIR/generated/evaluation-logs/{run_id}.csv` altından okur (Docker'da `data/` salt okunur bağlı); bu yüzden `POST /api/runs/{run_id}/evaluation-log` gerekmedi ve yazılmadı.
+- İki koşu da `finished` olmalı (değilse `409`), biri `twin` biri `baseline` ve aynı senaryodan olmalı (değilse `422`). Bilinmeyen koşu ya da bulunamayan log `404`.
+- Karşılaştırma iki logun **ortak adımları** üzerinden yapılır (`steps_compared`, `simulated_from`–`simulated_to`); yarıda durdurulmuş bir ikiz koşusu referansın aynı kısmıyla karşılaştırılır.
+- Enerji bütün odaların bütün cihazlarıdır; `saving_pct = 100 × (1 − ikiz / referans)`, referans 0 ise `null`. Dolu dakika gerçek kişi sayısı 0'dan büyük olan adımdır (senaryodan gelir, iki koşuda aynıdır). Konfor uyumu: dolu dakikalarda gerçek sıcaklık odanın konfor bandında (UR-PF-02). Hava kalitesi uyumu: CO₂ ve PM2.5 ikisi birden sınırın altında; ayrıca ayrı ayrı `co2_compliance_pct` (UR-PF-03) ve `pm25_compliance_pct` (UR-PF-04). Sınırlar ikiz koşusunun başladığı andaki ayarlardır (`runs.settings_snapshot`). Dolu dakikası olmayan odada oranlar `null`'dır.
+
 ### Override (UR-RC-03..05)
 
 ```
@@ -174,19 +193,3 @@ GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
 
 - `GET /api/occupancy?run_id=`: odaların son doluluk tahmini ve 60 dakikalık öngörü (Eren). `forecast_headcounts[i]`, `made_at`'ten `i + 1` dakika sonrası içindir.
 - `GET /api/simulation/defaults`, `POST /api/simulation/forecast`: "what-if" tahmini (IF-11, mevcut).
-
-## 3. Planlanan uç noktalar (biçim sabit, sahte veriyle başlanabilir)
-
-### Karşılaştırma (UR-UX-06, IF-12)
-
-```
-POST /api/runs/{run_id}/evaluation-log      (gövde text/csv; ya da sunucu data/generated/evaluation-logs/ altından okur)
-GET  /api/runs/compare?twin=&baseline=
-200 { "scenario_id": "mock-w46",
-      "energy_kwh": { "twin": 412.6, "baseline": 489.3, "saving_pct": 15.7 },
-      "rooms": [ { "room_id": "classroom-1", "occupied_minutes": 1840,
-                   "comfort_compliance_pct": { "twin": 86.1, "baseline": 71.4 },
-                   "air_quality_compliance_pct": { "twin": 93.0, "baseline": 88.2 } } ] }
-```
-
-Dolu dakikası olmayan odada uyum oranları `null`'dır.
