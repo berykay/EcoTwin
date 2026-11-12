@@ -1,11 +1,12 @@
 import { useTheme } from '../app/theme'
+import { t } from '../i18n'
 
 export function ThemeToggle() {
   const { theme, toggle } = useTheme()
   const dark = theme === 'dark'
   return (
     <button type="button" className="theme-toggle" onClick={toggle} aria-pressed={dark}
-      aria-label="Karanlık mod" title={dark ? 'Aydınlık moda geç' : 'Karanlık moda geç'}>
+      aria-label={t('theme.aria')} title={t(dark ? 'theme.toLight' : 'theme.toDark')}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {dark ? (
           <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
@@ -16,7 +17,7 @@ export function ThemeToggle() {
           </>
         )}
       </svg>
-      <span className="theme-label">{dark ? 'Karanlık' : 'Aydınlık'}</span>
+      <span className="theme-label">{t(dark ? 'theme.dark' : 'theme.light')}</span>
     </button>
   )
 }

@@ -1,0 +1,118 @@
+// Shapes of the dashboard endpoints in docs/contracts/dashboard-api.md (IF-09).
+// "Planned" endpoints have a fixed shape but may not exist in the backend yet.
+
+import type { DeviceState, RunState } from './floor'
+
+/** Fields every run-scoped answer carries. */
+type RunScoped = { run_id: string; scenario_id: string | null; state: RunState | null }
+
+export const REASON_CODES = [
+  'occupied_comfort', 'class_precondition', 'unoccupied_standby', 'window_open_ac_off',
+  'co2_high', 'co2_low', 'pm25_high', 'pm25_near_limit', 'pm25_low',
+  'override', 'manual_schedule_on', 'manual_schedule_off',
+] as const
+export type ReasonCode = (typeof REASON_CODES)[number]
+
+/** GET /api/recommendations: one command with its reason (UR-RC-01/02). */
+export type Recommendation = {
+  recommendation_id: number
+  command_id: string
+  step: number
+  issued_at: string
+  room_id: string
+  actuator_id: string
+  operating_state: DeviceState
+  setpoint_c: number | null
+  source: 'twin' | 'override' | 'schedule'
+  /** English text; the UI builds its own text from reason_code (UR-CN-08). */
+  reason: string
+  reason_code: string | null
+  /** The simulator reported the command as applied; only then is it "applied". */
+  confirmed: boolean
+  confirmed_at: string | null
+}
+
+export type RecommendationPage = RunScoped & { items: Recommendation[]; next: number }
+
+export type AlertKind = 'comfort' | 'co2' | 'pm25' | 'window' | 'sensor' | 'connection'
+
+export type Alert = {
+  alert_id: number
+  kind: AlertKind
+  severity: 'warning' | 'critical'
+  room_id: string | null
+  sensor_id: string | null
+  message: string
+  raised_at: string
+  cleared_at: string | null
+}
+
+export type AlertPage = RunScoped & { items: Alert[]; active: Alert[]; next: string | null }
+
+export type EnergyDay = {
+  day: string
+  total_wh: number
+  rooms: Array<{ room_id: string; total_wh: number; actuators: Record<string, number> }>
+}
+
+export type EnergyReport = RunScoped & { days: EnergyDay[] }
+
+export type RunType = 'twin' | 'baseline'
+
+export type Run = {
+  run_id: string
+  scenario_id: string
+  run_type: RunType
+  state: RunState
+  speed_up: number
+  /** Wall-clock times. */
+  requested_at: string | null
+  started_at: string | null
+  ended_at: string | null
+}
+
+export type StartedRun = { run_id: string; request_id: string; state: RunState }
+
+export type TwinStatus = {
+  active_run: string | null
+  last_step: number | null
+  degraded: boolean
+  queue: number
+  dropped_messages: number
+  pending_commands: number
+  occupancy_step: number | null
+  occupancy_skipped: number | null
+  step_ms_median: number | null
+  step_ms_p95: number | null
+  receive_ms_median: number | null
+  gap_ms_median: number | null
+}
+
+// ---- planned endpoints ----
+
+export type SessionRole = 'operator' | 'occupant' | 'viewer'
+
+/** POST /api/session (planned). */
+export type Session = { token: string; role: SessionRole; room_id: string | null; expires_at: string | null }
+
+export type ControlModeSetting = 'manual' | 'rule_based' | 'predictive'
+
+export type RoomLimits = {
+  room_id: string
+  comfort_min_c: number
+  comfort_max_c: number
+  co2_limit_ppm: number
+  pm25_limit_ugm3: number
+}
+
+/** GET/PUT /api/settings (planned). */
+export type Settings = { control_mode: ControlModeSetting; override_minutes: number; rooms: RoomLimits[] }
+
+type Pair = { twin: number | null; baseline: number | null }
+
+/** GET /api/runs/compare (planned). */
+export type RunComparison = {
+  scenario_id: string
+  energy_kwh: { twin: number; baseline: number; saving_pct: number }
+  rooms: Array<{ room_id: string; occupied_minutes: number; comfort_compliance_pct: Pair; air_quality_compliance_pct: Pair }>
+}

@@ -1,5 +1,5 @@
 import type { ForecastRequest, ForecastResponse, SimulationDefaults } from '../types/simulation'
-import { ApiError } from './demoApi'
+import { ApiError } from '../lib/api'
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) throw new ApiError(response.status)

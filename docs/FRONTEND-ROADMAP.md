@@ -1,41 +1,41 @@
 # Frontend yol haritası (URD → ekran)
 
-Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini frontend iskeletindeki yerlerine eşler. Amaç, ekip arkadaşlarının hangi ekranı, hangi veriyle ve nerede geliştireceğini görmesi. Kişi ataması veya tamamlanma durumu bildirmez.
+Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini frontend'deki yerlerine eşler. Amaç, ekip arkadaşlarının hangi ekranı, hangi veriyle ve nerede geliştireceğini görmesi. Kişi ataması bildirmez.
 
 ## Bugünkü durum
 
-- **Çalışan:** kat planı (9 oda), Derslik 1 oda sayfası (CO₂, sıcaklık, havalandırma, komut onayı, son 60 dk geçmiş). Veri `simülatör → MQTT → backend → PostgreSQL → /api/demo/room` zincirinden gelir.
-- **İskelet:** uygulama kabuğu, hash yönlendirme, rol önizlemesi, URD terimleriyle domain tipleri, URD limit yapılandırması.
-- **Çalışan (tahmin):** Simülasyon sayfası, tek oda için kısa "ne olur" tahmini üretir (model tahmini, ölçüm değil). Karşılaştırma sayfasından farkı: Karşılaştırma bir haftalık twin ve manuel baseline koşularını değerlendirme için yan yana koyar (UR-UX-06); Simülasyon etkileşimli, dakikalar süren ve yalnız twin modeline dayanan bir tahmindir.
-- **Yer tutucu:** enerji, karşılaştırma, alarmlar, ayarlar. Bu sayfalar değer üretmez; yalnız gereksinimleri ve gereken veriyi listeler.
-- **Kural:** Bağlı olmayan oda, sensör veya cihaz için sahte canlı değer gösterilmez; "Bağlı değil" yazılır.
+- **Çalışan:** canlı kat (9 oda, kişi tahmini, karar kaydı, etkin alarmlar), oda ayrıntısı (üstten görünüm, son 60 dk, odanın kararları ve alarmları), geçmiş (60 dk / 6 sa / 24 sa), enerji, alarmlar, Demo / Değerlendirme (koşu başlat/durdur, hız, ikizin durumu). Veri `simülatör → MQTT → backend → PostgreSQL → REST API` zincirinden gelir (`docs/contracts/dashboard-api.md`).
+- **Çalışan (tahmin):** Ya-olursa sayfası, tek oda için kısa "ne olur" tahmini üretir (model tahmini, ölçüm değil). Karşılaştırmadan farkı: Karşılaştırma bir haftalık ikiz ve referans koşularını değerlendirme için yan yana koyar (UR-UX-06); Ya-olursa etkileşimli ve yalnız ikiz modeline dayanan bir tahmindir.
+- **Ekranı hazır, backend uç noktası bekleyen:** giriş (`POST /api/session`), ayarlar (`GET/PUT /api/settings`), karşılaştırma (`GET /api/runs/compare`), kullanıcı müdahalesi (`POST/DELETE /api/overrides`). Uç nokta yokken ekran bunu söyler, değer üretmez.
+- **Kural:** Bağlı olmayan oda, sensör veya cihaz için sahte canlı değer gösterilmez. Kontrol, alarm ve enerji hesabı backend'dedir; arayüz yalnız gösterir.
 
 ## Ekran eşlemesi
 
-| Ekran (rota) | URD | Kullanım senaryosu | Gereken veri / API | Kod yeri |
+| Ekran (rota) | URD | Kullanım senaryosu | Veri / API | Kod yeri |
 | --- | --- | --- | --- | --- |
-| Kat planı (`#/kat`) | UR-UX-02, UR-UX-07 | I | Tüm odaların son durumu (büyüklükler, doluluk durumu, eyleyiciler, veri yaşı) | `pages/FloorPage.tsx`, `components/FloorPlan.tsx`, `config/floor.ts` |
-| Oda ayrıntısı (`#/oda/:id`) | UR-UX-01, UR-UX-03, UR-OC-01, UR-RC-02 | I, XI | Oda başına 4 büyüklük (sıcaklık, nem, CO₂, PM2.5), kişi sayısı, klima/setpoint, temizleyici, havalandırma, pencere, öneri gerekçesi | `pages/RoomPage.tsx`, `components/RoomPlan.tsx`, `ReadingsPanel.tsx`, `VentilationControl.tsx` |
-| Override | UR-RC-03, UR-RC-04, UR-RC-05 | XI | Süreli override API'si, kalan süre, denetim kaydı | Şimdilik `VentilationControl` (demo: elle komut) |
-| Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | Oda, büyüklük ve aralık parametreli geçmiş; doluluk dönemleri | `pages/HistoryPage.tsx`, `components/HistoryChart.tsx` |
-| Simülasyon (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
-| Enerji (`#/enerji`) | UR-UX-05, UR-PM-01 | III | Günlük kWh (oda × cihaz) | `pages/EnergyPage.tsx` |
-| Karşılaştırma (`#/karsilastirma`) | UR-UX-06, UR-PF-01..04, UR-CN-04 | XII | Twin ve baseline koşu metrikleri | `pages/ComparisonPage.tsx` |
-| Alarmlar (`#/alarmlar`) | UR-AL-01..05, UR-DA-07, UR-WN-02 | VIII–X | Backend'in ürettiği alarm listesi/akışı | `pages/AlertsPage.tsx` |
-| Ayarlar (`#/ayarlar`) | UR-CT-09, UR-CT-10, UR-RC-03, UR-SM-08, UR-CN-05 | — | Ayar okuma/yazma, rol doğrulama, simülatör hız komutu | `pages/SettingsPage.tsx`, `config/limits.ts` |
-| Dil | UR-CN-08 | — | — | Çift dilli arayüz (UR-CN-08) ekibin kararıyla şimdilik bırakıldı; arayüz yalnız Türkçe |
+| Canlı kat (`#/kat`) | UR-UX-02, UR-UX-07, UR-OC-01, UR-RC-01/02 | I | `GET /api/floor`, `/api/recommendations`, `/api/alerts` | `pages/FloorPage.tsx`, `components/FloorPlan.tsx`, `DecisionLog.tsx`, `AlertList.tsx`, `config/floor.ts` |
+| Oda ayrıntısı (`#/oda/:id`) | UR-UX-01, UR-UX-03, UR-OC-01, UR-RC-02 | I, XI | `GET /api/floor`, oda geçmişi, öneriler, alarmlar | `pages/RoomPage.tsx`, `components/RoomTopView.tsx`, `SensorChart.tsx` |
+| Müdahale | UR-RC-03, UR-RC-04, UR-RC-05 | XI | `POST/DELETE /api/overrides` (planlandı) | Oda sayfasında yer ayrıldı; yalnız odanın kendi kullanıcısı (`can.overrideRoom`) |
+| Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | `GET /api/floor/rooms/{id}/history?minutes=` | `pages/HistoryPage.tsx`, `components/SensorChart.tsx` |
+| Ya-olursa (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
+| Enerji (`#/enerji`) | UR-UX-05, UR-PM-01 | III | `GET /api/energy` | `pages/EnergyPage.tsx` |
+| Raporlar (`#/karsilastirma`) | UR-UX-06, UR-PF-01..04, UR-CN-04 | XII | `GET /api/runs`, `GET /api/runs/compare` (planlandı) | `pages/ComparisonPage.tsx`, `components/RunsTable.tsx` |
+| Alarmlar (`#/alarmlar`) | UR-AL-01..05, UR-DA-07, UR-WN-02 | VIII–X | `GET /api/alerts` | `pages/AlertsPage.tsx` |
+| Ayarlar (`#/ayarlar`) | UR-CT-09, UR-CT-10, UR-RC-03, UR-CN-05 | — | `GET/PUT /api/settings` (planlandı) | `pages/SettingsPage.tsx`, `config/limits.ts` |
+| Demo / Değerlendirme (`#/demo`) | UR-SM-08, UR-CN-04, UR-CN-07 | — | `POST /api/runs`, `POST /api/runs/{id}/stop`, `GET /api/twin/status` | `pages/DemoPage.tsx` |
+| Giriş | UR-CN-05 | — | `POST /api/session` (planlandı) | `components/SignInDialog.tsx`, `app/AppProviders.tsx` |
+| Dil | UR-CN-08 | — | — | `src/i18n/` (varsayılan Türkçe, üst bardan EN) |
 
 ## Ortak altyapı
 
-- **Dil:** Arayüz yalnız Türkçedir; metinler bileşenlerde düz dize olarak durur. UR-CN-08 (çift dilli arayüz) ekibin kararıyla şimdilik bırakıldı.
-- **Rol:** `app/contexts.ts` içindeki `can.*` yalnız arayüzü gizler. Gerçek yetkilendirme (UR-CN-05) backend işidir.
-- **Limitler:** `config/limits.ts` URD varsayılanlarını tutar. CO₂ bantları ve grafik çizgileri buradan okunur. Operatör ayarı backend'e taşınınca bu dosya yalnız varsayılan olarak kalır.
-- **Kat yerleşimi:** `config/floor.ts` URD Şekil 1 varsayımıdır. Gerçek ölçüler bilinince yalnız bu dosya değişir. `demoRoomId`, odanın canlı veriye bağlı olduğunu belirtir.
-- **Domain tipleri:** `types/domain.ts` URD sözlüğüyle adlandırılmıştır; backend sözleşmesi kesinleşince alan adları uyarlanmalıdır. Demo tipleri (`types/demo.ts`) ayrı kalır.
+- **Dil:** Metinler `src/i18n/tr.ts` ve `en.ts` içindedir; `en.ts` aynı anahtarları taşımazsa TypeScript hata verir. Öneri metni `reason_code`'dan, alarm metni alarm türünden üretilir. Ya-olursa sayfasının metinleri henüz yalnız Türkçedir.
+- **Rol:** `app/contexts.ts` içindeki `can.*` yalnız arayüzü gizler: müdahaleyi yalnız odanın kendi kullanıcısı, ayar ve koşuları yalnız Operatör yapar. Gerçek yetkilendirme (UR-CN-05) backend işidir.
+- **Limitler:** `config/limits.ts` URD varsayılanlarını tutar; `/api/settings` gelene kadar Ayarlar sayfası bunları gösterir.
+- **Kat yerleşimi:** `config/floor.ts` URD Şekil 1 varsayımıdır. Gerçek ölçüler bilinince yalnız bu dosya değişir.
+- **Tipler:** API biçimleri `types/floor.ts` ve `types/dashboard.ts` içindedir.
 
 ## Bilinen açıklar
 
-- **Veri eskime ölçütü:** Bugün 10 sn'lik gerçek zamana bakılıyor. URD veri yaşını simülasyon zamanıyla tanımlar (UR-DA-01: 60 sn). Hızlandırılmış koşularda backend'in `stale` hesabı simülasyon zamanına göre yapılmalıdır.
-- **Doğrudan komut:** Demo düğmesi doğrudan aç/kapat komutu gönderiyor. URD'de cihazları twin otomatik yönetir; kullanıcı yalnız süreli override yapar. Override API'si gelince düğme bu akışa dönüşmeli.
-- **Tek oda:** Simülatör tek oda ve sabit doluluk kullanıyor. Çok oda, doluluk senaryosu ve PM2.5/nem modelleri simülatör ekibinin işi (UR-SM-01..23).
-- **Kimlik doğrulama:** Yok. Rol seçici yalnız önizlemedir.
+- **Kişi tahmini:** Gerçek koşuda `headcount` hep `null` geldi (`/api/twin/status`'ta `occupancy_step` de `null`); doluluk modeli bağlanınca kişi sütunu ve üstten görünümdeki koltuklar kendiliğinden dolar.
+- **Kimlik doğrulama:** `POST /api/session` gelene kadar rol seçimi şifresiz "önizleme"dir.
+- **Simülasyon kontrolleri:** Duraklatma, ileri sarma, tohum, arıza senaryosu ve ofis sayısı simülatörde yok; Demo sayfasında yalnız başlat/durdur/hız var.
