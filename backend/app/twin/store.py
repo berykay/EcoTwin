@@ -24,13 +24,29 @@ from app.models import (
     Scenario,
     Sensor,
     Settings,
+    SettingsChange,
     Telemetry,
     TimetableEntry,
+    User,
     WindowState,
 )
 from app.twin import scenario as scenario_files
 from app.twin.control import ControlInputs, ControlSettings, RoomLimits
 from app.twin.ingest import StepBuffer
+
+ROOM_KIND_ORDER = {"head": 0, "office": 1, "classroom": 2}
+
+
+class UnknownRoom(KeyError):
+    """Settings for a Room the floor does not have (yet: Rooms come with the first scenario)."""
+
+
+def floor_order(room_id: str) -> tuple[int, int, str]:
+    """head-office, office-1..N, classroom-1..N: the order of the floor plan."""
+    kind = scenario_files.room_kind(room_id)
+    number = room_id.rsplit("-", 1)[-1]
+    return ROOM_KIND_ORDER[kind], int(number) if number.isdigit() else 0, room_id
+
 
 TABLES = {"telemetry": Telemetry, "actuator_states": ActuatorState, "energy_readings": EnergyReading,
           "window_states": WindowState, "card_read_events": CardReadEvent}
@@ -129,6 +145,52 @@ class TwinStore:
         control = ControlSettings(settings.control_mode, settings.override_minutes, limits) if settings             else ControlSettings(rooms=limits)
         return ControlInputs(control, timetable, sorted(weather))
 
+    # -- settings (UR-CT-09, UR-CT-10, UR-RC-03)
+
+    @staticmethod
+    def _settings(s: Session) -> dict[str, Any]:
+        row = s.get(Settings, 1)
+        stored = {r.room_id: r for r in s.execute(select(RoomSettings)).scalars()}
+        defaults = RoomLimits()
+        rooms = []
+        for room_id in sorted(s.execute(select(Room.id)).scalars(), key=floor_order):
+            r = stored.get(room_id) or defaults
+            rooms.append({"room_id": room_id, "comfort_min_c": r.comfort_min_c, "comfort_max_c": r.comfort_max_c,
+                          "co2_limit_ppm": r.co2_limit_ppm, "pm25_limit_ugm3": r.pm25_limit_ugm3})
+        return {"control_mode": row.control_mode if row else ControlSettings.control_mode,
+                "override_minutes": row.override_minutes if row else ControlSettings.override_minutes,
+                "rooms": rooms}
+
+    def settings(self) -> dict[str, Any]:
+        """The Operator's settings, with the URD defaults for anything not stored yet."""
+        with self._session() as s:
+            return self._settings(s)
+
+    def save_settings(self, body: dict[str, Any], user: dict[str, Any]) -> dict[str, Any]:
+        """Store new settings and who changed what (settings_changes, UR-CN-05)."""
+        now = _now()
+        with self._session() as s:
+            before = self._settings(s)
+            known = {r["room_id"] for r in before["rooms"]}
+            unknown = sorted(r["room_id"] for r in body["rooms"] if r["room_id"] not in known)
+            if unknown:
+                raise UnknownRoom(", ".join(unknown))
+            _upsert(s, User, [user])
+            values = {"control_mode": body["control_mode"], "override_minutes": body["override_minutes"],
+                      "updated_at": now, "updated_by": user["id"]}
+            s.execute(insert(Settings).values(id=1, **values)
+                      .on_conflict_do_update(index_elements=[Settings.id], set_=values))
+            for room in body["rooms"]:
+                limits = {k: room[k] for k in ("comfort_min_c", "comfort_max_c", "co2_limit_ppm", "pm25_limit_ugm3")}
+                limits.update(updated_at=now, updated_by=user["id"])
+                s.execute(insert(RoomSettings).values(room_id=room["room_id"], **limits)
+                          .on_conflict_do_update(index_elements=[RoomSettings.room_id], set_=limits))
+            s.flush()
+            after = self._settings(s)
+            s.add(SettingsChange(user_id=user["id"], changed_at=now, before=before, after=after))
+            s.commit()
+        return after
+
     def add_commands(self, rows: list[dict[str, Any]]) -> None:
         if not rows:
             return
@@ -162,8 +224,9 @@ class TwinStore:
                    run_type: str, speed_up: int) -> None:
         now = _now()
         with self._session() as s:
+            # The settings the run starts with; the comparison judges comfort against them.
             s.add(Run(id=run_id, scenario_id=scenario.scenario_id, seed=scenario.seed, mode=run_type,
-                      state="requested", speed_up=speed_up, settings_snapshot={}, requested_at=now))
+                      state="requested", speed_up=speed_up, settings_snapshot=self._settings(s), requested_at=now))
             s.flush()
             s.add(RunRequest(id=request_id, run_id=run_id, action="start", requested_at=now))
             s.commit()

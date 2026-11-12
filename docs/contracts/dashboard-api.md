@@ -139,6 +139,19 @@ POST /api/session        { "username": "operator", "password": "123" }
 - Okuma uçları (`GET`) açıktır: İzleyici şifresiz okur. Değişiklik yapan uçlar rol ister: belirteç yok ya da geçersizse `401`, rol uygun değilse `403`. Koşu kontrolü (`POST /api/runs`, `/stop`) yalnız `operator`'dır.
 - Yanlış kullanıcı adı ya da şifre `401` döner.
 
+### Ayarlar (UR-CT-09, UR-CT-10, UR-RC-03)
+
+```
+GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
+200 { "control_mode": "rule_based", "override_minutes": 60,
+      "rooms": [ { "room_id": "classroom-1", "comfort_min_c": 20.0, "comfort_max_c": 24.0,
+                   "co2_limit_ppm": 1000.0, "pm25_limit_ugm3": 15.0 } ] }
+```
+
+- `control_mode`: `manual`, `rule_based`, `predictive`. Saklı bir değer yoksa URD varsayılanları döner (`rule_based`, 60 dk, 20–24 °C, 1000 ppm, 15 µg/m³). `rooms` katın bütün odalarını kat planı sırasıyla listeler.
+- PUT doğrulaması: konfor bandı Setpoint Range içinde (18 ≤ alt < üst ≤ 26 °C, UR-CT-08), CO₂ sınırı 400–5000 ppm, PM2.5 sınırı 0–500 µg/m³, `override_minutes` 1–1440, her oda en çok bir kez. Geçersiz gövde ya da bilinmeyen oda `422`. PUT'ta yer almayan oda değişmez. Cevap kaydedilen ayarlardır.
+- Çalışan bir ikiz koşusu yeni ayarları bir sonraki adımdan itibaren kullanır. Her değişiklik kimin yaptığıyla ve önceki/sonraki haliyle `settings_changes` tablosuna yazılır (UR-CN-05). Her koşu başladığı andaki ayarları `runs.settings_snapshot`'ta saklar; karşılaştırma konforu bunlara göre ölçer.
+
 ### Diğer
 
 - `GET /api/occupancy?run_id=`: odaların son doluluk tahmini ve 60 dakikalık öngörü (Eren). `forecast_headcounts[i]`, `made_at`'ten `i + 1` dakika sonrası içindir.
@@ -156,17 +169,6 @@ DELETE /api/overrides/{override_id}      → 204
 ```
 
 Yalnızca kendi odasının cihazı (`occupant`); setpoint 18–26 °C'ye kırpılır. `held_until` 10 dakika kuralı yüzünden beklerken doludur. Aynı cihazda aktif override varsa `409`.
-
-### Ayarlar (UR-CT-09, UR-CT-10)
-
-```
-GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
-200 { "control_mode": "predictive", "override_minutes": 60,
-      "rooms": [ { "room_id": "classroom-1", "comfort_min_c": 20.0, "comfort_max_c": 24.0,
-                   "co2_limit_ppm": 1000, "pm25_limit_ugm3": 15 } ] }
-```
-
-`control_mode`: `manual`, `rule_based`, `predictive`.
 
 ### Karşılaştırma (UR-UX-06, IF-12)
 

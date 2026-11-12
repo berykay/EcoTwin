@@ -295,6 +295,10 @@ class TwinService:
         self.bus.publish(messages.CONTROL, messages.control_stop(request_id, run_id))
         return {"run_id": run_id, "request_id": request_id}
 
+    def reload_settings(self) -> None:
+        """The Operator changed the settings: the worker reads them before the next step."""
+        self._queue.put(("reload", None))
+
     def liveness(self, run_id: str) -> dict[str, bool]:
         """Whether the floor data of a run is current: the run is followed, a step was
         acknowledged in the last 10 s of wall time and EcoTwin is not Degraded."""
@@ -334,6 +338,8 @@ class TwinService:
                     self._on_message(*item)
                 elif kind == "activate":
                     self._activate(*item)
+                elif kind == "reload" and self.active is not None:
+                    self._load_inputs(self.active)
                 self._check_timeouts()
             except Exception:
                 log.exception("twin: worker error")

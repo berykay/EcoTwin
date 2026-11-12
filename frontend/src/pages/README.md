@@ -11,7 +11,7 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 | `AlertsPage` | `#/alarmlar` | `GET /api/alerts`: etkin ve son değişen alarmlar |
 | `ComparisonPage` (Raporlar) | `#/karsilastirma` | Koşu listesi; karşılaştırma `GET /api/runs/compare` gelince görünür |
 | `SimulationPage` (Ya-olursa) | `#/simulasyon` | Derslik 1 için kısa "ne olur" tahmini (`/api/simulation/*`); metinleri henüz yalnız Türkçe |
-| `SettingsPage` | `#/ayarlar` | `GET/PUT /api/settings` gelince düzenlenir; şimdilik URD varsayılanları salt okunur |
+| `SettingsPage` | `#/ayarlar` | `GET/PUT /api/settings`: Operatör kontrol modunu, müdahale süresini ve oda sınırlarını düzenler; diğer roller salt okur |
 | `DemoPage` | `#/demo` | Koşu başlat/durdur ve hız (`POST /api/runs`); etkin koşunun simüle saati, hafta çizelgesi, gerçek hızı ve kalan süresi (`GET /api/floor`); renklendirilmiş simüle kat; karşılaştırmaya hazırlık adımları; ikizin teknik durumu ve adım döngüsü (`GET /api/twin/status`) |
 
 Arayüz metinleri `src/i18n/tr.ts` ve `en.ts` içindedir (varsayılan Türkçe, üst bardan EN). Öneri gerekçeleri `reason_code`'dan, alarm metinleri `kind`'dan üretilir. Kontrol, alarm ve enerji hesabı backend'dedir; sayfalar yalnız gösterir.

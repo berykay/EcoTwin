@@ -25,6 +25,7 @@ from app.schemas.demo import VentilationRequest
 from app.schemas.occupancy import OccupancyResponse
 from app.schemas.runs import RunStartRequest
 from app.schemas.session import SessionRequest
+from app.schemas.settings import SettingsBody
 from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
@@ -32,7 +33,7 @@ from app.services.occupancy import OccupancyRepository, load_predictor, start_oc
 from app.twin.bus import MqttBus
 from app.twin.scenario import ScenarioNotFound
 from app.twin.service import ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
-from app.twin.store import TwinStore
+from app.twin.store import TwinStore, UnknownRoom
 from app.twin.views import DashboardViews, NoRun
 
 log = logging.getLogger(__name__)
@@ -238,6 +239,39 @@ def alerts(request: Request, since: datetime | None = Query(default=None, descri
 @app.get("/api/energy")
 def energy(request: Request, run_id: str | None = RunQuery):
     return _read(lambda: _views(request).energy(run_id))
+
+
+def _store(request: Request) -> TwinStore:
+    """The twin's store, or one of our own when the twin service is off (reading settings needs no twin)."""
+    twin = getattr(request.app.state, "twin", None)
+    if twin is not None:
+        return twin.store
+    store = getattr(request.app.state, "store", None)
+    if store is None:
+        store = request.app.state.store = TwinStore()
+    return store
+
+
+@app.get("/api/settings")
+def get_settings(request: Request):
+    """Control mode, override duration and per-room limits (UR-CT-09, UR-CT-10, UR-RC-03)."""
+    return _read(lambda: _store(request).settings())
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsBody, request: Request, user: User = Operator):
+    """Change the settings (Operator only); a running twin uses them from its next step."""
+    try:
+        saved = _store(request).save_settings(body.model_dump(), auth.user_row(user))
+    except UnknownRoom as exc:
+        raise HTTPException(status_code=422, detail=f"Unknown room: {exc}") from exc
+    except Exception as exc:
+        log.exception("could not save the settings")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    twin = getattr(request.app.state, "twin", None)
+    if twin is not None:
+        twin.reload_settings()
+    return saved
 
 
 @app.get("/api/twin/status")
