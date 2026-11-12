@@ -218,3 +218,13 @@ def test_window_sensor_and_connection_alerts():
     assert raised == ["sensor"]
     am = AlertManager()
     assert run_alerts(am, T, {}, {}, degraded=True)[0] == ["connection"]
+
+
+def test_purifier_starts_at_10_in_an_occupied_room_only():
+    occ, vacant = {"classroom-1": "occupied"}, {"classroom-1": "unoccupied"}
+    d = wanted(ControlManager().decide({"classroom-1": room(pm=12)}, devices("on", setpoint=21.0), occ, T, COLD))
+    assert d["purifier"] == ("on", None, "pm25_near_limit")
+    d = wanted(ControlManager().decide({"classroom-1": room(pm=12)}, devices(), vacant, T, COLD))
+    assert "purifier" not in d                    # already Standby in an empty Room: nothing to send
+    d = wanted(ControlManager().decide({"classroom-1": room(pm=9)}, devices("on", setpoint=21.0), occ, T, COLD))
+    assert "purifier" not in d

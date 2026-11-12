@@ -21,7 +21,8 @@ Rules (URD v4), in Rule-based and Predictive control:
   Occupied Room it is switched On (UR-WN-04).
 - Ventilation: On when CO2 > 900 ppm in an Occupied Room (UR-CT-04); Standby
   after 10 min below 700 ppm (UR-CT-05) or when the Room is Unoccupied (UR-CT-02).
-- Air purifier: On when PM2.5 > 15 ug/m3 in an Occupied Room (UR-CT-06);
+- Air purifier: On when PM2.5 > 15 ug/m3 in an Occupied Room (UR-CT-06), and already above
+  10 ug/m3 because of the sensor's accuracy (interpretation 11);
   Standby after 10 min below 10 ug/m3 (UR-CT-07) or when Unoccupied (UR-CT-02).
 Manual baseline (Table 5): weekdays 08:00-18:00 every Actuator On, AC at 22 C.
 Predictive control uses the same rules for now; forecasts are added later.
@@ -46,6 +47,10 @@ PRECONDITION = timedelta(minutes=30)            # UR-CT-03
 WINDOW_AC_OFF_AFTER = timedelta(seconds=300)    # UR-WN-03
 CO2_VENT_ON_PPM, CO2_VENT_OFF_PPM = 900.0, 700.0        # UR-CT-04, UR-CT-05
 PM25_PURIFIER_ON, PM25_PURIFIER_OFF = 15.0, 10.0        # UR-CT-06, UR-CT-07
+# The PM sensor (SPS30, SDD Table 11) reads within +-10 ug/m3, so a reading of 10-15 can hide a true
+# value above the 15 ug/m3 that UR-PF-04 judges. In an Occupied Room the purifier therefore starts
+# at 10 (docs/contracts/control-interpretations.md, item 11); UR-CT-06 (> 15) is a part of this.
+PM25_PURIFIER_EARLY = 10.0
 LOW_HOLD = timedelta(minutes=10)                        # UR-CT-05, UR-CT-07
 MANUAL_HOURS = (8, 18)                                  # Manual baseline, SDD Table 5
 MANUAL_SETPOINT_C = 22.0
@@ -304,6 +309,10 @@ class ControlManager:
             elif pm is not None and pm > PM25_PURIFIER_ON:
                 out.append(Decision(purifier_id, "on", None,
                                     f"PM2.5 {pm:.1f} ug/m3 above 15 ug/m3 in an occupied room", "pm25_high"))
+            elif pm is not None and pm > PM25_PURIFIER_EARLY:
+                out.append(Decision(purifier_id, "on", None,
+                                    f"PM2.5 {pm:.1f} ug/m3 near the 15 ug/m3 limit (sensor accuracy +-10)",
+                                    "pm25_near_limit"))
             elif room_id in self._low_pm_since and now - self._low_pm_since[room_id] >= LOW_HOLD:
                 out.append(Decision(purifier_id, "standby", None, "PM2.5 below 10 ug/m3 for 10 min", "pm25_low"))
         return out

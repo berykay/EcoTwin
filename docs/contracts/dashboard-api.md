@@ -72,7 +72,7 @@ EcoTwin'in gönderdiği her komut, gerekçesiyle birlikte (UR-RC-01/02). `since`
 
 - `confirmed`: simülatör cihaza uyguladığını bildirdi mi. Arayüz bir değişikliği **ancak `confirmed: true` olunca** "uygulandı" diye göstermeli.
 - `source`: `twin` (otomatik), `override` (kullanıcı), `schedule`.
-- `reason` İngilizce açıklamadır. Arayüz Türkçe/İngilizce metni `reason_code`'dan üretmelidir (UR-CN-08): `occupied_comfort` (oda dolu, konfor aralığında tut), `class_precondition` (ders 30 dk içinde, ön koşullandırma), `unoccupied_standby` (oda boş), `window_open_ac_off` (pencere 5 dk açık, klima kapatıldı), `co2_high`, `co2_low`, `pm25_high`, `pm25_low`, `override` (kullanıcı müdahalesi), `manual_schedule_on`, `manual_schedule_off` (manuel mod çalışma saatleri).
+- `reason` İngilizce açıklamadır. Arayüz Türkçe/İngilizce metni `reason_code`'dan üretmelidir (UR-CN-08): `occupied_comfort` (oda dolu, konfor aralığında tut), `class_precondition` (ders 30 dk içinde, ön koşullandırma), `unoccupied_standby` (oda boş), `window_open_ac_off` (pencere 5 dk açık, klima kapatıldı), `co2_high`, `co2_low`, `pm25_high`, `pm25_near_limit` (dolu odada PM2.5 10'u geçti; sensör hata payı), `pm25_low`, `override` (kullanıcı müdahalesi), `manual_schedule_on`, `manual_schedule_off` (manuel mod çalışma saatleri).
 
 ### `GET /api/energy?run_id=` — günlük enerji
 
