@@ -31,7 +31,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 ## Ortak altyapı
 
-- **Dil:** Metinler `src/i18n/tr.ts` ve `en.ts` içindedir; `en.ts` aynı anahtarları taşımazsa TypeScript hata verir. Öneri metni `reason_code`'dan, alarm metni alarm türünden üretilir. Ya-olursa sayfasının metinleri henüz yalnız Türkçedir.
+- **Dil:** Metinler `src/i18n/tr.ts` ve `en.ts` içindedir; `en.ts` aynı anahtarları taşımazsa TypeScript hata verir. Öneri metni `reason_code`'dan, alarm metni alarm türünden üretilir.
 - **Rol:** `app/contexts.ts` içindeki `can.*` yalnız arayüzü gizler: müdahaleyi yalnız odanın kendi kullanıcısı, ayar ve koşuları yalnız Operatör yapar. Gerçek yetkilendirme (UR-CN-05) backend işidir.
 - **Limitler:** `config/limits.ts` URD varsayılanlarını tutar; `/api/settings` gelene kadar Ayarlar sayfası bunları gösterir.
 - **Kat yerleşimi:** `config/floor.ts` URD Şekil 1 varsayımıdır. Gerçek ölçüler bilinince yalnız bu dosya değişir.

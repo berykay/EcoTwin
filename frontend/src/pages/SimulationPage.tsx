@@ -3,6 +3,7 @@ import { useFloorData } from '../app/contexts'
 import { ForecastChart } from '../components/ForecastChart'
 import { ForecastSummary } from '../components/ForecastSummary'
 import { SimulationControls } from '../components/SimulationControls'
+import { t } from '../i18n'
 import { formatNumber } from '../lib/format'
 import { buildRequest, initialForm, type LiveStart, type SimulationForm } from '../lib/simulation'
 import { getSimulationDefaults, runForecast, simulationErrorMessage } from '../services/simulationApi'
@@ -31,24 +32,21 @@ export function SimulationPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1 className="page-title">Simülasyon</h1>
-        <span className="planned-chip">Model tahmini · ölçüm değil</span>
+        <h1 className="page-title">{t('wi.title')}</h1>
+        <span className="planned-chip">{t('wi.chip')}</span>
       </div>
-      <p className="page-lead">
-        Derslik 1'de bir şeyi değiştirirseniz CO₂ ve sıcaklık ne olur? Başlangıç durumunu ve değişikliği seçin; dijital ikiz
-        kısa süreli bir tahmin çizsin.
-      </p>
+      <p className="page-lead">{t('wi.lead')}</p>
       {defaults
         ? <Workspace defaults={defaults} latest={latest} />
         : failed
           ? (
             <div className="card sim-load-error" role="alert">
               <p>{failed}</p>
-              <button type="button" className="control-button turn-off" onClick={() => { setFailed(null); setAttempt((n) => n + 1) }}>Yeniden dene</button>
+              <button type="button" className="control-button turn-off" onClick={() => { setFailed(null); setAttempt((n) => n + 1) }}>{t('wi.retry')}</button>
             </div>
           )
-          : <p className="empty-state" role="status">Varsayılan değerler yükleniyor…</p>}
-      <p className="muted sim-note">Tahmin dijital ikizin kendi modeliyle yapılır; canlı simülasyonu ve cihazları değiştirmez.</p>
+          : <p className="empty-state" role="status">{t('wi.loadingDefaults')}</p>}
+      <p className="muted sim-note">{t('wi.note')}</p>
     </div>
   )
 }
@@ -103,15 +101,18 @@ function Workspace({ defaults, latest }: { defaults: SimulationDefaults; latest:
         {outcome ? (
           <>
             <p className="sim-start">
-              Başlangıç ({outcome.source === 'live' ? 'şu anki ölçüm' : 'elle girildi'}):{' '}
-              {formatNumber(outcome.request.start.co2_ppm)} ppm, {formatNumber(outcome.request.start.temperature_c, 1)} °C
-              {' · '}{outcome.request.minutes} dk
+              {t('wi.start', {
+                source: t(outcome.source === 'live' ? 'wi.sourceLive' : 'wi.sourceManual'),
+                co2: formatNumber(outcome.request.start.co2_ppm),
+                temp: formatNumber(outcome.request.start.temperature_c, 1),
+                minutes: outcome.request.minutes,
+              })}
             </p>
             <ForecastChart result={outcome.response} hasChanges={hasChanges} />
             <ForecastSummary result={outcome.response} hasChanges={hasChanges} />
           </>
         ) : (
-          <p className="empty-state" role="status">{running ? 'Tahmin hesaplanıyor…' : 'Henüz tahmin yok. "Çalıştır" ile başlayın.'}</p>
+          <p className="empty-state" role="status">{running ? t('wi.computing') : t('wi.empty')}</p>
         )}
       </div>
     </div>

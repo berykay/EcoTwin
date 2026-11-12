@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { LIMITS } from '../config/limits'
 import { useElementWidth } from '../hooks/useElementWidth'
+import { t } from '../i18n'
 import { formatNumber } from '../lib/format'
 import type { ForecastResponse, ForecastScenario } from '../types/simulation'
 
@@ -67,22 +68,22 @@ export function ForecastChart({ result, hasChanges }: Props) {
     setCursor(Math.max(0, Math.min(minutes, keys[event.key])))
   }
 
-  const tickLabel = (m: number) => (m === 0 ? '0' : `${m} dk`)
+  const tickLabel = (m: number) => (m === 0 ? '0' : t('wi.minutes', { n: m }))
 
   return (
     <section className="history forecast" aria-labelledby="forecast-title">
       <div className="history-head">
-        <h2 id="forecast-title" className="panel-title">Tahmin · {minutes} dakika</h2>
-        <span className="history-note">model tahmini, ölçüm değil</span>
+        <h2 id="forecast-title" className="panel-title">{t('wi.chartTitle', { minutes })}</h2>
+        <span className="history-note">{t('wi.chartNote')}</span>
       </div>
       <p className="history-readout" aria-live={cursor === null ? 'off' : 'polite'}>
-        <span className="readout-time">{active === 0 ? 'Başlangıç' : `${active}. dk`}</span>
+        <span className="readout-time">{active === 0 ? t('wi.startLegend') : t('wi.readoutMinute', { n: active })}</span>
         <span><i className="key co2" />{formatNumber(base.co2_ppm)} ppm{hasChanges && ` → ${formatNumber(alt.co2_ppm)} ppm`}</span>
         <span><i className="key temp" />{formatNumber(base.temperature_c, 1)} °C{hasChanges && ` → ${formatNumber(alt.temperature_c, 1)} °C`}</span>
-        {cursor !== null && <button type="button" className="readout-reset" onClick={() => setCursor(null)}>Süre sonu</button>}
+        {cursor !== null && <button type="button" className="readout-reset" onClick={() => setCursor(null)}>{t('wi.readoutEnd')}</button>}
       </p>
       <div ref={ref} className="history-plot" tabIndex={0} role="group" onKeyDown={onKey}
-        aria-label={`${minutes} dakikalık tahmin grafiği. Sol ve sağ ok tuşlarıyla dakikalar arasında gezinin; Page Up ve Page Down beşer dakika atlar.`}>
+        aria-label={t('wi.chartAria', { minutes })}>
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true"
           onPointerMove={onPointer} onPointerDown={onPointer} onPointerLeave={() => setCursor(null)}>
           {ticks(co2Low, co2High, co2Step).map((v) => (
@@ -105,7 +106,7 @@ export function ForecastChart({ result, hasChanges }: Props) {
               <text x={left - 8} y={yTemp(v) + 4} textAnchor="end" className="axis">{formatNumber(v)}</text>
             </g>
           ))}
-          <text x={4} y={tempPanel.top - 12} className="panel-unit">Sıcaklık · °C</text>
+          <text x={4} y={tempPanel.top - 12} className="panel-unit">{t('wi.axisTemp')}</text>
           <path d={path(baseline, 'temperature_c', yTemp)} className="line temp" />
           {hasChanges && <path d={path(variant, 'temperature_c', yTemp)} className="line temp variant" />}
 
@@ -123,12 +124,12 @@ export function ForecastChart({ result, hasChanges }: Props) {
         </svg>
       </div>
       <ul className="history-legend">
-        <li><i className="key solid" />Değişiklik yok</li>
-        {hasChanges && <li><i className="key dash" />Senaryo</li>}
-        <li><i className="key ref" />{LIMITS.co2Ppm.compliance} ppm uyum / {LIMITS.co2Ppm.alert} ppm alarm eşiği</li>
-        <li><i className="key band" />Konfor bandı {comfortMin}–{comfortMax} °C</li>
+        <li><i className="key solid" />{t('wi.noChange')}</li>
+        {hasChanges && <li><i className="key dash" />{t('wi.scenario')}</li>}
+        <li><i className="key ref" />{t('wi.refLines', { compliance: LIMITS.co2Ppm.compliance, alert: LIMITS.co2Ppm.alert })}</li>
+        <li><i className="key band" />{t('wi.band', { min: comfortMin, max: comfortMax })}</li>
       </ul>
-      {!hasChanges && <p className="sim-hint">Senaryoda değişiklik seçilmedi; yalnız "Değişiklik yok" çizgisi gösteriliyor.</p>}
+      {!hasChanges && <p className="sim-hint">{t('wi.onlyBase')}</p>}
     </section>
   )
 }
