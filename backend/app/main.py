@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -209,6 +210,12 @@ def room_history(request: Request, room_id: str, minutes: int = Query(default=60
 def recommendations(request: Request, since: int | None = Query(default=None, ge=0),
                     run_id: str | None = RunQuery):
     return _read(lambda: _views(request).recommendations(run_id, since))
+
+
+@app.get("/api/alerts")
+def alerts(request: Request, since: datetime | None = Query(default=None, description="Simulated Time cursor"),
+           run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).alerts(run_id, since))
 
 
 @app.get("/api/energy")

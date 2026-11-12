@@ -20,7 +20,7 @@ from messaging import messages as sim  # noqa: E402  (simulator package)
 from messaging.messages import ActuatorReport, CardRead, MessageIds, RoomFrame, StepFrame  # noqa: E402
 
 from app.twin import messages  # noqa: E402
-from app.twin.control import LOW_CO2_HOLD  # noqa: E402
+from app.twin.control import LOW_HOLD as LOW_CO2_HOLD  # noqa: E402
 from app.twin.ingest import implausible  # noqa: E402
 from app.twin.scenario import ScenarioNotFound, load, reference_rows  # noqa: E402
 from app.twin.service import RunConflict, Timeouts, TwinService  # noqa: E402
@@ -76,6 +76,17 @@ class FakeStore:
         return {"rooms": {r["id"] for r in rooms}, "sensors": {s["id"] for s in sensors},
                 "actuators": {a["id"] for a in actuators}}
 
+    def restore_state(self, run_id):
+        return [], {}
+
+    def control_inputs(self, scenario_id):
+        from app.twin.control import ControlInputs
+        return ControlInputs()
+
+    def alert_changes(self, raised, cleared, at):
+        self.alerts = getattr(self, "alerts", []) + [("raise", r["kind"], r["room_id"]) for r in raised] +             [("clear", c) for c in cleared]
+        return list(range(len(getattr(self, "alerts", [])), len(getattr(self, "alerts", [])) + len(raised)))
+
     def ensure_scenario(self, scenario_id, data_dir):
         return load(scenario_id, data_dir)
 
@@ -100,10 +111,11 @@ def make_service(estimator=None, timeouts=Timeouts()):
     return service, bus, store
 
 
-def room_frame(room="classroom-1", co2=600, vent="standby", last_vent=None, window="closed"):
-    samples = ((f"{room}.th", "temperature_c", 21.4), (f"{room}.th", "relative_humidity_pct", 41.8),
-               (f"{room}.aq", "co2_ppm", co2), (f"{room}.aq", "pm25_ugm3", 7.3))
-    reports = (ActuatorReport(f"{room}.ac", "standby", 22.0, 0),
+def room_frame(room="classroom-1", co2=600, vent="standby", last_vent=None, window="closed", ac="standby",
+               pm=7.3, temp=21.4):
+    samples = ((f"{room}.th", "temperature_c", temp), (f"{room}.th", "relative_humidity_pct", 41.8),
+               (f"{room}.aq", "co2_ppm", co2), (f"{room}.aq", "pm25_ugm3", pm))
+    reports = (ActuatorReport(f"{room}.ac", ac, 22.0, 0),
                ActuatorReport(f"{room}.vent", vent, None, 5 if vent == "on" else 0, last_vent),
                ActuatorReport(f"{room}.purifier", "standby", None, 0))
     if not room.startswith("classroom"):
@@ -200,14 +212,14 @@ def test_high_co2_in_occupied_room_switches_ventilation_on_and_is_confirmed():
     estimator = FakeEstimator("occupied")
     service, bus, store = make_service(estimator)
     ids = MessageIds()
-    feed(service, step_messages(0, ids, [room_frame(co2=1100)]))
+    feed(service, step_messages(0, ids, [room_frame(co2=1100, ac="on")]))
     assert estimator.calls == [0]
     [command] = bus.commands()
     assert command["actuator_id"] == "classroom-1.vent" and command["operating_state"] == "on"
     assert command["step"] == 0 and bus.acks()[-1]["commands_sent"] == 1
     assert store.commands[0]["id"] == command["command_id"] and "CO2" in store.commands[0]["reason"]
     # Simulator applied it: the next IF-02 echoes the id, nothing is sent again.
-    feed(service, step_messages(1, ids, [room_frame(co2=1050, vent="on", last_vent=command["command_id"])]))
+    feed(service, step_messages(1, ids, [room_frame(co2=1050, vent="on", last_vent=command["command_id"], ac="on")]))
     assert store.steps[-1][2] == [command["command_id"]]
     assert len(bus.commands()) == 1 and bus.acks()[-1]["commands_sent"] == 0
 
@@ -215,8 +227,8 @@ def test_high_co2_in_occupied_room_switches_ventilation_on_and_is_confirmed():
 def test_unconfirmed_command_is_sent_again_with_the_same_id():
     service, bus, _ = make_service(FakeEstimator("occupied"))
     ids = MessageIds()
-    feed(service, step_messages(0, ids, [room_frame(co2=1100)]))
-    feed(service, step_messages(1, ids, [room_frame(co2=1150)]))   # not applied by the simulator
+    feed(service, step_messages(0, ids, [room_frame(co2=1100, ac="on")]))
+    feed(service, step_messages(1, ids, [room_frame(co2=1150, ac="on")]))   # not applied by the simulator
     first, again = bus.commands()
     assert again["command_id"] == first["command_id"] and again["message_id"] != first["message_id"]
     assert again["step"] == 1 and bus.acks()[-1]["commands_sent"] == 1
@@ -233,7 +245,7 @@ def test_ventilation_back_to_standby_after_ten_minutes_below_700():
     ids = MessageIds()
     hold_steps = LOW_CO2_HOLD.seconds // 60
     for k in range(hold_steps + 1):
-        feed(service, step_messages(k, ids, [room_frame(co2=650, vent="on")]))
+        feed(service, step_messages(k, ids, [room_frame(co2=650, vent="on", ac="on")]))
     [command] = bus.commands()
     assert command["operating_state"] == "standby" and command["step"] == hold_steps
 
@@ -341,9 +353,9 @@ def test_a_dead_estimator_does_not_stop_the_lockstep():
 
 def test_command_message_ids_change_with_every_activation():
     service, bus, _ = make_service(FakeEstimator("occupied"))
-    feed(service, step_messages(0, MessageIds(), [room_frame(co2=1100)]))
+    feed(service, step_messages(0, MessageIds(), [room_frame(co2=1100, ac="on")]))
     service._activate(RUN, "mock-w46", 600)               # e.g. the backend restarted mid-run
-    feed(service, step_messages(1, MessageIds(), [room_frame(co2=1100)]))
+    feed(service, step_messages(1, MessageIds(), [room_frame(co2=1100, ac="on")]))
     first, second = bus.commands()
     assert first["message_id"] != second["message_id"]
 
@@ -355,3 +367,29 @@ def test_liveness():
     assert service.liveness(RUN) == {"live": True, "degraded": False}
     service.degraded = True
     assert service.liveness(RUN) == {"live": False, "degraded": True}
+
+
+def test_a_lost_floor_raises_the_connection_alert_without_a_step(monkeypatch):
+    service, bus, store = make_service()
+    feed(service, step_messages(0, MessageIds(), [room_frame()]))
+    later = __import__("time").monotonic() + 10
+    monkeypatch.setattr("app.twin.service.time.monotonic", lambda: later)
+    service._check_timeouts()
+    assert service.degraded and ("raise", "connection", None) in store.alerts
+
+
+def test_an_old_occupancy_estimate_is_not_used():
+    class Runner:
+        skipped = 0
+
+        def submit(self, *_):
+            pass
+
+        def latest(self, _):
+            return 0, {"classroom-1": "occupied"}
+
+    bus, store = FakeBus(), FakeStore()
+    service = TwinService(bus, store, REPO / "data", occupancy_runner=Runner())
+    service._activate(RUN, "mock-w46", 600)
+    assert service._occupancy(service.active, 5) == {"classroom-1": "occupied"}
+    assert service._occupancy(service.active, 20) == {}

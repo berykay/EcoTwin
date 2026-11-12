@@ -40,7 +40,8 @@ class RoomState:
     quantities: dict[str, float] = field(default_factory=dict)
     quantity_at: dict[str, Any] = field(default_factory=dict)
     window_state: str | None = None
-    window_at: Any = None
+    window_at: Any = None            # newest window message (Data Age, UR-WN-01)
+    window_changed_at: Any = None    # when the current Window State began
 
 
 @dataclass
@@ -73,6 +74,7 @@ class DataAcquisition:
     def __init__(self) -> None:
         self.rooms: dict[str, RoomState] = {}
         self.actuators: dict[str, ActuatorStatus] = {}
+        self.sensor_at: dict[str, Any] = {}      # newest sample of each Sensor (UR-DA-07)
         # Identifiers in the reference tables; rows naming anything else would break the
         # step's transaction on a foreign key, so they are dropped here and logged once.
         self.known: dict[str, set[str]] | None = None
@@ -81,6 +83,7 @@ class DataAcquisition:
     def reset(self, known: dict[str, set[str]] | None = None) -> None:
         self.rooms.clear()
         self.actuators.clear()
+        self.sensor_at.clear()
         self.known = known
         self.unknown.clear()
 
@@ -113,6 +116,7 @@ class DataAcquisition:
                 reason = implausible(s.quantity, s.value)
                 rows["telemetry"].append({**base, "sensor_id": s.sensor_id, "quantity": s.quantity,
                                           "value": s.value, "valid": reason is None, "rejected_reason": reason})
+                self.sensor_at[s.sensor_id] = msg.simulated_at      # a silent Sensor sends nothing at all
                 if reason is None:
                     room.quantities[s.quantity] = s.value
                     room.quantity_at[s.quantity] = msg.simulated_at
@@ -138,6 +142,8 @@ class DataAcquisition:
         room = self._room(room_id)
         changed = room.window_state != state
         if room.window_at is None or at >= room.window_at:
+            if room.window_state != state:
+                room.window_changed_at = at
             room.window_state, room.window_at = state, at
         if changed and not any(r["room_id"] == room_id and r["simulated_at"] == at for r in rows["window_states"]):
             rows["window_states"].append({**base, "room_id": room_id, "state": state})

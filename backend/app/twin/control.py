@@ -1,16 +1,37 @@
-"""ControlManager (first rule) and CommandDispatcher (SDD 3.1, 3.4, 5.3).
+"""ControlManager and CommandDispatcher (SDD 2.4 "control decision cycle", 3.1, 3.4, 5.3).
 
-Only the ventilation rule is implemented so far: on when the CO2 concentration
-of an Occupied Room exceeds 900 ppm (UR-CT-04), Standby when it has been below
-700 ppm for 10 min (UR-CT-05). It proves the path decision -> Command ->
-confirmation; the other rules and the checks of SDD 2.4 follow.
+Every complete step the ControlManager forms the wanted state of every
+Actuator from the control mode and the URD rules, then applies the checks of
+SDD 2.4 in their fixed order:
+
+1. an active override keeps the Occupant's setting (UR-RC-03/04);
+2. a Setpoint is limited to the Setpoint Range 18-26 C (UR-CT-08);
+3. an air conditioner's Operating State changes at least 10 min apart
+   (UR-CN-06, which takes precedence over every other rule).
+
+A Command is formed only where the wanted state differs from what the
+Actuator reports (or what a pending Command will set). Each carries a
+Recommendation: a reason code for translation (UR-CN-08) and an English text.
+
+Rules (URD v4), in Rule-based and Predictive control:
+- AC: On with a Setpoint inside the Comfort Band while the Room is Occupied
+  (UR-CT-01) or a class starts within 30 min (UR-CT-03); Standby otherwise
+  (UR-CT-02). Window open while On for 300 s -> Standby (UR-WN-03); it is not
+  switched On again while the window stays open; when the window closes in an
+  Occupied Room it is switched On (UR-WN-04).
+- Ventilation: On when CO2 > 900 ppm in an Occupied Room (UR-CT-04); Standby
+  after 10 min below 700 ppm (UR-CT-05) or when the Room is Unoccupied (UR-CT-02).
+- Air purifier: On when PM2.5 > 15 ug/m3 in an Occupied Room (UR-CT-06);
+  Standby after 10 min below 10 ug/m3 (UR-CT-07) or when Unoccupied (UR-CT-02).
+Manual baseline (Table 5): weekdays 08:00-18:00 every Actuator On, AC at 22 C.
+Predictive control uses the same rules for now; forecasts are added later.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -19,10 +40,28 @@ from app.twin.ingest import ActuatorStatus, RoomState
 
 log = logging.getLogger(__name__)
 
-CO2_VENT_ON_PPM = 900.0
-CO2_VENT_OFF_PPM = 700.0
-LOW_CO2_HOLD = timedelta(minutes=10)
+SETPOINT_RANGE_C = (18.0, 26.0)                  # UR-CT-08
+AC_MIN_GAP = timedelta(minutes=10)              # UR-CN-06
+PRECONDITION = timedelta(minutes=30)            # UR-CT-03
+WINDOW_AC_OFF_AFTER = timedelta(seconds=300)    # UR-WN-03
+CO2_VENT_ON_PPM, CO2_VENT_OFF_PPM = 900.0, 700.0        # UR-CT-04, UR-CT-05
+PM25_PURIFIER_ON, PM25_PURIFIER_OFF = 15.0, 10.0        # UR-CT-06, UR-CT-07
+LOW_HOLD = timedelta(minutes=10)                        # UR-CT-05, UR-CT-07
+MANUAL_HOURS = (8, 18)                                  # Manual baseline, SDD Table 5
+MANUAL_SETPOINT_C = 22.0
+NO_ESTIMATE_OFFICE_CO2_PPM = 700.0    # occupancy fallback before the first estimate (see occupied())
 MAX_SENDS = 5          # a Command still unconfirmed after this many steps is given up
+STEP = timedelta(seconds=60)
+FRESH_FOR = timedelta(seconds=180)     # older readings mean a silent Sensor (UR-DA-07), not the present
+
+
+def fresh(room: RoomState, quantity: str, now: datetime) -> float | None:
+    """A Room Quantity only while its Sensor still reports: the last value of a silent
+    Sensor must not keep a rule or an Alert condition running."""
+    at = room.quantity_at.get(quantity)
+    if at is None or now - at > FRESH_FOR:
+        return None
+    return room.quantities.get(quantity)
 
 
 @dataclass(frozen=True)
@@ -31,39 +70,267 @@ class Decision:
     operating_state: str
     setpoint_c: float | None
     reason: str
+    reason_code: str = ""
     source: str = "twin"
+
+
+@dataclass(frozen=True)
+class RoomLimits:
+    comfort_min_c: float = 20.0
+    comfort_max_c: float = 24.0
+    co2_limit_ppm: float = 1000.0
+    pm25_limit_ugm3: float = 15.0
+
+
+@dataclass(frozen=True)
+class ControlSettings:
+    control_mode: str = "rule_based"         # manual, rule_based, predictive (UR-CT-09)
+    override_minutes: int = 60
+    rooms: dict[str, RoomLimits] = field(default_factory=dict)
+
+    def limits(self, room_id: str) -> RoomLimits:
+        return self.rooms.get(room_id, RoomLimits())
+
+
+@dataclass(frozen=True)
+class Override:
+    actuator_id: str
+    operating_state: str | None
+    setpoint_c: float | None
+    ends_at: datetime
+
+
+@dataclass
+class ControlInputs:
+    """What a control cycle reads besides the floor data (from the TwinStateManager)."""
+
+    settings: ControlSettings = field(default_factory=ControlSettings)
+    timetable: list[tuple[str, datetime, datetime]] = field(default_factory=list)   # room, start, end
+    weather: list[tuple[datetime, float]] = field(default_factory=list)             # time, outdoor C
+    overrides: dict[str, Override] = field(default_factory=dict)
+
+    def in_class(self, room_id: str, now: datetime) -> bool:
+        return any(r == room_id and start <= now < end for r, start, end in self.timetable)
+
+    def class_soon(self, room_id: str, now: datetime) -> bool:
+        return any(r == room_id and now <= start <= now + PRECONDITION for r, start, _ in self.timetable)
+
+    def outdoor_c(self, now: datetime) -> float | None:
+        value = None
+        for at, temp in self.weather:
+            if at > now:
+                break
+            value = temp
+        return value
 
 
 class ControlManager:
     def __init__(self) -> None:
-        self._low_co2_since: dict[str, datetime] = {}
+        self.reset()
 
     def reset(self) -> None:
-        self._low_co2_since.clear()
+        self._low_co2_since: dict[str, datetime] = {}
+        self._low_pm_since: dict[str, datetime] = {}
+        self._open_with_ac_since: dict[str, datetime] = {}
+        self._ac_state: dict[str, str] = {}
+        self._ac_changed_at: dict[str, datetime] = {}
+        self._window_since_seen: dict[str, Any] = {}   # window_changed_at the window timer started from
+        self.held: dict[str, datetime] = {}      # AC actuator -> when its wanted change becomes allowed
+
+    def restore(self, ac_changes: dict[str, tuple[str, datetime]]) -> None:
+        """AC Operating State and the time of its last change, read back after a restart."""
+        for actuator_id, (state, changed_at) in ac_changes.items():
+            self._ac_state[actuator_id] = state
+            if changed_at is not None:
+                self._ac_changed_at[actuator_id] = changed_at
+
+    # ---------------------------------------------------------------- helpers
+
+    def occupied(self, room_id: str, room: RoomState, occupancy: dict[str, str],
+                 inputs: ControlInputs, now: datetime) -> bool:
+        """The Occupancy State of the OccupancyEstimator. Before its first estimate (the
+        first 30 min of a run, or without the model) a Classroom counts as Occupied
+        while a class is in session and any other Room while its CO2 is above 700 ppm."""
+        if room_id in occupancy:
+            return occupancy[room_id] == "occupied"
+        if room_id.startswith("classroom"):
+            return inputs.in_class(room_id, now)
+        co2 = fresh(room, "co2_ppm", now)
+        return co2 is not None and co2 > NO_ESTIMATE_OFFICE_CO2_PPM
+
+    @staticmethod
+    def comfort_setpoint(limits: RoomLimits, outdoor_c: float | None, air_c: float | None) -> float:
+        """A Setpoint 1 C inside the Comfort Band: near its lower edge when heating is
+        needed, near its upper edge when cooling is, so the AC does no more than it must."""
+        low, high = limits.comfort_min_c, limits.comfort_max_c
+        reference = outdoor_c if outdoor_c is not None else air_c
+        if reference is None or reference < low:
+            value = low + 1.0
+        elif reference > high:
+            value = high - 1.0
+        else:
+            value = (low + high) / 2
+        return round(min(max(value, low), high), 1)     # a narrow band keeps the value inside it
+
+    def _track(self, room_id: str, room: RoomState, actuators: dict[str, ActuatorStatus], now: datetime) -> None:
+        co2, pm = fresh(room, "co2_ppm", now), fresh(room, "pm25_ugm3", now)
+        for value, low, since in ((co2, CO2_VENT_OFF_PPM, self._low_co2_since),
+                                  (pm, PM25_PURIFIER_OFF, self._low_pm_since)):
+            if value is not None and value < low:
+                since.setdefault(room_id, now)
+            else:
+                since.pop(room_id, None)
+        ac_id = f"{room_id}.ac"
+        ac = actuators.get(ac_id)
+        if ac is not None:
+            previous = self._ac_state.get(ac_id)
+            if previous is not None and previous != ac.operating_state:
+                # The simulator applies a Command at the start of the step this report closes,
+                # so the change happened one step ago (UR-CN-06 counts from the real change).
+                self._ac_changed_at[ac_id] = now - STEP
+            self._ac_state[ac_id] = ac.operating_state
+            if room.window_state == "open" and ac.operating_state == "on":
+                start = room.window_changed_at or now
+                if self._window_since_seen.get(room_id) != room.window_changed_at:
+                    self._open_with_ac_since.pop(room_id, None)       # the window opened again
+                    self._window_since_seen[room_id] = room.window_changed_at
+                ac_since = self._ac_changed_at.get(ac_id)
+                self._open_with_ac_since.setdefault(room_id, max(start, ac_since) if ac_since else start)
+            else:
+                self._open_with_ac_since.pop(room_id, None)
+
+    def window_open_with_ac_for(self, room_id: str, now: datetime) -> timedelta:
+        since = self._open_with_ac_since.get(room_id)
+        return now - since if since is not None else timedelta(0)
+
+    # ---------------------------------------------------------------- the cycle
 
     def decide(self, rooms: dict[str, RoomState], actuators: dict[str, ActuatorStatus],
-               occupancy: dict[str, str], now: datetime) -> list[Decision]:
-        """Decisions for this step; occupancy maps room_id -> occupied/unoccupied (missing while warming up)."""
-        decisions = []
+               occupancy: dict[str, str], now: datetime, inputs: ControlInputs | None = None,
+               pending: dict[str, Any] | None = None) -> list[Decision]:
+        inputs = inputs or ControlInputs()
+        pending = pending or {}
+        mode = inputs.settings.control_mode
+        outdoor = inputs.outdoor_c(now)
+        wanted: list[Decision] = []
         for room_id, room in sorted(rooms.items()):
-            vent = actuators.get(f"{room_id}.vent")
-            co2 = room.quantities.get("co2_ppm")
-            if vent is None or co2 is None:
-                continue
-            if co2 < CO2_VENT_OFF_PPM:
-                self._low_co2_since.setdefault(room_id, now)
+            self._track(room_id, room, actuators, now)
+            if mode == "manual":
+                wanted += self._manual(room_id, actuators, now)
             else:
-                self._low_co2_since.pop(room_id, None)
-            # Without an estimate yet (first 30 min of a run) a CO2 rise counts as occupancy.
-            occupied = occupancy.get(room_id, "occupied") == "occupied"
-            if co2 > CO2_VENT_ON_PPM and occupied and vent.operating_state != "on":
-                decisions.append(Decision(f"{room_id}.vent", "on", None,
-                                          f"CO2 {co2:.0f} ppm above {CO2_VENT_ON_PPM:.0f} ppm in an occupied room"))
-            elif (vent.operating_state == "on" and room_id in self._low_co2_since
-                  and now - self._low_co2_since[room_id] >= LOW_CO2_HOLD):
-                decisions.append(Decision(f"{room_id}.vent", "standby", None,
-                                          f"CO2 below {CO2_VENT_OFF_PPM:.0f} ppm for 10 min"))
+                wanted += self._rules(room_id, room, actuators, occupancy, inputs, outdoor, now)
+        # An active override holds its Actuator even where no rule wants a change (UR-RC-03).
+        covered = {d.actuator_id for d in wanted}
+        for actuator_id, o in inputs.overrides.items():
+            if actuator_id in actuators and actuator_id not in covered and o.ends_at > now:
+                wanted.append(Decision(actuator_id, o.operating_state or actuators[actuator_id].operating_state,
+                                       o.setpoint_c, "Occupant override", "override", "override"))
+        decisions = []
+        for d in wanted:
+            d = self._checks(d, inputs, now)
+            if d is None:
+                continue
+            current = actuators.get(d.actuator_id)
+            target = pending.get(d.actuator_id)
+            effective = ((target.operating_state, target.setpoint_c) if target is not None
+                         else (current.operating_state, current.setpoint_c) if current is not None else None)
+            if effective is None:
+                continue
+            same_state = effective[0] == d.operating_state
+            same_setpoint = d.setpoint_c is None or effective[1] == d.setpoint_c
+            if same_state and same_setpoint:
+                continue
+            if not same_state and d.actuator_id.endswith(".ac"):
+                if not self._ac_change_allowed(d.actuator_id, now):
+                    continue
+            decisions.append(d)
         return decisions
+
+    def _manual(self, room_id: str, actuators: dict[str, ActuatorStatus], now: datetime) -> list[Decision]:
+        working = now.weekday() < 5 and MANUAL_HOURS[0] <= (now - timedelta(seconds=1)).hour < MANUAL_HOURS[1]
+        state = "on" if working else "standby"
+        out = []
+        for kind in ("ac", "vent", "purifier"):
+            actuator_id = f"{room_id}.{kind}"
+            if actuator_id in actuators:
+                out.append(Decision(actuator_id, state, MANUAL_SETPOINT_C if kind == "ac" else None,
+                                    f"Manual baseline: {'working hours' if working else 'outside working hours'}",
+                                    "manual_schedule_on" if working else "manual_schedule_off"))
+        return out
+
+    def _rules(self, room_id: str, room: RoomState, actuators: dict[str, ActuatorStatus],
+               occupancy: dict[str, str], inputs: ControlInputs, outdoor: float | None,
+               now: datetime) -> list[Decision]:
+        out = []
+        occupied = self.occupied(room_id, room, occupancy, inputs, now)
+        limits = inputs.settings.limits(room_id)
+        co2, pm = fresh(room, "co2_ppm", now), fresh(room, "pm25_ugm3", now)
+
+        ac_id = f"{room_id}.ac"
+        ac = actuators.get(ac_id)
+        if ac is not None:
+            soon = room_id.startswith("classroom") and inputs.class_soon(room_id, now)
+            setpoint = self.comfort_setpoint(limits, outdoor, fresh(room, "temperature_c", now))
+            window_open = room.window_state == "open"
+            if window_open and ac.operating_state == "on" and \
+                    self.window_open_with_ac_for(room_id, now) >= WINDOW_AC_OFF_AFTER:
+                out.append(Decision(ac_id, "standby", None, "Window open for 5 min with the air conditioner on",
+                                    "window_open_ac_off"))
+            elif window_open and ac.operating_state != "on":
+                pass    # not switched on while the window is open; UR-WN-04 switches it on when it closes
+            elif occupied:
+                out.append(Decision(ac_id, "on", setpoint, f"Room occupied: keep {setpoint:.1f} C in the comfort band",
+                                    "occupied_comfort"))
+            elif soon:
+                out.append(Decision(ac_id, "on", setpoint, f"Class starts within 30 min: pre-condition to {setpoint:.1f} C",
+                                    "class_precondition"))
+            else:
+                out.append(Decision(ac_id, "standby", None, "Room unoccupied", "unoccupied_standby"))
+
+        vent_id = f"{room_id}.vent"
+        if vent_id in actuators:
+            if not occupied:
+                out.append(Decision(vent_id, "standby", None, "Room unoccupied", "unoccupied_standby"))
+            elif co2 is not None and co2 > CO2_VENT_ON_PPM:
+                out.append(Decision(vent_id, "on", None, f"CO2 {co2:.0f} ppm above 900 ppm in an occupied room",
+                                    "co2_high"))
+            elif room_id in self._low_co2_since and now - self._low_co2_since[room_id] >= LOW_HOLD:
+                out.append(Decision(vent_id, "standby", None, "CO2 below 700 ppm for 10 min", "co2_low"))
+
+        purifier_id = f"{room_id}.purifier"
+        if purifier_id in actuators:
+            if not occupied:
+                out.append(Decision(purifier_id, "standby", None, "Room unoccupied", "unoccupied_standby"))
+            elif pm is not None and pm > PM25_PURIFIER_ON:
+                out.append(Decision(purifier_id, "on", None,
+                                    f"PM2.5 {pm:.1f} ug/m3 above 15 ug/m3 in an occupied room", "pm25_high"))
+            elif room_id in self._low_pm_since and now - self._low_pm_since[room_id] >= LOW_HOLD:
+                out.append(Decision(purifier_id, "standby", None, "PM2.5 below 10 ug/m3 for 10 min", "pm25_low"))
+        return out
+
+    def _checks(self, d: Decision, inputs: ControlInputs, now: datetime) -> Decision | None:
+        """Override first, then the Setpoint Range (SDD 2.4). The 10 min rule is applied in decide()."""
+        override = inputs.overrides.get(d.actuator_id)
+        if override is not None and override.ends_at > now:
+            d = Decision(d.actuator_id, override.operating_state or d.operating_state,
+                         override.setpoint_c if override.setpoint_c is not None else d.setpoint_c,
+                         "Occupant override", "override", "override")
+        if d.setpoint_c is not None:
+            low, high = SETPOINT_RANGE_C
+            clamped = min(max(d.setpoint_c, low), high)
+            if clamped != d.setpoint_c:
+                d = Decision(d.actuator_id, d.operating_state, clamped,
+                             f"{d.reason} (Setpoint limited to {clamped:.1f} C)", d.reason_code, d.source)
+        return d
+
+    def _ac_change_allowed(self, actuator_id: str, now: datetime) -> bool:
+        """UR-CN-06: 10 min since the last change of the AC's Operating State."""
+        last = self._ac_changed_at.get(actuator_id)
+        if last is None or now - last >= AC_MIN_GAP:
+            self.held.pop(actuator_id, None)
+            return True
+        self.held[actuator_id] = last + AC_MIN_GAP
+        return False
 
 
 @dataclass
@@ -74,6 +341,7 @@ class Pending:
     setpoint_c: float | None
     source: str
     reason: str
+    reason_code: str = ""
     sends: int = 0
 
 
@@ -117,10 +385,9 @@ class CommandDispatcher:
                 continue
             command_id = str(uuid.uuid4())
             self.pending[d.actuator_id] = Pending(command_id, d.actuator_id, d.operating_state, d.setpoint_c,
-                                                  d.source, d.reason)
-            new_rows.append({"command_id": command_id, "actuator_id": d.actuator_id, "state": d.operating_state,
-                             "setpoint_c": d.setpoint_c, "source": d.source, "reason": d.reason})
-        out, rows = [], []
+                                                  d.source, d.reason, d.reason_code)
+            new_rows.append(self.pending[d.actuator_id])
+        out = []
         for actuator_id, p in list(self.pending.items()):
             if p.sends >= MAX_SENDS:
                 log.warning("Command %s for %s never confirmed; given up", p.command_id, actuator_id)
@@ -132,9 +399,11 @@ class CommandDispatcher:
             out.append((messages.command_topic(run_id, actuator_id),
                         messages.command(run_id, message_id, p.command_id, step, actuator_id, p.operating_state,
                                          p.setpoint_c, p.source, issued_at)))
-        for r in new_rows:
-            body = next(b for _, b in out if b["command_id"] == r["command_id"])
-            rows.append({"id": r["command_id"], "run_id": run_id, "message_id": body["message_id"], "step": step,
-                         "actuator_id": r["actuator_id"], "state": r["state"], "setpoint_c": r["setpoint_c"],
-                         "source": r["source"], "reason": r["reason"], "published_at": issued_at})
+        rows = []
+        for p in new_rows:
+            body = next(b for _, b in out if b["command_id"] == p.command_id)
+            rows.append({"id": p.command_id, "run_id": run_id, "message_id": body["message_id"], "step": step,
+                         "actuator_id": p.actuator_id, "state": p.operating_state, "setpoint_c": p.setpoint_c,
+                         "source": p.source, "reason": p.reason, "reason_code": p.reason_code,
+                         "published_at": issued_at})
         return out, rows

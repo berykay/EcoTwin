@@ -186,16 +186,40 @@ class DashboardViews:
             run = self.resolve_run(s, run_id)
             rows = list(s.execute(text(
                 """SELECT c.seq, c.id, c.step, c.published_at, c.actuator_id, a.room_id, c.state,
-                          c.setpoint_c, c.source, c.reason, c.confirmed_at
+                          c.setpoint_c, c.source, c.reason, c.reason_code, c.confirmed_at
                    FROM commands c JOIN actuators a ON a.id = c.actuator_id
                    WHERE c.run_id = :r AND c.seq > :since ORDER BY c.seq LIMIT :limit"""),
                 {"r": run["run_id"], "since": since or 0, "limit": limit}))
             items = [{"recommendation_id": r.seq, "command_id": r.id, "step": r.step,
                       "issued_at": _iso(r.published_at), "room_id": r.room_id, "actuator_id": r.actuator_id,
                       "operating_state": r.state, "setpoint_c": r.setpoint_c, "source": r.source,
-                      "reason": r.reason, "confirmed": r.confirmed_at is not None,
+                      "reason": r.reason, "reason_code": r.reason_code, "confirmed": r.confirmed_at is not None,
                       "confirmed_at": _iso(r.confirmed_at)} for r in rows]
             return {**run, "items": items, "next": items[-1]["recommendation_id"] if items else (since or 0)}
+
+    def alerts(self, run_id: str | None = None, since: datetime | None = None, limit: int = 200) -> dict[str, Any]:
+        """Alerts raised or cleared after the cursor ``since`` (a Simulated Time) and every Alert still
+        active (UR-AL-04, UR-AL-05). ``next`` is the newest raised/cleared time seen."""
+        def item(r):
+            return {"alert_id": r.id, "kind": r.kind, "severity": r.severity, "room_id": r.room_id,
+                    "sensor_id": r.sensor_id, "message": r.message, "raised_at": _iso(r.raised_at),
+                    "cleared_at": _iso(r.cleared_at)}
+
+        with self._session() as s:
+            run = self.resolve_run(s, run_id)
+            cols = "id, kind, severity, room_id, sensor_id, message, raised_at, cleared_at"
+            floor_time = since or datetime(1970, 1, 1, tzinfo=FLOOR_TZ)
+            rows = list(s.execute(text(
+                f"""SELECT {cols}, greatest(raised_at, coalesce(cleared_at, raised_at)) AS changed_at
+                    FROM alerts WHERE run_id = :r AND (raised_at > :since OR cleared_at > :since)
+                    ORDER BY changed_at, id LIMIT :limit"""),
+                {"r": run["run_id"], "since": floor_time, "limit": limit}))
+            new = [item(r) for r in rows]
+            active = [item(r) for r in s.execute(text(
+                f"SELECT {cols} FROM alerts WHERE run_id = :r AND cleared_at IS NULL ORDER BY id"),
+                {"r": run["run_id"]})]
+            nxt = _iso(rows[-1].changed_at) if rows else (_iso(since) if since else None)
+            return {**run, "items": new, "active": active, "next": nxt}
 
     def energy(self, run_id: str | None = None) -> dict[str, Any]:
         """Energy per Simulated Day, Room and Actuator; a step counts for the day it starts in (UR-UX-05)."""

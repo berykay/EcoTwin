@@ -65,14 +65,14 @@ EcoTwin'in gönderdiği her komut, gerekçesiyle birlikte (UR-RC-01/02). `since`
     { "recommendation_id": 6, "command_id": "9adfbcc1-5f26-4f96-9a2c-5c4bfd18d927", "step": 575,
       "issued_at": "2026-11-09T09:36:00+03:00", "room_id": "classroom-1", "actuator_id": "classroom-1.vent",
       "operating_state": "on", "setpoint_c": null, "source": "twin",
-      "reason": "CO2 918 ppm above 900 ppm in an occupied room",
+      "reason": "CO2 918 ppm above 900 ppm in an occupied room", "reason_code": "co2_high",
       "confirmed": true, "confirmed_at": "2026-11-09T09:37:00+03:00" } ],
   "next": 11 }
 ```
 
 - `confirmed`: simülatör cihaza uyguladığını bildirdi mi. Arayüz bir değişikliği **ancak `confirmed: true` olunca** "uygulandı" diye göstermeli.
 - `source`: `twin` (otomatik), `override` (kullanıcı), `schedule`.
-- `reason` şimdilik İngilizce serbest metindir. Türkçe/İngilizce arayüz (UR-CN-08) için ileride bir `reason_code` alanı eklenecek.
+- `reason` İngilizce açıklamadır. Arayüz Türkçe/İngilizce metni `reason_code`'dan üretmelidir (UR-CN-08): `occupied_comfort` (oda dolu, konfor aralığında tut), `class_precondition` (ders 30 dk içinde, ön koşullandırma), `unoccupied_standby` (oda boş), `window_open_ac_off` (pencere 5 dk açık, klima kapatıldı), `co2_high`, `co2_low`, `pm25_high`, `pm25_low`, `override` (kullanıcı müdahalesi), `manual_schedule_on`, `manual_schedule_off` (manuel mod çalışma saatleri).
 
 ### `GET /api/energy?run_id=` — günlük enerji
 
@@ -94,6 +94,28 @@ Simüle gün, oda ve cihaz başına Wh (UR-UX-05). Bir adım, başladığı gün
 | `POST /api/runs/{run_id}/stop` | Koşuyu durdurur. `202`; koşu yoksa `404`, çalışmıyorsa `409`. |
 | `GET /api/runs` | `{"runs": [{"run_id", "scenario_id", "run_type", "state", "speed_up", "requested_at", "started_at", "ended_at"}]}`, en yeni önce. `state`: `requested`, `running`, `finished`, `rejected`, `failed`. |
 | `GET /api/twin/status` | Teknik durum: `active_run`, `last_step`, `degraded`, `pending_commands`, adım süreleri. Demo/Değerlendirme sayfası için. `degraded: true` iken arayüz "simülatörle bağlantı yok, cihazlar son ayarında" uyarısı göstermeli (UR-CN-07). |
+
+### `GET /api/alerts?since=&run_id=` — alarmlar
+
+`since` bir simüle zamandır (ISO 8601). `items`: bu zamandan sonra **açılan ya da temizlenen** alarmlar; cevaptaki `next` bir sonraki sorguda `since` olarak gönderilir. `active`: henüz temizlenmemiş bütün alarmlar (arayüz bunları göstermeli). Bir alarm, koşulu 5 dakika ortadan kalkınca `cleared_at` alır (UR-AL-05).
+
+```json
+{ "run_id": "...", "scenario_id": "mock-w46", "state": "running",
+  "items": [ { "alert_id": 3, "kind": "co2", "severity": "warning", "room_id": "classroom-1", "sensor_id": null,
+               "message": "CO2 1240 ppm above 1200 ppm", "raised_at": "2026-11-09T10:12:00+03:00",
+               "cleared_at": null } ],
+  "active": [ { "alert_id": 3, "...": "..." } ],
+  "next": "2026-11-09T10:12:00+03:00" }
+```
+
+| `kind` | Ne zaman açılır |
+| --- | --- |
+| `comfort` | Dolu odada sıcaklık konfor aralığı dışında, 15 dk (UR-AL-01) |
+| `co2` | Dolu odada CO₂ > 1200 ppm, 10 dk (UR-AL-02) |
+| `pm25` | Dolu odada PM2.5 > 35 µg/m³, 10 dk (UR-AL-03) |
+| `window` | Pencere açık ve klima çalışıyor, 60 sn (UR-WN-02) |
+| `sensor` | Bir sensörden 180 sn ölçüm yok (UR-DA-07); `sensor_id` dolu |
+| `connection` | EcoTwin Degraded (simülatörle bağlantı yok); `room_id` boş, `severity: critical` |
 
 ### Diğer
 
@@ -132,16 +154,6 @@ GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
 ```
 
 `control_mode`: `manual`, `rule_based`, `predictive`.
-
-### Alarmlar (UR-AL-01..05)
-
-```
-GET /api/alerts?since=&run_id=
-200 { "items": [ { "alert_id": 3, "kind": "co2", "severity": "warning", "room_id": "classroom-1",
-                   "message": "...", "raised_at": "...", "cleared_at": null } ], "next": 3 }
-```
-
-`kind`: `comfort`, `co2`, `pm25`, `window`, `sensor`, `anomaly`; Connection Alert için `connection` eklenecek (veritabanında küçük bir migration gerekiyor).
 
 ### Karşılaştırma (UR-UX-06, IF-12)
 

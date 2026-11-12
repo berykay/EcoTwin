@@ -27,7 +27,7 @@ from app.models.ingest import ACTUATOR_STATES
 OCCUPANCY_STATES = ("occupied", "unoccupied")
 COMMAND_SOURCES = ("twin", "override", "schedule")
 FORECAST_MINUTES = 60
-ALERT_KINDS = ("comfort", "co2", "pm25", "window", "sensor", "anomaly")
+ALERT_KINDS = ("comfort", "co2", "pm25", "window", "sensor", "anomaly", "connection")
 ALERT_SEVERITIES = ("info", "warning", "critical")
 METRIC_PERIODS = ("day", "week")
 
@@ -94,6 +94,7 @@ class Command(Base):
     setpoint_c: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(Text, nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
+    reason_code: Mapped[str | None] = mapped_column(Text)      # translatable Recommendation (UR-CN-08)
     published_at: Mapped[datetime] = mapped_column(nullable=False)
     confirmed_at: Mapped[datetime | None] = mapped_column()
 
@@ -132,7 +133,7 @@ class Alert(Base):
         CheckConstraint(f"kind IN ({_in(ALERT_KINDS)})", name="kind"),
         CheckConstraint(f"severity IN ({_in(ALERT_SEVERITIES)})", name="severity"),
         CheckConstraint(
-            "room_id IS NOT NULL OR sensor_id IS NOT NULL OR actuator_id IS NOT NULL",
+            "kind = 'connection' OR room_id IS NOT NULL OR sensor_id IS NOT NULL OR actuator_id IS NOT NULL",
             name="target",
         ),
         Index("ix_alerts_run_raised", "run_id", "raised_at"),

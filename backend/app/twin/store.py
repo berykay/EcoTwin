@@ -2,30 +2,34 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import (
     Actuator,
+    Alert,
     ActuatorState,
     CardReadEvent,
     Command,
     EnergyReading,
     Room,
+    RoomSettings,
     Run,
     RunRequest,
     Scenario,
     Sensor,
+    Settings,
     Telemetry,
     TimetableEntry,
     WindowState,
 )
 from app.twin import scenario as scenario_files
+from app.twin.control import ControlInputs, ControlSettings, RoomLimits
 from app.twin.ingest import StepBuffer
 
 TABLES = {"telemetry": Telemetry, "actuator_states": ActuatorState, "energy_readings": EnergyReading,
@@ -65,6 +69,59 @@ class TwinStore:
                 s.execute(update(Command).where(Command.id.in_(confirmed), Command.confirmed_at.is_(None))
                           .values(confirmed_at=confirmed_at))
             s.commit()
+
+    def alert_changes(self, raised: list[dict[str, Any]], cleared: list[int], at: datetime) -> list[int]:
+        """Insert raised Alerts (returns their ids) and set cleared_at of cleared ones."""
+        ids: list[int] = []
+        if not raised and not cleared:
+            return ids
+        with self._session() as s:
+            for row in raised:
+                ids.append(s.execute(insert(Alert).values(row).returning(Alert.id)).scalar_one())
+            if cleared:
+                s.execute(update(Alert).where(Alert.id.in_(cleared), Alert.cleared_at.is_(None))
+                          .values(cleared_at=at))
+            s.commit()
+        return ids
+
+    def restore_state(self, run_id: str) -> tuple[list[tuple], dict[str, tuple[str, datetime]]]:
+        """Open Alerts and, per air conditioner, its newest state and last change (start of the step)."""
+        with self._session() as s:
+            alerts = [(r.id, r.kind, r.room_id, r.sensor_id) for r in s.execute(
+                select(Alert).where(Alert.run_id == run_id, Alert.cleared_at.is_(None))).scalars()]
+            rows = s.execute(text(
+                """SELECT actuator_id, state, simulated_at,
+                          lag(state) OVER (PARTITION BY actuator_id ORDER BY step) AS previous
+                   FROM actuator_states WHERE run_id = :r AND actuator_id LIKE '%.ac'
+                     AND step >= (SELECT coalesce(max(step), 0) - 30 FROM actuator_states WHERE run_id = :r)
+                   ORDER BY actuator_id, step"""), {"r": run_id})
+            changes: dict[str, tuple[str, datetime | None]] = {}
+            for r in rows:
+                changed = changes.get(r.actuator_id, (None, None))[1]
+                if r.previous is not None and r.previous != r.state:
+                    changed = r.simulated_at - timedelta(seconds=60)
+                changes[r.actuator_id] = (r.state, changed)
+        return alerts, changes
+
+    def control_inputs(self, scenario_id: str) -> ControlInputs:
+        """Settings, Timetable and weather the ControlManager reads (defaults where none are stored)."""
+        with self._session() as s:
+            settings = s.get(Settings, 1)
+            limits = {r.room_id: RoomLimits(r.comfort_min_c, r.comfort_max_c, r.co2_limit_ppm, r.pm25_limit_ugm3)
+                      for r in s.execute(select(RoomSettings)).scalars()}
+            timetable = [(r.room_id, r.starts_at, r.ends_at) for r in s.execute(
+                select(TimetableEntry).where(TimetableEntry.scenario_id == scenario_id)
+                .order_by(TimetableEntry.starts_at)).scalars()]
+            weather_rows = (s.execute(select(Scenario.weather_profile).where(Scenario.id == scenario_id))
+                            .scalar() or {}).get("rows", [])
+        weather = []
+        for row in weather_rows:
+            try:
+                weather.append((datetime.fromisoformat(row["time"]), float(row["outdoor_temperature_c"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        control = ControlSettings(settings.control_mode, settings.override_minutes, limits) if settings             else ControlSettings(rooms=limits)
+        return ControlInputs(control, timetable, sorted(weather))
 
     def add_commands(self, rows: list[dict[str, Any]]) -> None:
         if not rows:

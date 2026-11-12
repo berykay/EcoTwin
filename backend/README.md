@@ -82,11 +82,28 @@ curl localhost:8000/api/runs
   runs in its own process (`OCCUPANCY_THREADS`, default 2) so it does not slow the
   lockstep; control uses the newest finished estimate (one to a few steps old at
   Speed-up 600; steps that arrive while one runs are skipped).
-- **Control (first rule):** ventilation On when the CO2 of an Occupied Room is
-  above 900 ppm (UR-CT-04), Standby after 10 min below 700 ppm (UR-CT-05). The
-  CommandDispatcher stores each Command with its Recommendation in `commands`,
-  sends it with the step's acknowledgement count, marks it `confirmed_at` when
-  IF-02 echoes its id, and sends it again (same `command_id`) until then.
+- **ControlManager** (`app/twin/control.py`): every complete step it forms the
+  wanted state of each Actuator from the control mode and the URD rules (AC on
+  with a Setpoint inside the Comfort Band while Occupied or 30 min before a class,
+  Standby when Unoccupied; window open 5 min with the AC on -> Standby, back On
+  when it closes; ventilation 900/700 ppm; purifier 15/10 ug/m3), then applies
+  the checks in SDD 2.4 order: override, Setpoint Range 18-26 C, 10 min between
+  AC Operating State changes. Manual baseline: weekdays 08-18 everything On, AC 22 C.
+  Before the first occupancy estimate (or when the newest one is more than 10
+  steps old) a Classroom counts as Occupied during a class, any other Room while
+  its CO2 is above 700 ppm. Readings older than 180 s (a silent Sensor) drive no
+  rule or Alert. The 10 min rule counts from the reported change; after a restart
+  the last changes and the open Alerts are read back from the tables.
+  Predictive control runs the same rules for now (no forecast-based decisions yet).
+  UR-CT-03 is read as "switch the AC On with a Comfort Band Setpoint", so it wins
+  over UR-CT-02 for a Classroom whose class starts within 30 min.
+- **CommandDispatcher:** stores each Command with its Recommendation (text and
+  `reason_code`) in `commands`, sends it with the step's acknowledgement count,
+  marks it `confirmed_at` when IF-02 echoes its id, and sends it again (same
+  `command_id`) until then.
+- **AlertManager** (`app/twin/alerts.py`): comfort, CO2, PM2.5, window, silent
+  Sensor and connection Alerts into `alerts`, cleared after 5 min without their
+  condition; `GET /api/alerts`.
 - Measured with Docker Desktop on the development laptop: about 9 steps per
   second at Speed-up 600 with the occupancy model (one Simulated Week in about
   19 min; UR-PF-05 allows 20), 20-40 ms per step in the backend.

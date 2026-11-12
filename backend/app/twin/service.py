@@ -31,7 +31,8 @@ from pathlib import Path
 from typing import Any
 
 from app.twin import messages
-from app.twin.control import CommandDispatcher, ControlManager
+from app.twin.alerts import AlertManager
+from app.twin.control import CommandDispatcher, ControlInputs, ControlManager
 from app.twin.ingest import DataAcquisition, StepBuffer
 from app.twin.messages import MessageError
 from app.twin.store import TwinStore
@@ -39,6 +40,7 @@ from app.twin.store import TwinStore
 log = logging.getLogger(__name__)
 
 QUEUE_SIZE = 20_000     # about 150 steps of a 9-room floor
+MAX_ESTIMATE_AGE_STEPS = 10   # an occupancy estimate older than this is not used for control
 
 
 class RunConflict(RuntimeError):
@@ -61,6 +63,9 @@ class ActiveRun:
     buffers: dict[int, StepBuffer] = field(default_factory=dict)
     last_ack_wall: float = field(default_factory=time.monotonic)
     occupancy: dict[str, str] = field(default_factory=dict)
+    inputs: ControlInputs = field(default_factory=ControlInputs)
+    last_clock_at: Any = None     # Simulated Time of the newest closed step
+    first_at: Any = None          # start of the first step this backend saw (silent Sensor check)
 
 
 class OccupancyRunner:
@@ -207,6 +212,8 @@ class TwinService:
         self.acquisition = DataAcquisition()
         self.control = ControlManager()
         self.dispatcher = CommandDispatcher()
+        self.alerts = AlertManager()
+        self.overrides: dict[str, Any] = {}      # actuator_id -> Override; set by the override API
         self.degraded = False
         self.active: ActiveRun | None = None
         self.dropped = 0
@@ -322,8 +329,30 @@ class TwinService:
         self.acquisition.reset(known)
         self.control.reset()
         self.dispatcher.reset()
+        self.alerts.reset()
+        self._load_inputs(self.active)
+        self._restore(self.active)
         self.degraded = False
         log.info("twin: following run %s (scenario %s)", run_id, scenario_id)
+
+    def _restore(self, run: ActiveRun) -> None:
+        """After a restart in the middle of a run: the open Alerts and the last Operating State
+        change of every AC come back from the tables, so no Alert is raised twice and the
+        10 min rule is not reset."""
+        try:
+            alerts, ac_changes = self.store.restore_state(run.run_id)
+        except Exception:
+            log.exception("twin: could not restore the state of run %s", run.run_id)
+            return
+        for alert_id, kind, room_id, sensor_id in alerts:
+            self.alerts.active[(kind, room_id, sensor_id)] = alert_id
+        self.control.restore(ac_changes)
+
+    def _load_inputs(self, run: ActiveRun) -> None:
+        try:
+            run.inputs = self.store.control_inputs(run.scenario_id)
+        except Exception:
+            log.exception("twin: could not read settings and Timetable; using defaults")
 
     def _deactivate(self, reason: str) -> None:
         if self.active:
@@ -386,8 +415,11 @@ class TwinService:
                 log.info("twin: step %s complete, leaving the Degraded state", step)
             self.degraded = False
             run.occupancy = self._occupancy(run, step)
+            if step % 60 == 0:
+                self._load_inputs(run)          # settings changed by the Operator take effect within an hour
+            run.inputs.overrides = dict(self.overrides)
             decisions = self.control.decide(self.acquisition.rooms, self.acquisition.actuators,
-                                            run.occupancy, buffer.clock_at)
+                                            run.occupancy, buffer.clock_at, run.inputs, self.dispatcher.pending)
             commands, rows = self.dispatcher.close_step(run.run_id, step, buffer.clock_at, decisions)
             try:
                 self.store.add_commands(rows)
@@ -400,9 +432,39 @@ class TwinService:
                 self.bus.publish(topic, body)
         self.bus.publish(messages.ack_topic(run.run_id), messages.ack(run.run_id, step, len(commands)))
         run.last_ack_wall = time.monotonic()
+        run.last_clock_at = buffer.clock_at or run.last_clock_at
+        self._alerts(run, buffer.clock_at)
         self.step_ms.append((run.last_ack_wall - started) * 1000)
         if step % 500 == 0:
             log.info("twin: run %s step %s, %s", run.run_id, step, self.status())
+
+    def _alerts(self, run: ActiveRun, now) -> None:
+        """Raise and clear Alerts after the acknowledgement, so they never delay a step."""
+        if now is None:
+            return
+        if run.first_at is None:
+            from datetime import timedelta
+            run.first_at = now - timedelta(seconds=60)
+        acq = self.acquisition
+        known = acq.known["sensors"] if acq.known else set(acq.sensor_at)
+        sensors = {s for s in known if s.endswith((".th", ".aq"))}
+        rooms = acq.rooms
+        try:
+            holding = self.alerts.conditions(
+                now, rooms, acq.actuators,
+                lambda r: self.control.occupied(r, rooms[r], run.occupancy, run.inputs, now),
+                run.inputs.settings.limits, lambda r: self.control.window_open_with_ac_for(r, now),
+                sensors, acq.sensor_at, run.first_at, self.degraded)
+            raised, cleared = self.alerts.evaluate(now, holding)
+            ids = self.store.alert_changes(self.alerts.rows(run.run_id, now, raised),
+                                           [self.alerts.active[k] for k in cleared], now)
+        except Exception:
+            log.exception("twin: Alert evaluation failed")
+            return
+        for condition, alert_id in zip(raised, ids):
+            self.alerts.active[condition.key] = alert_id
+        for key in cleared:
+            self.alerts.active.pop(key, None)
 
     def _occupancy(self, run: ActiveRun, step: int) -> dict[str, str]:
         """Start the estimate of this step and return the newest finished one."""
@@ -414,7 +476,10 @@ class TwinService:
             log.exception("twin: occupancy estimator unavailable; continuing without new estimates")
             self.occupancy = None
             return run.occupancy
-        return self.occupancy.latest(run.run_id)[1] or run.occupancy
+        estimated_step, states = self.occupancy.latest(run.run_id)
+        if estimated_step is None or step - estimated_step > MAX_ESTIMATE_AGE_STEPS:
+            return {}      # too old to trust: control falls back to Timetable/CO2 (control.occupied)
+        return states
 
     def _estimate(self, run: ActiveRun, step: int) -> dict[str, str]:
         if self.estimator is None:
@@ -443,3 +508,4 @@ class TwinService:
             log.warning("twin: no clock for step %s within %.1f s: Degraded",
                         run.last_done + 1, step_s + self.timeouts.clock_margin_s)
             self.degraded = True
+            self._alerts(run, run.last_clock_at)      # Connection Alert without waiting for a step

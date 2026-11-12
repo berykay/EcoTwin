@@ -56,7 +56,11 @@ def run(db):
     files = store.ensure_scenario("mock-w46", REPO / "data")
     run_id = f"test-views-{datetime.now().strftime('%H%M%S%f')}"
     store.create_run(run_id, f"r-{run_id}", files, "twin", 600)
-    service = TwinService(Bus(), store, REPO / "data", occupancy_async=False)
+    class Occupied:      # the floor at 09:00 counts as occupied, as an estimate would say
+        def estimate_step(self, run_id, scenario_id, step):
+            return [{"room_id": "classroom-1", "occupancy_state": "occupied"}]
+
+    service = TwinService(Bus(), store, REPO / "data", Occupied(), occupancy_async=False)
     service._activate(run_id, "mock-w46", 600)
     yield run_id, service
     with db() as s:
@@ -86,7 +90,7 @@ def test_floor_history_recommendations_and_energy(db, run):
     ids = MessageIds()
     feed_step(service, run_id, ids, 0, 650)
     feed_step(service, run_id, ids, 1, 1100, window="open")      # ventilation On is decided here
-    command = [b for t, b in service.bus.published if "/commands/" in t][0]
+    command = [b for t, b in service.bus.published if "/commands/" in t and b["actuator_id"].endswith(".vent")][0]
     feed_step(service, run_id, ids, 2, 1080, window="open", vent="on", last_vent=command["command_id"])
 
     app.state.twin = None
@@ -106,9 +110,9 @@ def test_floor_history_recommendations_and_energy(db, run):
     assert history["readings"][0]["co2_ppm"] == 650
 
     recs = client.get("/api/recommendations", params={"run_id": run_id}).json()
-    [item] = recs["items"]
+    [item] = [i for i in recs["items"] if i["actuator_id"] == "classroom-1.vent"]
     assert item["command_id"] == command["command_id"] and item["operating_state"] == "on"
-    assert item["confirmed"] is True and "CO2" in item["reason"]
+    assert item["confirmed"] is True and item["reason_code"] == "co2_high"
     assert client.get("/api/recommendations", params={"run_id": run_id, "since": recs["next"]}).json()["items"] == []
 
     energy = client.get("/api/energy", params={"run_id": run_id}).json()
@@ -125,3 +129,21 @@ def test_a_run_the_simulator_lost_is_closed_by_its_stop(db, run):
     assert service.store.active_run()[0] == run_id
     assert service.store.apply_status(run_id, None, "rejected", "unknown_run") == "failed"
     assert service.store.active_run() is None or service.store.active_run()[0] != run_id
+
+
+def test_alert_cursor_returns_raised_and_cleared_alerts_and_restart_restores_them(db, run):
+    from app.twin.views import DashboardViews
+    run_id, service = run
+    store = service.store
+    t1, t2 = T0, T0.replace(minute=30)
+    [aid] = store.alert_changes([{"run_id": run_id, "kind": "co2", "severity": "warning", "room_id": "classroom-1",
+                                  "sensor_id": None, "actuator_id": None, "message": "m", "raised_at": t1}], [], t1)
+    views = DashboardViews(db)
+    first = views.alerts(run_id)
+    assert [i["alert_id"] for i in first["items"]] == [aid] and first["active"][0]["alert_id"] == aid
+    store.alert_changes([], [aid], t2)
+    again = views.alerts(run_id, datetime.fromisoformat(first["next"]))
+    assert [(i["alert_id"], i["cleared_at"] is not None) for i in again["items"]] == [(aid, True)]
+    assert again["active"] == []
+    alerts, _ = store.restore_state(run_id)
+    assert alerts == []                      # cleared, so nothing to restore
