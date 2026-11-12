@@ -1,11 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { SignInDialog } from '../components/SignInDialog'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { FLOOR, findRoom } from '../config/floor'
+import { findScenario } from '../config/scenarios'
 import type { FloorReadings } from '../hooks/useFloor'
 import { t, useLanguage, type TextKey } from '../i18n'
-import { formatClock } from '../lib/format'
+import { formatClock, formatNumber } from '../lib/format'
 import { roomName } from '../lib/rooms'
+import { activeRun, scenarioProgress } from '../lib/runs'
+import type { Run } from '../types/dashboard'
 import { useFloorData, useRole, useTwinFeedData } from './contexts'
 import { pageHref, type PageName, type Route } from './router'
 
@@ -42,7 +45,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  const running = feed.runs.find((run) => run.state === 'running' || run.state === 'requested')
+  const running = activeRun(feed.runs)
   const alertCount = feed.activeAlerts.length
 
   return (
@@ -56,9 +59,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             <span className="product-sub">{t('shell.sub')}</span>
           </span>
         </a>
-        <p className="sim-badge" title={t('sim.badgeTitle')}>
-          {running ? t('sim.badge', { speed: running.speed_up }) : t('sim.badgeIdle')}
-        </p>
+        <SimBadge run={running} floor={floor} />
         <div className="topbar-tools">
           <FeedBadge floor={floor} />
           <LanguageToggle />
@@ -118,6 +119,24 @@ function LanguageToggle() {
       aria-label={t('lang.aria')} lang={lang === 'tr' ? 'en' : 'tr'}>
       {lang === 'tr' ? 'EN' : 'TR'}
     </button>
+  )
+}
+
+/** The run at a glance, linking to Demo / Evaluation; a twin run shows how much of the week is simulated. */
+function SimBadge({ run, floor }: { run: Run | null; floor: FloorReadings }) {
+  const scenario = findScenario(run?.scenario_id)
+  const progress = run?.run_type === 'twin' && run.state === 'running' && scenario && floor.runId === run.run_id && floor.simulatedAt
+    ? scenarioProgress(scenario, floor.simulatedAt) : null
+  const text = !run ? t('sim.badgeIdle')
+    : run.state === 'requested' ? t('sim.badgeRequested')
+    : run.run_type === 'baseline' ? t('sim.badgeBaseline')
+    : progress === null ? t('sim.badge', { speed: run.speed_up })
+    : t('sim.badgeProgress', { speed: run.speed_up, pct: formatNumber(progress * 100) })
+  return (
+    <a className={`sim-badge${run ? ' running' : ''}`} href={pageHref('demo')} title={t('sim.badgeTitle')}
+      style={progress === null ? undefined : { '--progress': `${progress * 100}%` } as CSSProperties}>
+      {text}
+    </a>
   )
 }
 

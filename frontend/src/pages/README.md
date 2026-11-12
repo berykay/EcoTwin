@@ -4,7 +4,7 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 
 | Sayfa | Rota | Durum |
 | --- | --- | --- |
-| `FloorPage` | `#/kat` | Canlı kat: özet göstergeler, kat planı, oda tablosu (kişi tahmini dahil), etkin alarmlar, karar kaydı |
+| `FloorPage` | `#/kat` | Canlı kat: özet göstergeler, kat planı ya da oda kartları (sıcaklık / CO₂ / PM2.5 / doluluğa göre renk), oda tablosu (kişi tahmini dahil), etkin alarmlar, karar kaydı |
 | `RoomPage` | `#/oda/:id` | Okumalar, doluluk tahmini, üstten görünüm, son 60 dk, odanın alarmları ve kararları; müdahale (`POST /api/overrides`) bekliyor |
 | `HistoryPage` | `#/gecmis` | Oda ve aralık seçimi (60 dk / 6 sa / 24 sa) |
 | `EnergyPage` | `#/enerji` | `GET /api/energy`: gün, oda ve cihaz bazında kWh |
@@ -12,7 +12,7 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 | `ComparisonPage` (Raporlar) | `#/karsilastirma` | Koşu listesi; karşılaştırma `GET /api/runs/compare` gelince görünür |
 | `SimulationPage` (Ya-olursa) | `#/simulasyon` | Derslik 1 için kısa "ne olur" tahmini (`/api/simulation/*`); metinleri henüz yalnız Türkçe |
 | `SettingsPage` | `#/ayarlar` | `GET/PUT /api/settings` gelince düzenlenir; şimdilik URD varsayılanları salt okunur |
-| `DemoPage` | `#/demo` | Koşu başlat/durdur ve hız (`POST /api/runs`), ikizin durumu (`GET /api/twin/status`) |
+| `DemoPage` | `#/demo` | Koşu başlat/durdur ve hız (`POST /api/runs`); etkin koşunun simüle saati, hafta çizelgesi, gerçek hızı ve kalan süresi (`GET /api/floor`); renklendirilmiş simüle kat; karşılaştırmaya hazırlık adımları; ikizin teknik durumu ve adım döngüsü (`GET /api/twin/status`) |
 
 Arayüz metinleri `src/i18n/tr.ts` ve `en.ts` içindedir (varsayılan Türkçe, üst bardan EN). Öneri gerekçeleri `reason_code`'dan, alarm metinleri `kind`'dan üretilir. Kontrol, alarm ve enerji hesabı backend'dedir; sayfalar yalnız gösterir.
 

@@ -41,6 +41,8 @@
   --band-over-ink: #6f4a00;
   --band-alert: #f6d0c6;
   --band-alert-ink: #8c2a1e;
+  /* Share of the heat-map colour in a room's fill on the floor plan (lib/readings.ts). */
+  --tint: 58%;
 
   color: var(--ink);
   background: var(--bg);
@@ -85,6 +87,7 @@
   --band-over-ink: #f6d68c;
   --band-alert: #4a1f19;
   --band-alert-ink: #ffb4a8;
+  --tint: 44%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -125,6 +128,7 @@
     --band-over-ink: #f6d68c;
     --band-alert: #4a1f19;
     --band-alert-ink: #ffb4a8;
+    --tint: 44%;
   }
 }
 
