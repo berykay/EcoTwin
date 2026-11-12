@@ -57,9 +57,12 @@ single-room demo still writes to `demo_telemetry` through raw psycopg in
 (SDD 3.4, 5.3). Compose starts the simulator with `SIM_MODE=v1`; it waits for a run.
 
 ```bash
-curl -X POST localhost:8000/api/runs -H "content-type: application/json"      -d '{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}'
+TOKEN=$(curl -s -X POST localhost:8000/api/session -H "content-type: application/json" \
+     -d '{"username": "operator", "password": "123"}' | python -c "import sys, json; print(json.load(sys.stdin)['token'])")
+curl -X POST localhost:8000/api/runs -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
+     -d '{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}'
 curl localhost:8000/api/twin/status          # active run, last step, Degraded, step timing
-curl -X POST localhost:8000/api/runs/<run_id>/stop
+curl -X POST localhost:8000/api/runs/<run_id>/stop -H "authorization: Bearer $TOKEN"
 curl localhost:8000/api/runs
 ```
 

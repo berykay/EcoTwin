@@ -6,7 +6,8 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 - **Çalışan:** canlı kat (9 oda, kişi tahmini, karar kaydı, etkin alarmlar), oda ayrıntısı (üstten görünüm, son 60 dk, odanın kararları ve alarmları), geçmiş (60 dk / 6 sa / 24 sa), enerji, alarmlar, Demo / Değerlendirme (koşu başlat/durdur ve hız; simüle saat, hafta çizelgesi, gerçek hız ve kalan süre; simüle kat; karşılaştırmaya hazırlık; adım döngüsü). Kat planı ya da oda kartları sıcaklık, CO₂, PM2.5 ya da doluluğa göre renklenir. Veri `simülatör → MQTT → backend → PostgreSQL → REST API` zincirinden gelir (`docs/contracts/dashboard-api.md`).
 - **Çalışan (tahmin):** Ya-olursa sayfası, tek oda için kısa "ne olur" tahmini üretir (model tahmini, ölçüm değil). Karşılaştırmadan farkı: Karşılaştırma bir haftalık ikiz ve referans koşularını değerlendirme için yan yana koyar (UR-UX-06); Ya-olursa etkileşimli ve yalnız ikiz modeline dayanan bir tahmindir.
-- **Ekranı hazır, backend uç noktası bekleyen:** giriş (`POST /api/session`), ayarlar (`GET/PUT /api/settings`), karşılaştırma (`GET /api/runs/compare`), kullanıcı müdahalesi (`POST/DELETE /api/overrides`). Uç nokta yokken ekran bunu söyler, değer üretmez.
+- **Giriş:** `POST /api/session` demo hesaplarıyla çalışır (şifreler sözleşmede); değişiklik yapan istekler oturum belirteci ister, okuma açıktır.
+- **Ekranı hazır, backend uç noktası bekleyen:** ayarlar (`GET/PUT /api/settings`), karşılaştırma (`GET /api/runs/compare`), kullanıcı müdahalesi (`POST/DELETE /api/overrides`). Uç nokta yokken ekran bunu söyler, değer üretmez.
 - **Kural:** Bağlı olmayan oda, sensör veya cihaz için sahte canlı değer gösterilmez. Kontrol, alarm ve enerji hesabı backend'dedir; arayüz yalnız gösterir.
 
 ## Ekran eşlemesi
@@ -23,7 +24,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 | Alarmlar (`#/alarmlar`) | UR-AL-01..05, UR-DA-07, UR-WN-02 | VIII–X | `GET /api/alerts` | `pages/AlertsPage.tsx` |
 | Ayarlar (`#/ayarlar`) | UR-CT-09, UR-CT-10, UR-RC-03, UR-CN-05 | — | `GET/PUT /api/settings` (planlandı) | `pages/SettingsPage.tsx`, `config/limits.ts` |
 | Demo / Değerlendirme (`#/demo`) | UR-SM-08, UR-CN-04, UR-CN-07 | — | `POST /api/runs`, `POST /api/runs/{id}/stop`, `GET /api/twin/status`, `GET /api/floor` | `pages/DemoPage.tsx`, `components/RunMonitor.tsx`, `FloorPlan.tsx`, `RunStartForm.tsx`, `ComparisonPrep.tsx`, `StepCycle.tsx`, `config/scenarios.ts` |
-| Giriş | UR-CN-05 | — | `POST /api/session` (planlandı) | `components/SignInDialog.tsx`, `app/AppProviders.tsx` |
+| Giriş | UR-CN-05 | — | `POST /api/session` | `components/SignInDialog.tsx`, `app/AppProviders.tsx` |
 | Dil | UR-CN-08 | — | — | `src/i18n/` (varsayılan Türkçe, üst bardan EN) |
 
 ## Ortak altyapı
@@ -37,6 +38,5 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 ## Bilinen açıklar
 
 - **Kişi tahmini:** Gerçek koşuda `headcount` hep `null` geldi (`/api/twin/status`'ta `occupancy_step` de `null`); doluluk modeli bağlanınca kişi sütunu ve üstten görünümdeki koltuklar kendiliğinden dolar.
-- **Kimlik doğrulama:** `POST /api/session` gelene kadar rol seçimi şifresiz "önizleme"dir.
 - **Simülasyon kontrolleri:** Duraklatma ve ileri sarma için düğmeler Demo sayfasında yer alıyor ama backend ucu gelene kadar kapalı. Tohum, arıza senaryosu ve ofis sayısı simülatörde yok.
 - **Senaryo listesi:** Senaryoları listeleyen bir uç olmadığı için bilinen senaryolar ve süreleri `config/scenarios.ts` içinde yazılı; yeni senaryo eklenince oraya da eklenir.

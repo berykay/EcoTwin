@@ -16,6 +16,6 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 
 Arayüz metinleri `src/i18n/tr.ts` ve `en.ts` içindedir (varsayılan Türkçe, üst bardan EN). Öneri gerekçeleri `reason_code`'dan, alarm metinleri `kind`'dan üretilir. Kontrol, alarm ve enerji hesabı backend'dedir; sayfalar yalnız gösterir.
 
-Giriş penceresi şifreyi `POST /api/session`'a gönderir; sayfada şifre yoktur. Uç nokta henüz yoksa seçilen rol "önizleme" olarak işaretlenir. Operatör modunda arayüz maviye döner.
+Giriş penceresi şifreyi `POST /api/session`'a gönderir; sunucu demo hesaplarını doğrular ve imzalı bir oturum belirteci verir. Değişiklik yapan istekler bu belirteci taşır; sunucu belirteci reddederse (süresi doldu, backend yeniden başladı) arayüz İzleyici'ye döner ve girişi yeniden sorar. Operatör modunda arayüz maviye döner.
 
 `SimulationPage` ile `ComparisonPage` farklıdır: Karşılaştırma, değerlendirme için bir haftalık twin ve manuel baseline koşularını yan yana koyar (UR-UX-06); Simülasyon ise tek oda için, dijital ikizin kendi modeliyle çalışan kısa ve etkileşimli bir "ne olur" tahminidir. Tahmin ölçüm değildir, canlı simülasyonu ve cihazları değiştirmez. Sözleşme: `docs/contracts/simulation-v1.md`.

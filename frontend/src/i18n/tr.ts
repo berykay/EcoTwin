@@ -66,6 +66,9 @@ export const tr = {
   'signin.unavailable': 'Giriş servisi (POST /api/session) henüz hazır değil. Rol yalnız önizleme olarak seçildi; şifre doğrulanmadı.',
   'signin.failed': 'Giriş servisine ulaşılamadı.',
   'signin.note': 'Şifre sunucuda doğrulanır (UR-CN-05).',
+  'signin.demo': 'Demo şifreleri: Operatör 123 · Ofis: oda + numara (ör. oda 1) · Bölüm başkanı: başkan · Derslik: derslik + numara (ör. derslik 1) · İzleyici: şifre yok',
+  'auth.required': 'Bu işlem için giriş yapın.',
+  'auth.forbidden': 'Bu işlem için yetkiniz yok.',
   'signin.ok': '{role} olarak giriş yapıldı',
 
   'room.head': 'Bölüm başkanı odası',

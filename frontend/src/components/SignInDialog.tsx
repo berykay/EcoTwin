@@ -105,6 +105,7 @@ export function SignInDialog({ onNotice }: { onNotice: (text: string) => void })
         {choice === null ? (
           <>
             <p className="muted">{t('signin.choose')}</p>
+            <p className="si-hint">{t('signin.demo')}</p>
             <div className="si-options">
               {CHOICES.map((item) => (
                 <button key={item.choice} type="button" className="si-option" onClick={() => pick(item.choice)} disabled={busy}>

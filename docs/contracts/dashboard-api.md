@@ -117,21 +117,34 @@ Simüle gün, oda ve cihaz başına Wh (UR-UX-05). Bir adım, başladığı gün
 | `sensor` | Bir sensörden 180 sn ölçüm yok (UR-DA-07); `sensor_id` dolu |
 | `connection` | EcoTwin Degraded (simülatörle bağlantı yok); `room_id` boş, `severity: critical` |
 
+### Giriş ve roller (UR-CN-05)
+
+```
+POST /api/session        { "username": "operator", "password": "123" }
+200 { "token": "...", "role": "operator", "room_id": null, "expires_at": "2026-11-13T10:00:00+00:00" }
+```
+
+- Demo hesapları sabittir (prototipteki şifreler; büyük/küçük harf ve boşluk fark etmez):
+
+  | `username` | Rol | Şifre |
+  | --- | --- | --- |
+  | `operator` | `operator` | `123` |
+  | `head-office` | `occupant` | `başkan` |
+  | `office-1` … `office-6` | `occupant` | `oda 1` … `oda 6` |
+  | `classroom-1`, `classroom-2` | `occupant` | `derslik 1`, `derslik 2` |
+  | `viewer` | `viewer` | şifre yok |
+
+  `DEMO_PASSWORDS='{"operator": "..."}'` ortam değişkeni şifreleri değiştirir. Sunucu şifreleri yalnız PBKDF2 özeti olarak tutar.
+- `token` imzalı bir oturum belirtecidir (HMAC-SHA256; kullanıcı, rol, oda ve bitiş zamanı). Değişiklik yapan her istekte `Authorization: Bearer <token>` gönderilir. `expires_at` duvar saatidir (varsayılan 12 saat, `SESSION_HOURS`). İmza anahtarı `SESSION_SECRET`; verilmezse backend her açılışta yenisini üretir ve eski oturumlar geçersiz olur.
+- Okuma uçları (`GET`) açıktır: İzleyici şifresiz okur. Değişiklik yapan uçlar rol ister: belirteç yok ya da geçersizse `401`, rol uygun değilse `403`. Koşu kontrolü (`POST /api/runs`, `/stop`) yalnız `operator`'dır.
+- Yanlış kullanıcı adı ya da şifre `401` döner.
+
 ### Diğer
 
 - `GET /api/occupancy?run_id=`: odaların son doluluk tahmini ve 60 dakikalık öngörü (Eren). `forecast_headcounts[i]`, `made_at`'ten `i + 1` dakika sonrası içindir.
 - `GET /api/simulation/defaults`, `POST /api/simulation/forecast`: "what-if" tahmini (IF-11, mevcut).
 
 ## 3. Planlanan uç noktalar (biçim sabit, sahte veriyle başlanabilir)
-
-### Giriş ve roller (UR-CN-05)
-
-```
-POST /api/session        { "username": "operator", "password": "..." }
-200 { "token": "...", "role": "operator", "room_id": null, "expires_at": "..." }
-```
-
-Diğer bütün isteklerde `Authorization: Bearer <token>`. Roller: `operator`, `occupant` (bir odaya bağlı), `viewer`. Yetkisiz istek `401`, yetki dışı `403` döner. Başlangıçta sabit demo hesapları olacak.
 
 ### Override (UR-RC-03..05)
 

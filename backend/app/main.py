@@ -3,8 +3,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+
+from app import auth
+from app.auth import User
 
 from app.config import (
     MQTT_HOST,
@@ -21,6 +24,7 @@ from app.mqtt import check_mqtt
 from app.schemas.demo import VentilationRequest
 from app.schemas.occupancy import OccupancyResponse
 from app.schemas.runs import RunStartRequest
+from app.schemas.session import SessionRequest
 from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
@@ -128,6 +132,19 @@ def occupancy(request: Request, run_id: str | None = Query(default=None, max_len
     return {"run_id": run, "rooms": rows}
 
 
+@app.post("/api/session")
+def create_session(body: SessionRequest):
+    """Sign in (UR-CN-05): a signed token for the demo account, its role and Room."""
+    user = auth.authenticate(body.username, body.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Wrong username or password")
+    token, expires_at = auth.issue_token(user)
+    return {"token": token, "role": user.role, "room_id": user.room_id, "expires_at": expires_at.isoformat()}
+
+
+Operator = Depends(auth.require("operator"))
+
+
 def _twin(request: Request) -> TwinService:
     twin = getattr(request.app.state, "twin", None)
     if twin is None:
@@ -136,7 +153,7 @@ def _twin(request: Request) -> TwinService:
 
 
 @app.post("/api/runs", status_code=202)
-def start_run(body: RunStartRequest, request: Request):
+def start_run(body: RunStartRequest, request: Request, _user: User = Operator):
     """Start a Twin or Baseline Run through IF-06; the Simulator's status follows on /api/runs."""
     twin = _twin(request)
     try:
@@ -153,7 +170,7 @@ def start_run(body: RunStartRequest, request: Request):
 
 
 @app.post("/api/runs/{run_id}/stop", status_code=202)
-def stop_run(run_id: str, request: Request):
+def stop_run(run_id: str, request: Request, _user: User = Operator):
     twin = _twin(request)
     run = twin.store.run(run_id)
     if run is None:

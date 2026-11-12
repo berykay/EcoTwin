@@ -67,6 +67,9 @@ export const en: Record<keyof typeof tr, string> = {
   'signin.unavailable': 'The sign-in service (POST /api/session) is not ready yet. The role is only a preview; the password was not checked.',
   'signin.failed': 'Could not reach the sign-in service.',
   'signin.note': 'The password is checked by the server (UR-CN-05).',
+  'signin.demo': 'Demo passwords: Operator 123 · Office: oda + number (e.g. oda 1) · Head of department: başkan · Classroom: derslik + number (e.g. derslik 1) · Viewer: none',
+  'auth.required': 'Sign in to do this.',
+  'auth.forbidden': 'You are not allowed to do this.',
   'signin.ok': 'Signed in as {role}',
 
   'room.head': 'Department head office',

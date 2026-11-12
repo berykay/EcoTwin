@@ -21,6 +21,8 @@ import type { Run, RunType } from '../types/dashboard'
 
 function failure(error: unknown) {
   if (!(error instanceof ApiError)) return t('demo.unreachable')
+  if (error.status === 401) return t('auth.required')
+  if (error.status === 403) return t('auth.forbidden')
   if (error.status === 409) return t('demo.conflict')
   if (error.status === 404) return t('demo.noScenario')
   return t('demo.failed', { status: error.status })
