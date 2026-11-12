@@ -371,7 +371,7 @@ a { color: var(--accent); }
 }
 @media (max-width: 1180px) {
   .topbar { grid-template-columns: auto 1fr; }
-  .sample-note { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+  .sim-badge { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); padding: 0 16px 20px; }

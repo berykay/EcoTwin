@@ -1,27 +1,33 @@
-import { LimitsTable } from '../components/LimitsTable'
-import { PlannedPage } from '../components/PlannedPage'
+import { useTwinFeedData } from '../app/contexts'
+import { AlertList } from '../components/AlertList'
+import { t, type TextKey } from '../i18n'
+import type { AlertKind } from '../types/dashboard'
 
+const KINDS: AlertKind[] = ['comfort', 'co2', 'pm25', 'window', 'sensor', 'connection']
+
+/** UR-AL-01..05: alerts as GET /api/alerts reports them. */
 export function AlertsPage() {
+  const feed = useTwinFeedData()
   return (
-    <PlannedPage
-      title="Alarmlar"
-      description="Konfor, hava kalitesi, pencere, sensör, bağlantı ve anomali alarmlarının listesi."
-      useCase="VIII, IX, X"
-      requirements={[
-        { id: 'UR-AL-01..03', text: 'Dolu odada konfor, CO₂ ve PM2.5 koşulları süre eşiğini aşınca alarm.' },
-        { id: 'UR-AL-04', text: 'Her alarm, oluşturulduktan sonra 5 sn içinde panoda görünür.' },
-        { id: 'UR-DA-07', text: 'Bir sensörden 180 sn örnek gelmezse sensör alarmı.' },
-        { id: 'UR-WN-02', text: 'Pencere açıkken klima çalışıyorsa pencere alarmı.' },
-      ]}
-      needs={[
-        'Alarm kuralları backend\'de (doluluk ve süre koşulu dahil); arayüz alarm üretmez',
-        'Alarm listesi API\'si veya canlı akış (oda, tür, başlama/bitiş zamanı)',
-      ]}
-    >
-      <section className="card" aria-labelledby="alert-conditions">
-        <h2 id="alert-conditions" className="panel-title">URD alarm koşulları (yapılandırmadan)</h2>
-        <LimitsTable rows={['co2Alert', 'pm25Alert', 'comfort']} />
+    <div className="page">
+      <h1 className="page-title">{t('alert.title')}</h1>
+      <p className="page-lead">{t('alert.lead')}</p>
+      <section className="card" aria-labelledby="active-title">
+        <h2 id="active-title" className="panel-title">{t('alert.active')}</h2>
+        <AlertList alerts={feed.activeAlerts} empty={t('alert.none')} />
       </section>
-    </PlannedPage>
+      <section className="card" aria-labelledby="recent-title">
+        <h2 id="recent-title" className="panel-title">{t('alert.recent')}</h2>
+        <AlertList alerts={feed.alertChanges.slice(0, 50)} empty={t('alert.noRecent')} />
+      </section>
+      <section className="card" aria-labelledby="conditions-title">
+        <h2 id="conditions-title" className="panel-title">{t('alert.conditions')}</h2>
+        <ul className="req-list">
+          {KINDS.map((kind) => (
+            <li key={kind}><span className="req-id">{t(`alert.kind.${kind}` as TextKey)}</span>{t(`alertText.${kind}` as TextKey)}</li>
+          ))}
+        </ul>
+      </section>
+    </div>
   )
 }

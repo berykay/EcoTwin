@@ -13,6 +13,7 @@ export type Route =
   | { name: 'comparison' }
   | { name: 'alerts' }
   | { name: 'settings' }
+  | { name: 'demo' }
   | { name: 'notFound' }
 
 export type PageName = Exclude<Route['name'], 'room' | 'notFound'>
@@ -25,6 +26,7 @@ const PATHS: Record<PageName, string> = {
   comparison: 'karsilastirma',
   alerts: 'alarmlar',
   settings: 'ayarlar',
+  demo: 'demo',
 }
 
 export function parseRoute(hash: string): Route {

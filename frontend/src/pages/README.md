@@ -1,15 +1,21 @@
 # Sayfalar
 
-Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir (kütüphanesiz hash yönlendirme).
+Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir (kütüphanesiz hash yönlendirme). Veriler `docs/contracts/dashboard-api.md` uç noktalarından gelir.
 
 | Sayfa | Rota | Durum |
 | --- | --- | --- |
-| `FloorPage` | `#/kat` | Çalışıyor: 9 oda, yalnız Derslik 1 canlı |
-| `RoomPage` | `#/oda/:id` | Derslik 1 canlı; diğer odalar "bağlı değil" |
-| `HistoryPage` | `#/gecmis` | Kısmi: Derslik 1 son 60 dk |
-| `SimulationPage` | `#/simulasyon` | Çalışıyor: Derslik 1 için kısa "ne olur" tahmini (`/api/simulation/*`) |
-| `EnergyPage`, `ComparisonPage`, `AlertsPage`, `SettingsPage` | `#/enerji`, `#/karsilastirma`, `#/alarmlar`, `#/ayarlar` | Yer tutucu (`PlannedPage`) |
+| `FloorPage` | `#/kat` | Canlı kat: özet göstergeler, kat planı, oda tablosu (kişi tahmini dahil), etkin alarmlar, karar kaydı |
+| `RoomPage` | `#/oda/:id` | Okumalar, doluluk tahmini, üstten görünüm, son 60 dk, odanın alarmları ve kararları; müdahale (`POST /api/overrides`) bekliyor |
+| `HistoryPage` | `#/gecmis` | Oda ve aralık seçimi (60 dk / 6 sa / 24 sa) |
+| `EnergyPage` | `#/enerji` | `GET /api/energy`: gün, oda ve cihaz bazında kWh |
+| `AlertsPage` | `#/alarmlar` | `GET /api/alerts`: etkin ve son değişen alarmlar |
+| `ComparisonPage` (Raporlar) | `#/karsilastirma` | Koşu listesi; karşılaştırma `GET /api/runs/compare` gelince görünür |
+| `SimulationPage` (Ya-olursa) | `#/simulasyon` | Derslik 1 için kısa "ne olur" tahmini (`/api/simulation/*`); metinleri henüz yalnız Türkçe |
+| `SettingsPage` | `#/ayarlar` | `GET/PUT /api/settings` gelince düzenlenir; şimdilik URD varsayılanları salt okunur |
+| `DemoPage` | `#/demo` | Koşu başlat/durdur ve hız (`POST /api/runs`), ikizin durumu (`GET /api/twin/status`) |
 
-Yer tutucu sayfalar ilgili URD maddelerini ve gereken API'yi listeler; değer üretmez. Bir ekranı geliştirirken `PlannedPage` çerçevesini gerçek içerikle değiştirin. Ayrıntılı eşleme: `docs/FRONTEND-ROADMAP.md`.
+Arayüz metinleri `src/i18n/tr.ts` ve `en.ts` içindedir (varsayılan Türkçe, üst bardan EN). Öneri gerekçeleri `reason_code`'dan, alarm metinleri `kind`'dan üretilir. Kontrol, alarm ve enerji hesabı backend'dedir; sayfalar yalnız gösterir.
+
+Giriş penceresi şifreyi `POST /api/session`'a gönderir; sayfada şifre yoktur. Uç nokta henüz yoksa seçilen rol "önizleme" olarak işaretlenir. Operatör modunda arayüz maviye döner.
 
 `SimulationPage` ile `ComparisonPage` farklıdır: Karşılaştırma, değerlendirme için bir haftalık twin ve manuel baseline koşularını yan yana koyar (UR-UX-06); Simülasyon ise tek oda için, dijital ikizin kendi modeliyle çalışan kısa ve etkileşimli bir "ne olur" tahminidir. Tahmin ölçüm değildir, canlı simülasyonu ve cihazları değiştirmez. Sözleşme: `docs/contracts/simulation-v1.md`.
