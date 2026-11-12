@@ -281,6 +281,7 @@ export const en: Record<keyof typeof tr, string> = {
   'reports.noLog': 'The Evaluation Log of one of these runs was not found (data/generated/evaluation-logs/).',
   'reports.failed': 'The comparison failed.',
   'reports.span': 'Compared span: {from} – {to} ({steps} simulated minutes; the part both runs cover). Values are the simulator’s true values.',
+  'reports.noOccupancy': 'No room was occupied in this span; comfort and air quality compliance are judged only in Occupied Minutes. Choose a longer twin run.',
   'reports.skipped': '{steps} minutes the twin did not see (fast-forward) are left out.',
   'reports.targets': 'Underlined values miss the URD target: comfort in at least {comfort}% of Occupied Minutes (UR-PF-02), air quality in at least {air}% (UR-PF-03, UR-PF-04).',
   'reports.energy': 'Energy',

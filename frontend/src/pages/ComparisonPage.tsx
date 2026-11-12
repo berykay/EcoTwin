@@ -83,6 +83,7 @@ export function ComparisonPage() {
                   <div className="kpi"><dt>{t('reports.saving')}</dt><dd>{data.energy_kwh.saving_pct === null ? '—' : `${formatNumber(data.energy_kwh.saving_pct, 1)} %`}</dd></div>
                 </dl>
                 {tradeoff && <p className="notice">{t('reports.tradeoff')}</p>}
+                {data.rooms.every((room) => room.occupied_minutes === 0) && <p className="notice">{t('reports.noOccupancy')}</p>}
                 <div className="table-wrap">
                   <table className="rooms-table">
                     <thead>

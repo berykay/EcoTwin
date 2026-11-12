@@ -280,6 +280,7 @@ export const tr = {
   'reports.noLog': 'Bu koşulardan birinin Evaluation Log’u bulunamadı (data/generated/evaluation-logs/).',
   'reports.failed': 'Karşılaştırma yapılamadı.',
   'reports.span': 'Karşılaştırılan aralık: {from} – {to} ({steps} simüle dakika; iki koşunun ortak kısmı). Değerler simülatörün gerçek değerleridir.',
+  'reports.noOccupancy': 'Bu aralıkta hiçbir oda dolu değildi; konfor ve hava kalitesi uyumu yalnız dolu dakikalarda ölçülür. Daha uzun bir ikiz koşusu seçin.',
   'reports.skipped': 'İkizin görmediği {steps} dakika (ileri sarma) karşılaştırmaya girmedi.',
   'reports.targets': 'Altı çizili değerler URD hedefinin altında: konfor dolu dakikaların en az %{comfort}’inde (UR-PF-02), hava kalitesi en az %{air}’ında (UR-PF-03, UR-PF-04).',
   'reports.energy': 'Enerji',
