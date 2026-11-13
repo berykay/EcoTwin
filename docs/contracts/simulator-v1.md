@@ -263,6 +263,18 @@ time,room_id,event,role,pseudonym,count
 
 **`faults.yaml`** (Could Have, UR-SM-21) — her arıza için `type` (`stuck_sensor`, `ac_failure`, `message_loss`, `filter_clogging`, `fan_bearing_wear`, `refrigerant_loss`), `target` (sensör, cihaz ya da oda kimliği; `message_loss` için boş), `start`, `end`.
 
+Uygulanan türler (bu dal): `sensor_spike` (sensör, süre boyunca imkânsız değerler gönderir: −40 °C, %0 RH, 0 ppm CO₂, 1000 µg/m³ PM2.5) ve `sensor_dropout` (sensör hiçbir şey göndermez; örnekleri IF-01'de yoktur). `target` bir sensör kimliğidir (`office-3.aq`). Dosya `faults:` altında bir listedir:
+
+```yaml
+faults:
+- type: sensor_spike
+  target: office-6.aq
+  start: '2026-11-09T00:33:56+03:00'
+  end: '2026-11-09T00:36:56+03:00'
+```
+
+Mock senaryoda arızalar her sensör ve tür için bir Poisson sürecinden gelir (arızalar arası süre üsteldir): ortalama 6 saatte bir 1–3 dk süren spike, haftada yaklaşık bir 10 dk–3 sa süren dropout. Diğer türler henüz uygulanmadı; yükleyici onları reddeder.
+
 ## 10. SDD'den farklar ve yorumlar
 
 1. **Takma adlar senaryoda sabittir.** SDD 5.3 takma adların her koşuda simülatörce yeniden üretildiğini söyler. Ama ofis eşlemesini EcoTwin koşudan önce `config.yaml`'dan (IF-07) okur; takma adlar koşu başında değişirse eşleme ona ulaşamaz. Bu yüzden `occupancy.csv` ve `config.yaml` aynı takma adları taşır ve bunlar aynı senaryonun her koşusunda aynıdır. Takma adlar kart numarasından türetilmez ve isim içermez (UR-CN-03).

@@ -26,6 +26,7 @@ from pathlib import Path
 
 from generators.evaluation_log import EvaluationLog, log_path
 from generators.sensors import RoomMeters, RoomSensors
+from models.faults import faults_of_room
 from messaging import messages, topics
 from messaging.lockstep import Lockstep, Timeouts, attach
 from messaging.messages import ActuatorReport, CardRead, MessageIds, RoomFrame, StepFrame
@@ -189,7 +190,8 @@ def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=No
     last_command = {}
     lockstep = Lockstep(run_id, [a for room in rooms for a in actuator_ids(room)], timeouts)
     attach(bus, lockstep)
-    sensors = {room: RoomSensors(room, scenario.seed) for room in rooms}
+    sensors = {room: RoomSensors(room, scenario.seed, faults=faults_of_room(scenario.faults, room))
+               for room in rooms}
     meters = {room: RoomMeters(room, scenario.seed) for room in rooms}
     events = StepEvents(scenario)
     ids = MessageIds()
@@ -229,7 +231,7 @@ def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=No
                 at_start, changes = events.window(step, room)
                 frames.append(RoomFrame(
                     room_id=room,
-                    samples=sensors[room].read(true_values(result.state), sensor_context(result)),
+                    samples=sensors[room].read(true_values(result.state), sensor_context(result), at=simulated_at),
                     reports=_reports(room, result.devices, meters[room].read(result.energy_wh), last_command),
                     window_at_start=at_start,
                     window_changes=changes,

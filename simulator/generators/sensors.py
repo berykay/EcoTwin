@@ -21,6 +21,10 @@ physics go to the Evaluation Log alone. A sensor reading is
   that follows the previous state, and smooth in time. Given the physics, the
   noise is a Gaussian process with Cov(e_t, e_u) = D_t C Phi^|t-u| C^T D_u.
 
+A sensor can malfunction (models/faults.py, from the Scenario's faults.yaml):
+during a spike it reports impossible values, during a dropout it reports
+nothing, so its samples are missing from the step.
+
 An energy meter (class 1) has a fixed gain error within half of its 1 %
 accuracy. It adds the energy of every step to a register and reports how many
 whole Wh the register advanced, so the reported steps add up to the register
@@ -35,6 +39,8 @@ the Rooms.
 import math
 import random
 from dataclasses import dataclass, field
+
+from models.faults import SENSOR_DROPOUT, SENSOR_SPIKE, SPIKE_VALUES, active_fault
 
 QUANTITIES = ("temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3")
 CONTEXTS = ("occupied", "window_open", "ac_on", "ventilation_on")
@@ -190,28 +196,39 @@ def _quantize(value, spec):
 class RoomSensors:
     """The temperature/humidity sensor (<room>.th) and the air-quality sensor (<room>.aq) of a Room."""
 
-    def __init__(self, room_id, seed, noise_scale=1.0):
+    def __init__(self, room_id, seed, noise_scale=1.0, faults=()):
         self.room_id = room_id
         self._noise_scale = noise_scale
+        self.faults = list(faults)          # models.faults.Fault of this Room's sensors
         # Offset of each quantity as a share of its accuracy, within -0.5 .. 0.5.
         self.offset_share = {q: _rng(seed, "offset", room_id, q).uniform(-0.5, 0.5)
                              for q in QUANTITIES}
         self.noise = RoomNoise(noise_parameters(room_id), _rng(seed, "noise", room_id))
 
-    def read(self, true_values, context=None):
+    def read(self, true_values, context=None, at=None):
         """Readings for one step as (sensor_id, quantity, value), in the order of QUANTITIES.
 
         true_values: quantity -> true value at the end of the step.
         context: occupied, window_open, ac_on, ventilation_on of the step (default: all False).
+        at: simulated time of the reading, to apply faults (None: no faults).
+        A sensor in dropout gives no samples; a spiking sensor gives SPIKE_VALUES.
         """
+        # The noise advances every step, faulty or not, so a fault never shifts later readings.
         noise = self.noise.next(true_values, context or QUIET)
         samples = []
         for quantity, error in zip(QUANTITIES, noise):
             spec = SPECS[quantity]
+            sensor_id = f"{self.room_id}.{spec.sensor}"
+            fault = active_fault(self.faults, sensor_id, at) if at is not None else None
+            if fault == SENSOR_DROPOUT:
+                continue
+            if fault == SENSOR_SPIKE:
+                samples.append((sensor_id, quantity, SPIKE_VALUES[quantity]))
+                continue
             true = true_values[quantity]
             value = (true + self.offset_share[quantity] * spec.accuracy(true)
                      + error * self._noise_scale)
-            samples.append((f"{self.room_id}.{spec.sensor}", quantity, _quantize(value, spec)))
+            samples.append((sensor_id, quantity, _quantize(value, spec)))
         return tuple(samples)
 
 

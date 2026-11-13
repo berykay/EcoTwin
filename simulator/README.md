@@ -91,7 +91,16 @@ meter has a gain error within ±0.5 %, keeps a register and reports the whole
 Wh it advanced in a step, so the steps add up to the true energy within 1 %.
 All random numbers come from the Scenario seed and the sensor id: the same
 Scenario gives the same readings. `data/generation/add_noise.py` applies the
-same model to an Evaluation Log offline.
+same model to an Evaluation Log offline (without faults).
+
+**Sensor faults** (`models/faults.py`) come from the Scenario's optional
+`faults.yaml`: during a `sensor_spike` the sensor reports impossible values
+(−40 °C, 0 %RH, 0 ppm, 1000 µg/m³), during a `sensor_dropout` it reports nothing
+and its samples are missing from IF-01. The mock generator draws them with a
+Poisson process per sensor and type (exponential gaps): a spike every 6 h on
+average lasting 1–3 min, a dropout about once a week lasting 10 min–3 h
+(`FAULT_TYPES` in `tools/make_mock_scenario.py`). The noise keeps running under
+a fault, so faults change no other reading.
 
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning
