@@ -1,3 +1,2 @@
-numpy==2.2.6
 paho-mqtt==2.1.0
 PyYAML==6.0.2

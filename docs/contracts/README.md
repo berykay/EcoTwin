@@ -14,4 +14,12 @@ Gerçek occupancy/kişi sayısı yalnız ayrı bir değerlendirme etiketi olabil
 
 ## Tam kat simülatörü
 
-[Simülatör sözleşmesi v1](simulator-v1.md), SDD'ye göre simülatör ile EcoTwin arasındaki MQTT topic'lerini, mesajları, lockstep kurallarını, Evaluation Log biçimini ve senaryo dosyalarını tanımlar. Backend tarafındaki karşılığı bu belgeye göre yazılmalıdır.
+[Simülatör sözleşmesi v1](simulator-v1.md), SDD'ye göre simülatör ile EcoTwin arasındaki MQTT topic'lerini, mesajları, lockstep kurallarını, Evaluation Log biçimini ve senaryo dosyalarını tanımlar. Backend tarafındaki karşılığı `backend/app/twin/` altındadır.
+
+## Arayüz API'si
+
+[Dashboard API sözleşmesi](dashboard-api.md), arayüzün okuduğu ve yazdığı REST uç noktalarını (IF-09) örnek cevaplarla tanımlar: uygulananlar ve biçimi sabitlenmiş planlananlar.
+
+## Kontrol ve alarm yorumları
+
+[URD yorumları](control-interpretations.md), kontrol ve alarm kodunun URD'nin açıkça söylemediği yerlerde ne yaptığını (ayar değeri, ön koşullandırma, pencere, 10 dk kuralı, tahmin yokken doluluk…) gerekçesiyle listeler. Değiştirmek isteyen önce buraya bakmalı.

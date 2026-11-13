@@ -1,30 +1,80 @@
+import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from app import auth
+from app.auth import User
+
+from app.config import (
+    MQTT_HOST,
+    MQTT_PORT,
+    OCCUPANCY_ENABLED,
+    OCCUPANCY_LOOP,
+    SCENARIO_DATA_DIR,
+    TWIN_CLOCK_MARGIN_S,
+    TWIN_DATA_TIMEOUT_S,
+    TWIN_ENABLED,
+)
 from app.db import check_database
 from app.mqtt import check_mqtt
 from app.schemas.demo import VentilationRequest
+from app.schemas.occupancy import OccupancyResponse
+from app.schemas.overrides import OverrideRequest
+from app.schemas.runs import FastForwardRequest, RunStartRequest
+from app.schemas.session import SessionRequest
+from app.schemas.settings import SettingsBody
 from app.schemas.simulation import ForecastRequest
 from app.services import twin_model
 from app.services.demo import BrokerUnavailable, DemoService
-from app.services.floor import FloorService
+from app.services.occupancy import OccupancyRepository, load_predictor, start_occupancy_loop
+from app.twin import compare as evaluation
+from app.twin.bus import MqttBus
+from app.twin.scenario import ScenarioNotFound
+from app.twin.service import OverrideRejected, ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
+from app.twin.store import TwinStore, UnknownRoom
+from app.twin.views import DashboardViews, NoRun, iso
+
+log = logging.getLogger(__name__)
+
+
+def start_twin() -> TwinService:
+    """Follow simulator-v1 runs: ingest, lockstep, occupancy and control (app/twin)."""
+    runner = None
+    if OCCUPANCY_ENABLED:
+        try:
+            load_predictor()       # fail here, not in the estimator process, if ml/ or the model is missing
+            runner = ProcessOccupancyRunner()
+        except Exception as exc:  # missing ml package or model artifact
+            log.warning("Occupancy estimator disabled: %s", exc)
+    bus = MqttBus(MQTT_HOST, MQTT_PORT)
+    service = TwinService(bus, TwinStore(), Path(SCENARIO_DATA_DIR), None,
+                          Timeouts(data_s=TWIN_DATA_TIMEOUT_S, clock_margin_s=TWIN_CLOCK_MARGIN_S),
+                          occupancy_runner=runner)
+    service.start()
+    bus.start()
+    return service
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     service = DemoService()
-    floor_service = FloorService()
     app.state.demo_service = service
-    app.state.floor_service = floor_service
     service.start()
-    floor_service.start()
+    app.state.twin = start_twin() if TWIN_ENABLED else None
+    app.state.occupancy_loop = start_occupancy_loop() if OCCUPANCY_ENABLED and OCCUPANCY_LOOP else None
     try:
         yield
     finally:
+        if app.state.occupancy_loop is not None:
+            app.state.occupancy_loop.stop()
+        if app.state.twin is not None:
+            app.state.twin.stop()
+            app.state.twin.bus.stop()
         service.stop()
-        floor_service.stop()
 
 
 app = FastAPI(title="EcoTwin Backend", version="0.2.0", lifespan=lifespan)
@@ -56,24 +106,6 @@ def demo_room(request: Request):
         raise HTTPException(status_code=503, detail="Demo telemetry database unavailable") from exc
 
 
-@app.get("/api/floor")
-def floor(request: Request):
-    """Latest sensor readings and device states of every Room (full-floor simulator)."""
-    try:
-        return request.app.state.floor_service.snapshot()
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Floor telemetry database unavailable") from exc
-
-
-@app.get("/api/floor/rooms/{room_id}/history")
-def floor_room_history(room_id: str, request: Request, minutes: int = Query(60, ge=1, le=1440)):
-    """Sensor readings of one Room over the last `minutes` simulated minutes, oldest first."""
-    try:
-        return request.app.state.floor_service.history(room_id, minutes)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Floor telemetry database unavailable") from exc
-
-
 @app.post("/api/demo/ventilation", status_code=202)
 def set_ventilation(body: VentilationRequest, request: Request):
     try:
@@ -81,6 +113,278 @@ def set_ventilation(body: VentilationRequest, request: Request):
     except BrokerUnavailable as exc:
         raise HTTPException(status_code=503, detail="MQTT broker unavailable") from exc
     return {"command_id": command_id, "status": "published", "enabled": body.enabled}
+
+
+@app.get("/api/occupancy", response_model=OccupancyResponse)
+def occupancy(request: Request, run_id: str | None = Query(default=None, max_length=128)):
+    """Latest Headcount, Occupancy State and 60 min forecast of every Room of a run.
+
+    Without ``run_id`` the most recently started active run is used. The rows are
+    the OccupancyEstimator's output in ``occupancy_estimates`` (SDD Table 8).
+    """
+    repository = getattr(request.app.state, "occupancy_repository", None) or OccupancyRepository()
+    try:
+        run = run_id or repository.latest_run()
+        rows = repository.latest_estimates(run) if run else []
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Occupancy database unavailable") from exc
+    if run is None:
+        raise HTTPException(status_code=404, detail="No active run")
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"No occupancy estimates for run {run!r}")
+    return {"run_id": run, "rooms": rows}
+
+
+@app.post("/api/session")
+def create_session(body: SessionRequest):
+    """Sign in (UR-CN-05): a signed token for the demo account, its role and Room."""
+    user = auth.authenticate(body.username, body.password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Wrong username or password")
+    token, expires_at = auth.issue_token(user)
+    return {"token": token, "role": user.role, "room_id": user.room_id, "expires_at": expires_at.isoformat()}
+
+
+Operator = Depends(auth.require("operator"))
+Occupant = Depends(auth.require("occupant"))
+
+
+def _twin(request: Request) -> TwinService:
+    twin = getattr(request.app.state, "twin", None)
+    if twin is None:
+        raise HTTPException(status_code=503, detail="Twin service is disabled")
+    return twin
+
+
+@app.post("/api/runs", status_code=202)
+def start_run(body: RunStartRequest, request: Request, _user: User = Operator):
+    """Start a Twin or Baseline Run through IF-06; the Simulator's status follows on /api/runs."""
+    twin = _twin(request)
+    try:
+        return twin.start_run(body.scenario_id, body.run_type, body.speed_up)
+    except ScenarioNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RunConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid scenario files: {exc}") from exc
+    except Exception as exc:
+        log.exception("could not start a run")
+        raise HTTPException(status_code=503, detail="Database or broker unavailable") from exc
+
+
+@app.post("/api/runs/{run_id}/stop", status_code=202)
+def stop_run(run_id: str, request: Request, _user: User = Operator):
+    twin = _twin(request)
+    run = twin.store.run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+    if run["state"] not in ("requested", "running"):
+        raise HTTPException(status_code=409, detail=f"Run {run_id!r} is {run['state']}")
+    return twin.stop_run(run_id)
+
+
+def _followed_run(request: Request, run_id: str) -> TwinService:
+    """The twin service, if ``run_id`` is the twin run it follows: 404 for an unknown run, 409 otherwise."""
+    twin = _twin(request)
+    run = twin.store.run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+    if run["run_type"] != "twin" or twin.active is None or twin.active.run_id != run_id:
+        raise HTTPException(status_code=409, detail=f"Run {run_id!r} is not the twin run that is going")
+    return twin
+
+
+def _run_control(call):
+    try:
+        return call()
+    except RunConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/runs/{run_id}/pause", status_code=202)
+def pause_run(run_id: str, request: Request, _user: User = Operator):
+    """Hold the twin run between two steps (IF-06); EcoTwin does not count the wait as a lost connection."""
+    twin = _followed_run(request, run_id)
+    return _run_control(lambda: twin.pause_run(run_id))
+
+
+@app.post("/api/runs/{run_id}/resume", status_code=202)
+def resume_run(run_id: str, request: Request, _user: User = Operator):
+    twin = _followed_run(request, run_id)
+    return _run_control(lambda: twin.resume_run(run_id))
+
+
+@app.post("/api/runs/{run_id}/fast-forward", status_code=202)
+def fast_forward_run(run_id: str, body: FastForwardRequest, request: Request, _user: User = Operator):
+    """Skip the next ``minutes`` simulated minutes at once; the schedule runs the devices meanwhile."""
+    twin = _followed_run(request, run_id)
+    return _run_control(lambda: twin.fast_forward(run_id, body.minutes))
+
+
+@app.get("/api/runs/compare")
+def compare_runs(request: Request, twin: str = Query(max_length=128), baseline: str = Query(max_length=128)):
+    """A finished Twin Run against a finished Baseline Run of the same scenario, from their
+    Evaluation Logs, over the steps both cover and the twin saw (UR-UX-06, IF-12)."""
+    store = _store(request)
+    try:
+        runs = {"twin": store.run(twin), "baseline": store.run(baseline)}
+        limits = store.run_limits(twin) if runs["twin"] else {}
+        seen = store.seen_steps(twin) if runs["twin"] else set()
+    except Exception as exc:
+        log.exception("could not read the runs to compare")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    for kind, run_id in (("twin", twin), ("baseline", baseline)):
+        run = runs[kind]
+        if run is None:
+            raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+        if run["run_type"] != kind:
+            raise HTTPException(status_code=422, detail=f"Run {run_id!r} is a {run['run_type']} run, not a {kind} run")
+        if run["state"] != "finished":
+            raise HTTPException(status_code=409, detail=f"Run {run_id!r} is {run['state']}, not finished")
+    data_dir = Path(SCENARIO_DATA_DIR)
+    try:
+        logs = [evaluation.read_log(evaluation.log_path(data_dir, run_id)) for run_id in (twin, baseline)]
+        return evaluation.compare(logs[0], logs[1], limits, seen)
+    except evaluation.LogMissing as exc:
+        raise HTTPException(status_code=404, detail=f"No Evaluation Log for {exc}") from exc
+    except evaluation.LogInvalid as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/runs")
+def list_runs(request: Request):
+    return {"runs": _twin(request).store.runs()}
+
+
+def _views(request: Request) -> DashboardViews:
+    views = getattr(request.app.state, "views", None)
+    if views is None:
+        views = request.app.state.views = DashboardViews()
+    return views
+
+
+def _read(call):
+    """Run a dashboard query: 404 without a run or Room, 503 when the database is down."""
+    try:
+        return call()
+    except NoRun as exc:
+        raise HTTPException(status_code=404, detail=f"No run: {exc}") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Unknown room {exc}") from exc
+    except Exception as exc:
+        log.exception("dashboard query failed")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+
+RunQuery = Query(default=None, max_length=128, description="defaults to the newest Twin Run")
+
+
+@app.get("/api/floor")
+def floor(request: Request, run_id: str | None = RunQuery):
+    """Latest state of every Room: readings, devices, occupancy, Data Age (docs/contracts/dashboard-api.md)."""
+    body = _read(lambda: _views(request).floor(run_id))
+    twin = getattr(request.app.state, "twin", None)
+    body.update(twin.liveness(body["run_id"]) if twin else {"live": False, "degraded": False, "paused": False})
+    return body
+
+
+@app.get("/api/floor/rooms/{room_id}/history")
+def room_history(request: Request, room_id: str, minutes: int = Query(default=60, ge=1, le=1440),
+                 run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).room_history(room_id, minutes, run_id))
+
+
+@app.get("/api/recommendations")
+def recommendations(request: Request, since: int | None = Query(default=None, ge=0),
+                    run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).recommendations(run_id, since))
+
+
+@app.get("/api/alerts")
+def alerts(request: Request, since: datetime | None = Query(default=None, description="Simulated Time cursor"),
+           run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).alerts(run_id, since))
+
+
+@app.get("/api/energy")
+def energy(request: Request, run_id: str | None = RunQuery):
+    return _read(lambda: _views(request).energy(run_id))
+
+
+def _override_call(call):
+    try:
+        return call()
+    except OverrideRejected as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    except Exception as exc:
+        log.exception("override request failed")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+
+def _override_json(item: dict) -> dict:
+    return {**item, **{k: iso(item[k]) for k in ("starts_at", "ends_at", "held_until") if k in item}}
+
+
+@app.get("/api/overrides")
+def list_overrides(request: Request, run_id: str | None = RunQuery,
+                   room_id: str | None = Query(default=None, max_length=64)):
+    """Overrides of the followed twin run (or ``run_id``), newest first, with their state now."""
+    body = _override_call(lambda: _twin(request).list_overrides(run_id, room_id))
+    return {"run_id": body["run_id"], "items": [_override_json(i) for i in body["items"]]}
+
+
+@app.post("/api/overrides", status_code=201)
+def create_override(body: OverrideRequest, request: Request, user: User = Occupant):
+    """A time-boxed override of a device in the Occupant's own Room (UR-RC-03..05)."""
+    twin = _twin(request)
+    return _override_json(_override_call(
+        lambda: twin.create_override(user, body.actuator_id, body.operating_state, body.setpoint_c)))
+
+
+@app.delete("/api/overrides/{override_id}", status_code=204)
+def delete_override(override_id: int, request: Request, user: User = Occupant):
+    twin = _twin(request)
+    _override_call(lambda: twin.end_override(user, override_id))
+
+
+def _store(request: Request) -> TwinStore:
+    """The twin's store, or one of our own when the twin service is off (reading settings needs no twin)."""
+    twin = getattr(request.app.state, "twin", None)
+    if twin is not None:
+        return twin.store
+    store = getattr(request.app.state, "store", None)
+    if store is None:
+        store = request.app.state.store = TwinStore()
+    return store
+
+
+@app.get("/api/settings")
+def get_settings(request: Request):
+    """Control mode, override duration and per-room limits (UR-CT-09, UR-CT-10, UR-RC-03)."""
+    return _read(lambda: _store(request).settings())
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsBody, request: Request, user: User = Operator):
+    """Change the settings (Operator only); a running twin uses them from its next step."""
+    try:
+        saved = _store(request).save_settings(body.model_dump(), auth.user_row(user))
+    except UnknownRoom as exc:
+        raise HTTPException(status_code=422, detail=f"Unknown room: {exc}") from exc
+    except Exception as exc:
+        log.exception("could not save the settings")
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    twin = getattr(request.app.state, "twin", None)
+    if twin is not None:
+        twin.reload_settings()
+    return saved
+
+
+@app.get("/api/twin/status")
+def twin_status(request: Request):
+    """Active run, last acknowledged step, Degraded flag and step timing (for checks and the demo)."""
+    return _twin(request).status()
 
 
 @app.get("/api/simulation/defaults")

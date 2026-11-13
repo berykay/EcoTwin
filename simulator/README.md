@@ -1,46 +1,53 @@
-# Single-room demo simulator
+# Simulator
 
 `SIM_MODE` selects what `main.py` runs: `demo` (the default, described below) or
 `v1`, the full-floor simulator defined in
 [docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). Any other
 value exits with code 2.
 
-## SIM_MODE=v1: free run (implemented)
+## Full-floor simulator (SIM_MODE=v1)
 
-Two layers, as on a real floor:
+`runner.py` waits for run control on `ecotwin/v1/control` and runs one run at a
+time (IF-06):
 
-| Layer | What | Who sees it |
-| --- | --- | --- |
-| Hidden | Physics (`models/`): the true state of every Room | Only the Evaluation Log (`data/generated/evaluation-logs/<run_id>.csv`) |
-| Exposed | Sensors (`generators/sensors.py`): true value + the Room's noise process, clipped and rounded (SDD Table 11) | Everyone, over MQTT |
+- **Twin Run** in lockstep with EcoTwin. Each step the physics runs, its true
+  values go to the Evaluation Log, and the sensor readings, device reports,
+  window and card events and the clock are published. The simulator then waits
+  for EcoTwin's acknowledgement and Commands; Commands take effect from the next
+  step. Without an acknowledgement EcoTwin counts as disconnected, the devices
+  keep their state and the run goes on at its Speed-up. At the start every
+  device is in Standby. A Twin Run can be paused between two steps and
+  fast-forwarded to a step: the minutes before it are computed at once, with
+  the Manual Behaviour Model running the devices and nothing published, so
+  EcoTwin does not see them; the Evaluation Log still has every minute.
+- **Baseline Run**: the Manual Behaviour Model operates the devices, only the
+  run status is published, and the run goes as fast as it can.
 
-Every step it publishes, on the contract's topics: 12 window messages per Room
-(IF-03), the readings (IF-01) and device states with energy (IF-02) of every
-Room, then the clock (IF-04); status `running` / `finished` (IF-06) at start and
-end. "Free" means it does not wait for EcoTwin yet (no lockstep, no Commands):
-the devices follow the Manual Behaviour Model and a step takes `60 / SIM_SPEED_UP`
-seconds. The Evaluation Log header says `run_type: free`.
+Environment: `MQTT_HOST`, `MQTT_PORT`, `SIM_DATA_DIR` (the repository's
+`data/`), `SIM_ACK_TIMEOUT_S` (5), `SIM_COMMAND_TIMEOUT_S` (2),
+`SIM_CONNECT_TIMEOUT_S` (10). Without a broker it exits with code 1.
 
-Settings (environment): `SIM_SCENARIO` (mock-w46), `SIM_RUN_ID` (free-<scenario>),
-`SIM_SPEED_UP` (60, from 1 to 600), `SIM_NOISE_SEED` (42), `SIM_DATA_DIR`,
-`SIM_START_AT` (00:00: steps of the first day before this time run without
-publishing or waiting), `SIM_CONNECT_TIMEOUT` (10 s), `MQTT_HOST`, `MQTT_PORT`.
-In Docker Compose it is the `simulator-v1` service (defaults there: speed-up 120,
-start at 07:30, so devices switch on after 15 s and the first class starts after
-about a minute); its true values stay in the `simulator_truth` volume. The demo
-simulator is no longer started by Compose.
+Trying it with a broker on localhost, in three terminals from `simulator/`:
 
-Sensor noise (`generators/sensors.py`), per Room:
-
-```
-z_t = Φ z_(t−1) + √(I − Φ²) ε_t        ε_t ~ N(0, I)
-e_t = D(s_(t−1)) C z_t                 zero mean, covariance D(s) R D(s)
-reading_t = Q(true_t + e_t)
+```powershell
+$env:SIM_MODE = "v1"; python main.py
+python -m tools.fake_twin --run-id twin-1      # acknowledges every step
+python -m tools.start_run --run-id twin-1      # Twin Run of mock-w46 at 600x
 ```
 
-`D(s)`: spreads from the datasheet accuracy at the reading, times factors for
-occupied, window open, AC on, ventilation on in the previous step; `R = C Cᵀ`
-the Room's noise correlations; Φ = exp(−1 min / τ), τ = 5, 5, 3, 2 min.
+| Module | What |
+| --- | --- |
+| `runner.py` | Run control, Twin Run (lockstep) and Baseline Run |
+| `messaging/topics.py` | Topic names of SDD Table 17 |
+| `messaging/messages.py` | Builds and checks every message of contract section 5; `build_step` gives all messages of one step, clock last |
+| `messaging/run_control.py` | Run start, stop, pause, resume and fast-forward requests and their status (IF-06) |
+| `messaging/lockstep.py` | Waits for EcoTwin's acknowledgement and Commands of each step; disconnected state |
+| `messaging/bus.py` | MQTT client (QoS 1, no retain) and an in-memory bus for tests |
+| `tools/fake_twin.py` | Fake EcoTwin: acknowledges every step, can send Commands |
+| `tools/start_run.py` | Starts a run over MQTT and follows its status |
+
+The tests run without a broker. Against a real one:
+`$env:MQTT_TEST_HOST = "localhost"` before running them.
 
 ## Baseline Run (offline, implemented)
 
@@ -64,16 +71,27 @@ python -m unittest discover -s tests
 | `models/baseline.py` | Manual Behaviour Model: weekdays 08:00–18:00 on, AC at 22 °C |
 | `models/floor.py` | Room state, occupancy per step, the step loop |
 | `generators/evaluation_log.py` | Evaluation Log CSV of contract section 8 |
-| `generators/sensors.py` | Sensor noise and readings (used by the free run) |
-| `messaging/messages.py` | JSON bodies of IF-01 to IF-06 |
-| `free_run.py` | The v1 free run: physics → private log, sensors → MQTT |
 | `tools/make_mock_scenario.py` | MOCK Scenario `mock-w46` (not real data) |
 | `tools/run_baseline.py` | Runs a Baseline Run and writes its Evaluation Log |
+| `generators/sensors.py` | Sensors of SDD Table 11 and class 1 energy meters: what EcoTwin receives |
 
 The Evaluation Log holds the true, noise-free room state. Occupancy and window
-events inside a step count for the whole step. Not modelled yet: sensor offsets,
-solar gains, dehumidification by the air conditioner, faults, and the lockstep
-and Commands of a Twin Run.
+events inside a step count for the whole step. Not modelled: solar gains,
+dehumidification by the air conditioner, faults.
+
+**Sensors.** A reading is `round(clip(true + offset + noise, range), resolution)`.
+The offset is the sensor's calibration error: fixed during a run, within half
+of the datasheet accuracy at the true value (SHT40 ±0.2 °C and ±1.8 %RH, SCD41
+±(50 ppm + 2.5 % or 3 %), SPS30 ±10 µg/m³ or ±10 %). The noise is each Room's
+own zero-mean Gaussian process, smooth in time (AR(1), τ = 5, 5, 3, 2 min),
+whose covariance `D(s) R D(s)` follows the Room's previous state: spreads of
+0.15 × the accuracy at the reading, larger while the Room was occupied, the
+window open, the AC or the ventilation on; T–RH correlated −0.5. An energy
+meter has a gain error within ±0.5 %, keeps a register and reports the whole
+Wh it advanced in a step, so the steps add up to the true energy within 1 %.
+All random numbers come from the Scenario seed and the sensor id: the same
+Scenario gives the same readings. `data/generation/add_noise.py` applies the
+same model to an Evaluation Log offline.
 
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning

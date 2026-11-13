@@ -14,8 +14,6 @@ export type FloorRoom = {
   y: number
   width: number
   depth: number
-  /** Set only for rooms that already receive live data from the demo API. */
-  demoRoomId?: 'demo-room'
 }
 
 export type FloorArea = { x: number; y: number; width: number; depth: number }
@@ -37,7 +35,7 @@ const ROOMS: FloorRoom[] = [
     depth: NORTH_DEPTH,
   })),
   // Classroom 1 is the 10 m x 8 m room the demo simulator models.
-  { id: 'classroom-1', kind: 'classroom', number: 1, x: 0, y: SOUTH_Y, width: 10, depth: 8, demoRoomId: 'demo-room' },
+  { id: 'classroom-1', kind: 'classroom', number: 1, x: 0, y: SOUTH_Y, width: 10, depth: 8 },
   { id: 'classroom-2', kind: 'classroom', number: 2, x: 10, y: SOUTH_Y, width: 10, depth: 8 },
 ]
 

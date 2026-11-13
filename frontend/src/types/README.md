@@ -1,3 +1,8 @@
 # Arayüz veri tipleri
 
-API sözleşmeleri kesinleştiğinde frontend TypeScript tipleri burada tanımlanacak. Başlangıç referansı docs/contracts altındaki taslaklardır; henüz oda/ölçüm tipleri kesinleştirilmedi.
+- `floor.ts`: `GET /api/floor` ve oda geçmişi
+- `dashboard.ts`: öneriler, alarmlar, enerji, koşular, ikiz durumu ve planlanan uç noktalar
+- `simulation.ts`: ya-olursa tahmini
+- `domain.ts`: roller ve oda türleri
+
+Kaynak: `docs/contracts/dashboard-api.md` ve `simulation-v1.md`.

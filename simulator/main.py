@@ -2,14 +2,11 @@
 
 SIM_MODE selects what runs: ``demo`` (default) is the deterministic single-room
 demonstration over MQTT; ``v1`` is the full-floor simulator of
-docs/contracts/simulator-v1.md as a free run (free_run.py): physics, sensor noise
-and the MQTT messages IF-01 to IF-04, without lockstep with EcoTwin yet.
+docs/contracts/simulator-v1.md (runner.py). It waits for run control on
+ecotwin/v1/control and runs Twin Runs and Baseline Runs.
 
-Environment of v1: SIM_SCENARIO (mock-w46), SIM_RUN_ID (free-<scenario>),
-SIM_SPEED_UP (60, from 1 to 600), SIM_START_AT (00:00: time of the first day
-from which messages are published; earlier steps run without waiting),
-SIM_NOISE_SEED (42), SIM_DATA_DIR (the repository's data/),
-SIM_CONNECT_TIMEOUT (10 s), MQTT_HOST, MQTT_PORT.
+Environment of v1: MQTT_HOST, MQTT_PORT, SIM_DATA_DIR (the repository's data/),
+SIM_ACK_TIMEOUT_S (5), SIM_COMMAND_TIMEOUT_S (2), SIM_CONNECT_TIMEOUT_S (10).
 """
 
 import json
@@ -19,14 +16,10 @@ import signal
 import sys
 import threading
 import time
-from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-from free_run import MqttPublisher, free_run
-from generators.evaluation_log import log_path
 from generators.telemetry import TelemetryGenerator
-from scenarios.loader import DEFAULT_DATA_DIR, ScenarioError, load_scenario
 from scenarios.demo_v1 import COMMAND_TOPIC, TELEMETRY_TOPIC
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -55,62 +48,38 @@ def read_interval(value):
     return interval
 
 
-def read_start_at(value):
-    """Step of 'HH:MM' on the first day of the Scenario (one step = one minute)."""
-    try:
-        hours, minutes = (int(part) for part in value.split(":"))
-    except ValueError as exc:
-        raise ValueError(f"SIM_START_AT must look like 07:30, got {value!r}") from exc
-    if not (0 <= hours < 24 and 0 <= minutes < 60):
-        raise ValueError(f"SIM_START_AT must be a time of day, got {value!r}")
-    return hours * 60 + minutes
-
-
 def run_v1():
-    """Full-floor free run; returns the exit code (0 done, 1 no broker, 2 bad settings)."""
-    scenario_id = os.getenv("SIM_SCENARIO", "mock-w46")
-    run_id = os.getenv("SIM_RUN_ID", f"free-{scenario_id}")
-    data_dir = Path(os.getenv("SIM_DATA_DIR", DEFAULT_DATA_DIR))
+    """Full-floor simulator; returns the exit code (0 stopped, 1 no broker, 2 bad settings)."""
+    from pathlib import Path
+
+    from messaging.bus import MqttBus
+    from messaging.lockstep import Timeouts
+    from runner import Server
+    from scenarios.loader import DEFAULT_DATA_DIR
+
     host = os.getenv("MQTT_HOST", "localhost")
-    port = int(os.getenv("MQTT_PORT", "1883"))
     try:
-        speed_up = int(os.getenv("SIM_SPEED_UP", "60"))
-        publish_from_step = read_start_at(os.getenv("SIM_START_AT", "00:00"))
-        noise_seed = int(os.getenv("SIM_NOISE_SEED", "42"))
-        connect_timeout = float(os.getenv("SIM_CONNECT_TIMEOUT", "10"))
-        if not 1 <= speed_up <= 600:
-            raise ValueError("SIM_SPEED_UP must be from 1 to 600")
-        scenario = load_scenario(scenario_id, data_dir)
-    except (ValueError, ScenarioError) as exc:
-        logging.error("%s", exc)
+        port = int(os.getenv("MQTT_PORT", "1883"))
+        timeouts = Timeouts(ack_s=float(os.getenv("SIM_ACK_TIMEOUT_S", "5")),
+                            commands_s=float(os.getenv("SIM_COMMAND_TIMEOUT_S", "2")))
+        connect_timeout = float(os.getenv("SIM_CONNECT_TIMEOUT_S", "10"))
+    except ValueError as exc:
+        logging.error("SIM_MODE=v1: bad setting: %s", exc)
         return 2
-
-    connected = threading.Event()
-
-    def on_connect(_client, _userdata, _flags, reason_code, _properties):
-        if not reason_code.is_failure:
-            connected.set()
-
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ecotwin-sim-{run_id}")
-    client.on_connect = on_connect
-    client.connect_async(host, port, keepalive=30)
-    client.loop_start()
-    if not connected.wait(connect_timeout):
-        logging.error("could not connect to the MQTT broker at %s:%s", host, port)
-        client.loop_stop()
-        return 1
-
-    publisher = MqttPublisher(client)
-    path = log_path(data_dir, run_id)
-    logging.info("free run %s of %s at speed-up %d; truth goes to %s", run_id, scenario_id, speed_up, path)
+    bus = MqttBus(host, port)
+    server = Server(bus, Path(os.getenv("SIM_DATA_DIR", DEFAULT_DATA_DIR)), timeouts)
+    signal.signal(signal.SIGTERM, lambda *_: server.stop())
+    signal.signal(signal.SIGINT, lambda *_: server.stop())
     try:
-        steps = free_run(scenario, run_id, publisher, path, speed_up=speed_up, noise_seed=noise_seed,
-                         publish_from_step=publish_from_step)
-        publisher.flush()
+        bus.start(connect_timeout)
+    except ConnectionError as exc:
+        logging.error("SIM_MODE=v1: %s", exc)
+        return 1
+    logging.info("SIM_MODE=v1: waiting for run control on ecotwin/v1/control at %s:%s", host, port)
+    try:
+        server.serve_forever()
     finally:
-        client.disconnect()
-        client.loop_stop()
-    logging.info("free run %s finished after %d steps", run_id, steps)
+        bus.stop()
     return 0
 
 

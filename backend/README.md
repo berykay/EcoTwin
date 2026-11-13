@@ -12,6 +12,7 @@ cd C:\Users\Berkay\Desktop\EcoTwin\backend
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+alembic upgrade head
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -41,11 +42,115 @@ Telemetry must match the `demo-v1` contract: schema version 1, scenario
 temperature and CO2 readings. Duplicate `(run_id, sequence)` pairs are ignored.
 The server records `received_at` using PostgreSQL's clock.
 
-## Migrations
+## Database schema and migrations
 
-`migrations/001_demo.sql` is run idempotently by the service before persistence
-and creates the telemetry table and its indexes. It does not drop data or
-manage volumes. See [migrations/README.md](migrations/README.md).
+Tables are defined as SQLAlchemy models in `app/models/` and created by Alembic
+revisions in `alembic/versions/`. Run `alembic upgrade head` before starting
+uvicorn locally; the Docker image does it automatically before serving. The
+single-room demo still writes to `demo_telemetry` through raw psycopg in
+`app/db.py`; new code should use `app.db.get_session` and the models. See
+[migrations/README.md](migrations/README.md) for the workflow.
+
+## Twin runs (simulator-v1)
+
+`app/twin/` is EcoTwin's side of [docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md)
+(SDD 3.4, 5.3). Compose starts the simulator with `SIM_MODE=v1`; it waits for a run.
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8000/api/session -H "content-type: application/json" \
+     -d '{"username": "operator", "password": "123"}' | python -c "import sys, json; print(json.load(sys.stdin)['token'])")
+curl -X POST localhost:8000/api/runs -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
+     -d '{"scenario_id": "mock-w46", "run_type": "twin", "speed_up": 600}'
+curl localhost:8000/api/twin/status          # active run, last step, Degraded, step timing
+curl -X POST localhost:8000/api/runs/<run_id>/stop -H "authorization: Bearer $TOKEN"
+curl localhost:8000/api/runs
+```
+
+- **Run control (IF-06):** `POST /api/runs` loads the scenario's IF-07 files
+  (`config.yaml`, `timetable.csv`, `weather.csv`; never `occupancy.csv` or
+  `faults.yaml`) and its Rooms into the tables, records the run, then publishes
+  the start. 404 for an unknown scenario, 409 while a Twin Run is active. Status
+  messages update `runs` and `run_requests`. The Evaluation Log is written by the
+  simulator to `data/generated/evaluation-logs/`. `POST /api/runs/{id}/pause`,
+  `/resume` and `/fast-forward` hold the twin run between two steps or skip some
+  simulated minutes at once (the simulator's schedule runs the devices meanwhile
+  and the comparison leaves them out); a paused run is not Degraded. Run control needs an Operator session (`POST /api/session`).
+- **DataAcquisition + StepSynchronizer:** MQTT handlers only queue messages; one
+  worker validates them, drops repeats and unknown ids, flags samples outside the
+  Plausible Range with `valid = false`, and buffers the rows of a step. When the
+  clock and its `data_messages` distinct messages are in, the step is written in
+  one transaction, then the acknowledgement is sent. Window States are stored
+  on change only (the 5 s repeats keep their Data Age in memory).
+- **Degraded:** data incomplete 1 s after the clock (`TWIN_DATA_TIMEOUT_S`) or no
+  clock within the step time + 3 s (`TWIN_CLOCK_MARGIN_S`): EcoTwin writes what it
+  has, sends no Commands and acknowledges with 0 until a step is complete again.
+- **Occupancy:** every committed step is handed to the OccupancyEstimator, which
+  runs in its own process (`OCCUPANCY_THREADS`, default 2) so it does not slow the
+  lockstep; control uses the newest finished estimate (one to a few steps old at
+  Speed-up 600; steps that arrive while one runs are skipped).
+- **ControlManager** (`app/twin/control.py`): every complete step it forms the
+  wanted state of each Actuator from the control mode and the URD rules (AC on
+  with a Setpoint inside the Comfort Band while Occupied or 30 min before a class,
+  Standby when Unoccupied; window open 5 min with the AC on -> Standby, back On
+  when it closes; ventilation 900/700 ppm; purifier 15/10 ug/m3), then applies
+  the checks in SDD 2.4 order: override, Setpoint Range 18-26 C, 10 min between
+  AC Operating State changes. Manual baseline: weekdays 08-18 everything On, AC 22 C.
+  Before the first occupancy estimate (or when the newest one is more than 10
+  steps old) a Classroom counts as Occupied during a class, any other Room while
+  its CO2 is above 700 ppm. Readings older than 180 s (a silent Sensor) drive no
+  rule or Alert. The 10 min rule counts from the reported change; after a restart
+  the last changes and the open Alerts are read back from the tables.
+  Predictive control runs the same rules for now (no forecast-based decisions yet).
+  UR-CT-03 is read as "switch the AC On with a Comfort Band Setpoint", so it wins
+  over UR-CT-02 for a Classroom whose class starts within 30 min.
+  Every such interpretation of the URD is listed with its reason in
+  [docs/contracts/control-interpretations.md](../docs/contracts/control-interpretations.md).
+- **CommandDispatcher:** stores each Command with its Recommendation (text and
+  `reason_code`) in `commands`, sends it with the step's acknowledgement count,
+  marks it `confirmed_at` when IF-02 echoes its id, and sends it again (same
+  `command_id`) until then.
+- **AlertManager** (`app/twin/alerts.py`): comfort, CO2, PM2.5, window, silent
+  Sensor and connection Alerts into `alerts`, cleared after 5 min without their
+  condition; `GET /api/alerts`.
+- Measured with Docker Desktop on the development laptop: about 9 steps per
+  second at Speed-up 600 with the occupancy model (one Simulated Week in about
+  19 min; UR-PF-05 allows 20), 20-40 ms per step in the backend.
+- `TWIN_ENABLED=0` starts the API without following runs; `SCENARIO_DATA_DIR`
+  points at the folder with `scenarios/` and `fixtures/` (`/data` in Docker).
+
+## Occupancy estimates (OccupancyEstimator)
+
+`app/services/occupancy.py` is the SDD's OccupancyEstimator (Table 6, Table 8,
+Figure 18) with the database standing in for the TwinStateManager. During a
+twin run the TwinService calls it on every committed step (see above). The
+older background thread (`OCCUPANCY_LOOP=1`, off by default) follows every run
+in state `running` instead: when `telemetry` holds a newer `step`, it reads the last 45 simulated minutes
+of `telemetry` (+ `sensors`), `actuator_states` (+ `actuators`),
+`window_states`, the run's `card_read_events`, the scenario's `timetable` and
+`scenarios.config["office_assignment"]`, calls `ml.predictor.OccupancyPredictor`
+and writes one `occupancy_estimates` row per Room (Headcount, Occupancy State,
+60 min forecast). The ControlManager and the API read that table; nothing is
+pushed to it in process yet.
+
+- `GET /api/occupancy?run_id=` returns the newest estimate of every Room of a
+  run (`run_id` defaults to the most recently started running run); 404 when
+  there is no running run or no estimate yet.
+- The model artifact `ml/artifacts/occupancy-xgb.json` is git-ignored: train it
+  (`python -m ml.training.train`, see [../ml/README.md](../ml/README.md)) or
+  the estimator logs a warning at start-up and stays off. Local development
+  also needs `pip install -r ../ml/requirements.txt`.
+- Settings: `OCCUPANCY_ENABLED` (default 1), `OCCUPANCY_POLL_SECONDS` (1),
+  `OCCUPANCY_HISTORY_MINUTES` (45, minimum 30), `OCCUPANCY_BACKLOG_STEPS` (5:
+  further behind than this the estimator skips to the newest step),
+  `OCCUPANCY_RUN_STATES` (`running`), `OCCUPANCY_TIMEZONE` (`Europe/Istanbul`),
+  `OCCUPANCY_MODEL_PATH`.
+- Without a simulator, `scripts/seed_occupancy_fixture.py` loads a generated
+  mock week (`bash ml/make_dataset.sh 1`) into the floor tables:
+  `python -m scripts.seed_occupancy_fixture --week ml-s1 --minutes 720`, or
+  `--stream 5 --pause 1` with `OCCUPANCY_LOOP=1` to feed steps while the server runs.
+
+The Docker image is built from the repository root (`compose.yaml`) so that
+`ml/` ships next to `app/`.
 
 ## Simulation ("what if") forecasts
 

@@ -113,11 +113,13 @@ def occupancy_per_step(scenario):
 
 
 def run_steps(scenario, device_states, steps=None):
-    """Run the floor through the Scenario, one step at a time.
+    """Run the floor through the Scenario one whole step at a time.
 
-    device_states(room_id, params, step_start) -> hvac.DeviceStates for that step.
-    Yields (step, simulated_at, {room_id: StepResult}) in step order;
-    simulated_at is the end of the step.
+    Yields (step, simulated_at, results) with results = {room_id: StepResult} in
+    the order of scenario.room_ids; simulated_at is the end of the step.
+    device_states(room_id, params, step_start) -> hvac.DeviceStates is asked for
+    every Room when its step is computed, so a caller that changes the device
+    states between two yields (a Twin Run applying Commands) affects the next step.
     steps: run only the first `steps` steps (default: the whole Scenario).
     """
     steps = scenario.steps if steps is None else steps
@@ -138,3 +140,14 @@ def run_steps(scenario, device_states, steps=None):
                                                 people, window, devices)
             results[room] = StepResult(states[room], people, window, devices, energy)
         yield step, step_start + timedelta(seconds=d.STEP_SECONDS), results
+
+
+def run(scenario, device_states, on_step, steps=None):
+    """Run the floor through the Scenario.
+
+    on_step(step, simulated_at, room_id, StepResult) is called for every Room and
+    step, in step order; see run_steps for the other arguments.
+    """
+    for step, simulated_at, results in run_steps(scenario, device_states, steps):
+        for room, result in results.items():
+            on_step(step, simulated_at, room, result)

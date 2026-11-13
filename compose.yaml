@@ -30,11 +30,17 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-ecotwin}:${POSTGRES_PASSWORD:-ecotwin_local}@database:5432/${POSTGRES_DB:-ecotwin}
       MQTT_HOST: broker
       MQTT_PORT: "1883"
+      SCENARIO_DATA_DIR: /data
+    volumes:
+      # Scenario files (IF-07); the twin reads config.yaml, timetable.csv and weather.csv only.
+      - ./data:/data:ro
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -59,28 +65,32 @@ services:
       backend:
         condition: service_healthy
 
-  # Full floor (SIM_MODE=v1, free run): physics + sensor noise, publishes the
-  # readings over MQTT. The true values go only to the simulator_truth volume,
-  # which no other service mounts.
-  simulator-v1:
+  # Full-floor simulator (docs/contracts/simulator-v1.md). It waits for a run on
+  # ecotwin/v1/control; start one with POST /api/runs. Evaluation Logs are written
+  # to data/generated/evaluation-logs/.
+  simulator:
     build: ./simulator
     environment:
       SIM_MODE: v1
-      SIM_SCENARIO: ${SIM_SCENARIO:-mock-w46}
-      # 120x: a simulated hour in 30 s. Publishing starts at 07:30 on Monday, so
-      # devices switch on at 08:00 (15 s) and the first class starts at 09:30 (1 min).
-      SIM_SPEED_UP: ${SIM_SPEED_UP:-120}
-      SIM_START_AT: ${SIM_START_AT:-07:30}
       SIM_DATA_DIR: /data
       MQTT_HOST: broker
       MQTT_PORT: "1883"
     volumes:
-      - ./data/fixtures:/data/fixtures:ro
-      - simulator_truth:/data/generated
+      - ./data:/data
+    depends_on:
+      broker:
+        condition: service_healthy
+
+  # Single-room demo (demo-v1) for the current frontend pages, until they read the full floor.
+  demo-simulator:
+    build: ./simulator
+    environment:
+      SIM_MODE: demo
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
     depends_on:
       broker:
         condition: service_healthy
 
 volumes:
   postgres_data:
-  simulator_truth:

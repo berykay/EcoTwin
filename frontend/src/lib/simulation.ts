@@ -1,3 +1,4 @@
+import { t, type TextKey } from '../i18n'
 import type { ForecastRequest, InputKey, Range, SimulationChange, SimulationDefaults, SimulationInputs } from '../types/simulation'
 
 /** Start state for a forecast: the latest sensor readings of Classroom 1. */
@@ -8,20 +9,21 @@ export const DURATIONS = [15, 30, 60, 120]
 
 export type InputMeta = {
   key: InputKey
-  label: string
+  label: TextKey
   kind: 'number' | 'flag'
-  unit?: string
+  /** A unit symbol, or a text key for a unit that is a word. */
+  unit?: string | TextKey
   step?: number
   /** Window and ventilation changes may cover only part of the run. */
   ranged: boolean
 }
 
 export const INPUTS: InputMeta[] = [
-  { key: 'people', label: 'Kişi sayısı', kind: 'number', unit: 'kişi', step: 1, ranged: false },
-  { key: 'ventilation_on', label: 'Havalandırma', kind: 'flag', ranged: true },
-  { key: 'window_open', label: 'Pencere', kind: 'flag', ranged: true },
-  { key: 'outdoor_temperature_c', label: 'Dış sıcaklık', kind: 'number', unit: '°C', step: 0.5, ranged: false },
-  { key: 'heating_w', label: 'Isıtma gücü', kind: 'number', unit: 'W', step: 100, ranged: false },
+  { key: 'people', label: 'wi.people', kind: 'number', unit: 'wi.unitPeople', step: 1, ranged: false },
+  { key: 'ventilation_on', label: 'wi.ventilation', kind: 'flag', ranged: true },
+  { key: 'window_open', label: 'wi.window', kind: 'flag', ranged: true },
+  { key: 'outdoor_temperature_c', label: 'wi.outdoor', kind: 'number', unit: '°C', step: 0.5, ranged: false },
+  { key: 'heating_w', label: 'wi.heating', kind: 'number', unit: 'W', step: 100, ranged: false },
 ]
 
 export type Edit = { on: boolean; num: string; flag: boolean; from: string; to: string }
@@ -93,9 +95,9 @@ export function buildRequest(form: SimulationForm, defaults: SimulationDefaults,
   const source = effectiveSource(form, live)
   const number = (text: string, label: string, range: Range, integer = false): number | string => {
     const value = parse(text)
-    if (!Number.isFinite(value)) return `${label}: bir sayı girin.`
-    if (value < range[0] || value > range[1]) return `${label}: ${range[0]} ile ${range[1]} arasında olmalı.`
-    if (integer && !Number.isInteger(value)) return `${label}: tam sayı olmalı.`
+    if (!Number.isFinite(value)) return t('wi.errNumber', { label })
+    if (value < range[0] || value > range[1]) return t('wi.errRange', { label, min: range[0], max: range[1] })
+    if (integer && !Number.isInteger(value)) return t('wi.errInteger', { label })
     return value
   }
   const clamp = (value: number, range: Range) => Math.min(range[1], Math.max(range[0], value))
@@ -106,12 +108,12 @@ export function buildRequest(form: SimulationForm, defaults: SimulationDefaults,
     co2 = Number(clamp(live.co2_ppm, bounds.start_co2_ppm).toFixed(1))
     temperature = Number(clamp(live.temperature_c, bounds.start_temperature_c).toFixed(2))
   } else {
-    co2 = number(form.startCo2, 'Başlangıç CO₂', bounds.start_co2_ppm)
-    temperature = number(form.startTemp, 'Başlangıç sıcaklığı', bounds.start_temperature_c)
+    co2 = number(form.startCo2, t('wi.startCo2'), bounds.start_co2_ppm)
+    temperature = number(form.startTemp, t('wi.startTemp'), bounds.start_temperature_c)
   }
-  const people = number(form.base.people, 'Kişi sayısı', bounds.people, true)
-  const outdoor = number(form.base.outdoor_temperature_c, 'Dış sıcaklık', bounds.outdoor_temperature_c)
-  const heating = number(form.base.heating_w, 'Isıtma gücü', bounds.heating_w)
+  const people = number(form.base.people, t('wi.people'), bounds.people, true)
+  const outdoor = number(form.base.outdoor_temperature_c, t('wi.outdoor'), bounds.outdoor_temperature_c)
+  const heating = number(form.base.heating_w, t('wi.heating'), bounds.heating_w)
   for (const value of [co2, temperature, people, outdoor, heating]) if (typeof value === 'string') return { ok: false, error: value }
 
   const baseline: SimulationInputs = {
@@ -126,15 +128,15 @@ export function buildRequest(form: SimulationForm, defaults: SimulationDefaults,
   for (const meta of INPUTS) {
     const edit = form.edits[meta.key]
     if (!edit.on) continue
-    const label = `Senaryo · ${meta.label}`
+    const label = t('wi.scenarioInput', { label: t(meta.label) })
     let from = 0
     let to = form.minutes
     if (meta.ranged) {
       from = parse(edit.from)
       to = edit.to.trim() === '' ? form.minutes : parse(edit.to)
-      if (!Number.isInteger(from) || !Number.isInteger(to)) return { ok: false, error: `${label}: dakikalar tam sayı olmalı.` }
+      if (!Number.isInteger(from) || !Number.isInteger(to)) return { ok: false, error: t('wi.errMinutes', { label }) }
       if (from < 0 || to > form.minutes || from >= to) {
-        return { ok: false, error: `${label}: aralık 0 ile ${form.minutes} dk arasında olmalı ve başlangıç bitişten küçük olmalı.` }
+        return { ok: false, error: t('wi.errSpan', { label, minutes: form.minutes }) }
       }
     }
     if (meta.kind === 'flag') {

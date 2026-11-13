@@ -1,5 +1,6 @@
 import type { ForecastRequest, ForecastResponse, SimulationDefaults } from '../types/simulation'
-import { ApiError } from './demoApi'
+import { t } from '../i18n'
+import { ApiError } from '../lib/api'
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) throw new ApiError(response.status)
@@ -21,10 +22,8 @@ export async function runForecast(request: ForecastRequest, signal?: AbortSignal
   return readJson<ForecastResponse>(response)
 }
 
-/** Turkish text for a failed simulation call; network errors and 5xx look the same to the user. */
+/** Text for a failed forecast call; network errors and 5xx look the same to the user. */
 export function simulationErrorMessage(error: unknown) {
-  if (error instanceof ApiError && error.status === 422) {
-    return 'Girilen değerler modelin kabul ettiği aralıkların dışında. Alanları kontrol edip yeniden deneyin.'
-  }
-  return 'Simülasyon servisine ulaşılamadı. Biraz sonra yeniden deneyin.'
+  if (error instanceof ApiError && error.status === 422) return t('wi.err422')
+  return t('wi.errService')
 }
