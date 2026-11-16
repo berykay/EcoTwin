@@ -5,6 +5,9 @@
 [docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). Any other
 value exits with code 2.
 
+How the data is made (physics, sensors with noise and faults, Scenarios) is
+documented in [docs/simulator/](../docs/simulator/README.md).
+
 ## Full-floor simulator (SIM_MODE=v1)
 
 `runner.py` waits for run control on `ecotwin/v1/control` and runs one run at a
