@@ -14,13 +14,18 @@ import time
 from urllib.request import Request, urlopen
 
 
-def verify(base):
+def verify(base, username='operator', password='123'):
+    headers = {'Content-Type': 'application/json'}
+
     def request(path, body=None):
         data = None if body is None else json.dumps(body).encode()
-        req = Request(base.rstrip('/') + path, data=data,
-                      headers={'Content-Type': 'application/json'})
+        req = Request(base.rstrip('/') + path, data=data, headers=headers)
         with urlopen(req, timeout=5) as response:
             return response.status, json.load(response)
+
+    # The fan command needs an Operator session (POST /api/session).
+    _, session = request('/api/session', {'username': username, 'password': password})
+    headers['Authorization'] = 'Bearer ' + session['token']
 
     def wait_for(predicate, label, timeout=20):
         deadline = time.monotonic() + timeout
@@ -81,5 +86,7 @@ def verify(base):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base-url', default='http://127.0.0.1:5173')
+    parser.add_argument('--username', default='operator', help='Operator account (default: demo account)')
+    parser.add_argument('--password', default='123', help='its password (DEMO_PASSWORDS may have changed it)')
     args = parser.parse_args()
-    verify(args.base_url)
+    verify(args.base_url, args.username, args.password)
