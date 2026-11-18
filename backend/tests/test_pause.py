@@ -64,6 +64,17 @@ def test_fast_forward_skips_to_a_later_step():
     assert [a["step"] for a in bus.acks()] == [0, 4]
     assert not service.degraded
 
+def test_a_paused_run_cannot_be_fast_forwarded():
+    service, bus, _ = make_service()
+    feed(service, step_messages(0, MessageIds(), [room_frame()]))
+    service.pause_run(RUN)
+    sent = len(controls(bus))
+    with pytest.raises(RunConflict):
+        service.fast_forward(RUN, 60)
+    assert len(controls(bus)) == sent                      
+    assert service.status()["fast_forward_until_step"] is None
+    service.resume_run(RUN)
+    assert service.fast_forward(RUN, 60)["until_step"] == 61   
 
 def test_only_the_followed_twin_run_is_paused():
     service, _, _ = make_service()
@@ -91,6 +102,8 @@ def test_pause_api(monkeypatch):
 
     assert client.post(f"/api/runs/{RUN}/pause").status_code == 401
     assert client.post(f"/api/runs/{RUN}/pause", headers=auth).status_code == 202
+    paused_forward = client.post(f"/api/runs/{RUN}/fast-forward", json={"minutes": 60}, headers=auth)
+    assert paused_forward.status_code == 409               
     assert client.post(f"/api/runs/{RUN}/resume", headers=auth).status_code == 202
     forward = client.post(f"/api/runs/{RUN}/fast-forward", json={"minutes": 60}, headers=auth)
     assert forward.status_code == 202 and forward.json()["until_step"] == 61
