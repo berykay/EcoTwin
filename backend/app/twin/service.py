@@ -431,6 +431,8 @@ class TwinService:
         """Skip the next ``minutes`` simulated minutes: the Simulator computes them at once with the
         schedule running the devices and publishes nothing; the twin goes on from the step after."""
         run = self._following(run_id)
+        if self.paused:
+           raise RunConflict(f"run {run_id!r} is paused; resume it before fast-forwarding")
         until_step = run.last_done + 1 + minutes
         request_id = f"r-{uuid.uuid4().hex[:12]}"
         self.fast_forward_until = until_step
