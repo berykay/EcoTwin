@@ -35,7 +35,7 @@ from typing import Any
 from app.auth import user_row
 from app.twin import messages
 from app.twin.alerts import AlertManager
-from app.twin.control import SETPOINT_RANGE_C, CommandDispatcher, ControlInputs, ControlManager, Override
+from app.twin.control import SETPOINT_RANGE_C, STEP, CommandDispatcher, ControlInputs, ControlManager, Override
 from app.twin.ingest import DataAcquisition, StepBuffer
 from app.twin.messages import MessageError
 from app.twin.store import TwinStore
@@ -322,8 +322,10 @@ class TwinService:
                         setpoint_c: float | None) -> dict[str, Any]:
         """A time-boxed Occupant override of one Actuator of the Occupant's own Room.
 
-        It starts at the newest step's Simulated Time and lasts the Operator's override
-        duration; the ControlManager sends it from the next step, after the 10 min rule.
+        It is opened at the newest step's Simulated Time (``starts_at``) and lasts the Operator's
+        override duration, counted from when it can first take effect: the next step, or the end
+        of the 10 min rule if that holds the AC longer. Counting from the request would let a short
+        override (1 min, or less than the hold) run out before the ControlManager ever sent it.
         """
         run = self.active
         if run is None or run.last_clock_at is None:
@@ -339,7 +341,10 @@ class TwinService:
                 raise OverrideRejected(422, "Only an air conditioner has a Setpoint")
             setpoint_c = round(min(max(setpoint_c, SETPOINT_RANGE_C[0]), SETPOINT_RANGE_C[1]), 1)   # UR-CT-08
         now = run.last_clock_at
-        ends_at = now + timedelta(minutes=run.inputs.settings.override_minutes)
+        changes_state = kind == "ac" and operating_state is not None and operating_state != current.operating_state
+        held_until = self.control.hold_until(actuator_id, now) if changes_state else None
+        takes_effect = max(now + STEP, held_until or now)        # the first control cycle that may send it
+        ends_at = takes_effect + timedelta(minutes=run.inputs.settings.override_minutes)
         with self._override_lock:
             active = self.overrides.get(actuator_id)
             if active is not None and active.ends_at > now:
@@ -348,8 +353,6 @@ class TwinService:
                                                   setpoint_c, now, ends_at)
             self.overrides[actuator_id] = Override(actuator_id, operating_state, setpoint_c, ends_at)
             self.override_ids[actuator_id] = override_id
-        changes_state = kind == "ac" and operating_state is not None and operating_state != current.operating_state
-        held_until = self.control.hold_until(actuator_id, now) if changes_state else None
         return {"override_id": override_id, "state": "held" if held_until else "pending",
                 "starts_at": now, "ends_at": ends_at, "command_id": None, "held_until": held_until}
 
@@ -364,7 +367,7 @@ class TwinService:
         now = run.last_clock_at if run is not None and run.run_id == row["run_id"] else None
         with self._override_lock:
             if now is not None and row["ends_at"] > now:
-                self.store.end_override(override_id, now)
+                self.store.end_override(override_id, now, user_row(user))
             if self.override_ids.get(row["actuator_id"]) == override_id:
                 self.overrides.pop(row["actuator_id"], None)
                 self.override_ids.pop(row["actuator_id"], None)
@@ -396,6 +399,7 @@ class TwinService:
             items.append({"override_id": r["id"], "actuator_id": r["actuator_id"], "room_id": room,
                           "user_id": r["user_id"], "operating_state": r["state"], "setpoint_c": r["setpoint_c"],
                           "starts_at": r["starts_at"], "ends_at": r["ends_at"], "state": state,
+                          "ended_by": r["ended_by"], "ended_at": r["ends_at"] if r["ended_by"] else None,
                           "command_id": r["command_id"], "held_until": held_until})
         return {"run_id": run_id, "items": items}
 
