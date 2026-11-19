@@ -173,7 +173,7 @@ DELETE /api/overrides/{override_id}      → 204
 GET /api/overrides?room_id=&run_id=
 200 { "run_id": "...", "items": [ { "override_id": 42, "actuator_id": "office-3.ac", "room_id": "office-3",
       "user_id": "office-3", "operating_state": "on", "setpoint_c": 23.0, "starts_at": "...", "ends_at": "...",
-      "state": "active", "command_id": "6f1c...", "held_until": null } ] }
+      "state": "active", "command_id": "6f1c...", "held_until": null, ended_by": null, "ended_at": null } ] }
 ```
 
 - Yalnızca `occupant` ve yalnızca kendi odasının cihazı (başka oda `403`). `operating_state` ve `setpoint_c`'den en az biri gerekir; `setpoint_c` yalnız klimada geçerlidir ve 18–26 °C'ye kırpılır (UR-CT-08). Aynı cihazda süren bir override ya da çalışan ikiz koşusu yoksa `409`; bilinmeyen cihaz `404`.
