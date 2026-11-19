@@ -323,7 +323,7 @@ def _override_call(call):
 
 
 def _override_json(item: dict) -> dict:
-    return {**item, **{k: iso(item[k]) for k in ("starts_at", "ends_at", "held_until") if k in item}}
+    return {**item, **{k: iso(item[k]) for k in ("starts_at", "ends_at", "ended_at", "held_until") if k in item}}
 
 
 @app.get("/api/overrides")
