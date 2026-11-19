@@ -216,16 +216,20 @@ class TwinStore:
             row = s.get(Override, override_id)
             return _override_dict(row) if row else None
 
-    def end_override(self, override_id: int, at: datetime) -> None:
-        """End an override at Simulated Time ``at`` (kept for the record; removed if it never began)."""
+    def end_override(self, override_id: int, at: datetime, user: dict[str, Any]) -> None:
+        """Cancel an override at Simulated Time ``at``; ``user`` is who did it.
+
+        The row stays (UR-RC-05): ``ends_at`` is pulled back to ``at`` (never before ``starts_at``,
+        so an override cancelled the moment it was made has no length) and ``ended_by`` is set.
+        One that already ended, by time or by a cancellation, is left as it was.
+        """
         with self._session() as s:
             row = s.get(Override, override_id)
-            if row is None:
+            if row is None or row.ended_by is not None or at >= row.ends_at:
                 return
-            if at <= row.starts_at:
-                s.delete(row)
-            elif at < row.ends_at:
-                row.ends_at = at
+            _upsert(s, User, [user])
+            row.ends_at = max(at, row.starts_at)
+            row.ended_by = user["id"]
             s.commit()
 
     def overrides(self, run_id: str, limit: int = 50) -> list[dict[str, Any]]:
@@ -233,7 +237,7 @@ class TwinStore:
         with self._session() as s:
             rows = s.execute(text(
                 """SELECT o.id, o.run_id, o.actuator_id, o.user_id, o.state, o.setpoint_c, o.starts_at, o.ends_at,
-                          c.id AS command_id, c.confirmed_at
+                          o.ended_by, c.id AS command_id, c.confirmed_at
                    FROM overrides o
                    LEFT JOIN LATERAL (
                        SELECT id, confirmed_at FROM commands c
@@ -249,7 +253,7 @@ class TwinStore:
         with self._session() as s:
             latest = s.execute(select(func.max(ActuatorState.simulated_at))
                                .where(ActuatorState.run_id == run_id)).scalar()
-            query = select(Override).where(Override.run_id == run_id)
+            query = select(Override).where(Override.run_id == run_id, Override.ended_by.is_(None))   # not cancelled
             if latest is not None:
                 query = query.where(Override.ends_at > latest)
             return [_override_dict(r) for r in s.execute(query.order_by(Override.starts_at)).scalars()]
@@ -353,7 +357,7 @@ class TwinStore:
 
 def _override_dict(row: Override) -> dict[str, Any]:
     return {"id": row.id, "run_id": row.run_id, "actuator_id": row.actuator_id, "user_id": row.user_id,
-            "state": row.state, "setpoint_c": row.setpoint_c, "starts_at": row.starts_at, "ends_at": row.ends_at}
+            "state": row.state, "setpoint_c": row.setpoint_c, "starts_at": row.starts_at, "ends_at": row.ends_at, "ended_by": row.ended_by}
 
 
 def _run_dict(run: Run) -> dict[str, Any]:
