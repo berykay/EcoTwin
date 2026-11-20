@@ -78,7 +78,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="EcoTwin Backend", version="0.2.0", lifespan=lifespan)
-
+Operator = Depends(auth.require("operator"))
+Occupant = Depends(auth.require("occupant"))
 
 @app.get("/api/health")
 def health():
@@ -107,7 +108,7 @@ def demo_room(request: Request):
 
 
 @app.post("/api/demo/ventilation", status_code=202)
-def set_ventilation(body: VentilationRequest, request: Request):
+def set_ventilation(body: VentilationRequest, request: Request, _user: User = Operator):
     try:
         command_id = request.app.state.demo_service.publish_ventilation(body.enabled)
     except BrokerUnavailable as exc:
@@ -143,10 +144,6 @@ def create_session(body: SessionRequest):
         raise HTTPException(status_code=401, detail="Wrong username or password")
     token, expires_at = auth.issue_token(user)
     return {"token": token, "role": user.role, "room_id": user.room_id, "expires_at": expires_at.isoformat()}
-
-
-Operator = Depends(auth.require("operator"))
-Occupant = Depends(auth.require("occupant"))
 
 
 def _twin(request: Request) -> TwinService:
