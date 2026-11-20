@@ -130,6 +130,20 @@ def test_a_run_the_simulator_lost_is_closed_by_its_stop(db, run):
     assert service.store.apply_status(run_id, None, "rejected", "unknown_run") == "failed"
     assert service.store.active_run() is None or service.store.active_run()[0] != run_id
 
+def test_the_paused_flag_of_a_run_is_kept_in_the_database(db, run):
+    run_id, service = run
+    store = service.store
+    assert store.is_paused(run_id) is False
+    store.apply_status(run_id, None, "running", None)
+    store.apply_status(run_id, None, "paused", None)
+    assert store.is_paused(run_id) is True
+    store.apply_status(run_id, None, "running", "resumed")
+    assert store.is_paused(run_id) is False
+    store.set_paused(run_id, True)
+    assert store.is_paused(run_id) is True
+    store.apply_status(run_id, None, "finished", None)         
+    assert store.is_paused(run_id) is False
+
 
 def test_alert_cursor_returns_raised_and_cleared_alerts_and_restart_restores_them(db, run):
     from app.twin.views import DashboardViews
