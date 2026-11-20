@@ -95,6 +95,15 @@ export function formatDuration(seconds: number) {
   return t('dur.dayHour', { d: Math.floor(hours / 24), h: hours % 24 })
 }
 
+/** A span of simulated minutes: "5 dk", "2 sa 1 dk", "1 gün 3 sa". */
+export function formatMinutes(minutes: number) {
+  const m = Math.max(0, Math.round(minutes))
+  if (m < 60) return t('dur.minutes', { m })
+  if (m < 1440) return t('dur.hourMin', { h: Math.floor(m / 60), m: m % 60 })
+  const hours = Math.round(m / 60)
+  return t('dur.dayHour', { d: Math.floor(hours / 24), h: hours % 24 })
+}
+
 /** A simulated day such as "2026-11-09" as "Mon 9 Nov" (noon avoids a time-zone shift of the date). */
 export function formatDay(day: string) {
   const date = parse(`${day}T12:00:00`)

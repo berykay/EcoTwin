@@ -147,3 +147,54 @@ def test_alert_cursor_returns_raised_and_cleared_alerts_and_restart_restores_the
     assert again["active"] == []
     alerts, _ = store.restore_state(run_id)
     assert alerts == []                      # cleared, so nothing to restore
+
+
+def test_quantity_history_marks_the_periods_outside_the_limits(db, run):
+    """GET /api/rooms/{room_id}/history (UR-UX-04, use case II; SDD Table 19)."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    run_id, service = run
+    ids = MessageIds()
+    for step, co2 in enumerate((650, 1100, 1080, 700)):
+        feed_step(service, run_id, ids, step, co2, window="open" if step in (1, 2) else "closed",
+                  vent="on" if step == 2 else "standby")
+
+    app.state.twin = None
+    client = TestClient(app)
+    url = "/api/rooms/classroom-1/history"
+    body = client.get(url, params={"run_id": run_id, "quantity": "co2_ppm"}).json()
+    end = lambda step: f"2026-11-09T09:{step + 1:02d}:00+03:00"      # a sample carries the end of its step
+    assert body["available"] == {"from": "2026-11-09T09:00:00+03:00", "to": end(3)}
+    assert body["from"] == body["available"]["from"] and body["to"] == end(3)   # defaults: the whole run
+    assert body["limits"] == {"kind": "air_quality", "low": None, "high": body["limits"]["high"]}
+    assert body["limits"]["high"] == 1000                                 # the run's settings (default)
+    assert [p["value"] for p in body["points"]] == [650, 1100, 1080, 700] and body["bucket_minutes"] == 1
+    assert body["outside"] == [{"from": end(0), "to": end(2), "minutes": 2, "side": "above", "extreme": 1100}]
+    assert body["outside_minutes"] == 2 and body["minutes_with_data"] == 4
+    assert body["states"]["ac"] == [{"from": "2026-11-09T09:00:00+03:00", "to": end(3)}]
+    assert body["states"]["vent"] == [{"from": end(1), "to": end(2)}]
+    assert body["states"]["purifier"] == []
+    assert body["states"]["window"] == [{"from": end(0), "to": end(2)}]       # open during steps 1 and 2
+
+    temp = client.get(url, params={"run_id": run_id, "quantity": "temperature_c"}).json()
+    assert temp["limits"]["kind"] == "comfort_band" and temp["outside"] == []      # 21.4 C in 20-24 C
+    humidity = client.get(url, params={"run_id": run_id, "quantity": "relative_humidity_pct"}).json()
+    assert humidity["limits"] is None and humidity["outside"] == []
+
+    frame = client.get(url, params={"run_id": run_id, "quantity": "co2_ppm",
+                                    "from": "2026-11-09T09:01:00+03:00", "to": "2026-11-09T09:02"}).json()
+    assert [p["value"] for p in frame["points"]] == [1100]               # no offset: the floor's time
+    later = client.get(url, params={"run_id": run_id, "quantity": "co2_ppm", "from": "2026-11-10T09:00:00+03:00",
+                                    "to": "2026-11-10T10:00:00+03:00"}).json()
+    assert later["points"] == [] and later["minutes_with_data"] == 0     # use case II 4B: no data there
+    last = client.get(url, params={"run_id": run_id, "quantity": "co2_ppm", "minutes": 2}).json()
+    assert (last["from"], last["to"]) == (end(1), end(3)) and [p["value"] for p in last["points"]] == [1080, 700]
+    assert client.get(url, params={"run_id": run_id, "quantity": "co2_ppm", "minutes": 2,
+                                   "from": end(0)}).status_code == 422
+
+    assert client.get(url, params={"run_id": run_id, "quantity": "lux"}).status_code == 422
+    assert client.get(url, params={"run_id": run_id, "quantity": "co2_ppm", "from": end(2), "to": end(1)}).status_code == 422
+    assert client.get("/api/rooms/lab-9/history", params={"run_id": run_id, "quantity": "co2_ppm"}).status_code == 404
+    assert client.get(url, params={"run_id": "no-such-run", "quantity": "co2_ppm"}).status_code == 404
