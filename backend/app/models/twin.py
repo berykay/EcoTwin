@@ -100,13 +100,19 @@ class Command(Base):
 
 
 class Override(Base):
-    """A time-boxed user override of an actuator (UR-RC-03..05)."""
+    """A time-boxed user override of an actuator (UR-RC-03..05).
+
+    Opened by ``user_id`` at ``starts_at``. It ends at ``ends_at``: by itself when the time
+    is up, or earlier when someone cancels it, which pulls ``ends_at`` back to that moment
+    and records the canceller in ``ended_by`` (also when it is cancelled the very moment it
+    was made: ``ends_at == starts_at``). The row is never deleted: it is the record.
+    """
 
     __tablename__ = "overrides"
     __table_args__ = (
         CheckConstraint(f"state IS NULL OR state IN ({_in(ACTUATOR_STATES)})", name="state"),
         CheckConstraint("state IS NOT NULL OR setpoint_c IS NOT NULL", name="has_payload"),
-        CheckConstraint("starts_at < ends_at", name="interval"),
+        CheckConstraint("starts_at <= ends_at", name="interval"),
         Index("ix_overrides_actuator_ends", "actuator_id", "ends_at"),
     )
 
@@ -118,6 +124,7 @@ class Override(Base):
     setpoint_c: Mapped[float | None] = mapped_column(Float)
     starts_at: Mapped[datetime] = mapped_column(nullable=False)
     ends_at: Mapped[datetime] = mapped_column(nullable=False)
+    ended_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
 
 
 class Alert(Base):
