@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from app.auth import user_row
+from app.twin import alerts as alert_rules
 from app.twin import messages
 from app.twin.alerts import AlertManager
 from app.twin.control import SETPOINT_RANGE_C, STEP, CommandDispatcher, ControlInputs, ControlManager, Override
@@ -537,8 +538,8 @@ class TwinService:
         except Exception:
             log.exception("twin: could not restore the state of run %s", run.run_id)
             return
-        for alert_id, kind, room_id, sensor_id in alerts:
-            self.alerts.active[(kind, room_id, sensor_id)] = alert_id
+        for alert_id, kind, room_id, sensor_id, actuator_id, message in alerts:
+            self.alerts.active[alert_rules.key_of(kind, room_id, sensor_id, actuator_id, message)] = alert_id
         self.control.restore(ac_changes)
         try:
             open_overrides = self.store.open_overrides(run.run_id)
@@ -680,7 +681,7 @@ class TwinService:
                 now, rooms, acq.actuators,
                 lambda r: self.control.occupied(r, rooms[r], run.occupancy, run.inputs, now),
                 run.inputs.settings.limits, lambda r: self.control.window_open_with_ac_for(r, now),
-                sensors, acq.sensor_at, run.first_at, self.degraded)
+                sensors, acq.sensor_at, run.first_at, self.degraded, self.control.intends_on)
             raised, cleared = self.alerts.evaluate(now, holding)
             ids = self.store.alert_changes(self.alerts.rows(run.run_id, now, raised),
                                            [self.alerts.active[k] for k in cleared], now)

@@ -9,7 +9,13 @@ Alert is cleared when its condition has ceased for 5 min (UR-AL-05).
 - pm25: Occupied Room, PM2.5 above 35 ug/m3, 10 min (UR-AL-03)
 - window: window open while the air conditioner is On, 60 s (UR-WN-02)
 - sensor: no sample from a Sensor for 180 s (UR-DA-07)
+- stuck: Occupied Room, a Room Quantity unchanged for 30 min (UR-PM-08); stored as a
+  Sensor Alert (kind "sensor") of the Sensor of that Quantity
+- anomaly: Unoccupied Room, an Actuator reported On for 20 min (UR-PM-07), unless EcoTwin
+  itself keeps it On (pre-conditioning, the Manual baseline schedule)
 - connection: EcoTwin is Degraded (SDD 2.3)
+
+The API tells the two Sensor Alerts apart by ``code`` (see ``code()``).
 """
 
 from __future__ import annotations
@@ -22,10 +28,31 @@ from app.twin.control import fresh
 
 CLEAR_AFTER = timedelta(minutes=5)       # UR-AL-05
 HOLD = {"comfort": timedelta(minutes=15), "co2": timedelta(minutes=10), "pm25": timedelta(minutes=10),
-        "window": timedelta(seconds=60), "sensor": timedelta(0), "connection": timedelta(0)}
+        "window": timedelta(seconds=60), "sensor": timedelta(0), "connection": timedelta(0),
+        "stuck": timedelta(0), "anomaly": timedelta(minutes=20)}      # UR-PM-07
 CO2_ALERT_PPM, PM25_ALERT_UGM3 = 1200.0, 35.0
 SENSOR_SILENT = timedelta(seconds=180)   # UR-DA-07
+STUCK_AFTER = timedelta(minutes=30)      # UR-PM-08
+STUCK_TEXT = "unchanged for 30 min"      # in the message of a stuck-sensor Alert; see code()
 SEVERITY = {"connection": "critical", "sensor": "warning"}
+STORED_KIND = {"stuck": "sensor"}        # both are a Sensor Alert in the URD and in the alerts table
+# The Room Quantities and the Sensor that measures each (SDD 5.3: <room>.th, <room>.aq).
+QUANTITY_SENSOR = {"temperature_c": "th", "relative_humidity_pct": "th", "co2_ppm": "aq", "pm25_ugm3": "aq"}
+ACTUATORS = ("ac", "vent", "purifier")
+
+
+def code(kind: str, message: str | None) -> str:
+    """The Alert code the API reports: the kind, with a Sensor Alert told apart by its cause,
+    ``sensor_silent`` (UR-DA-07) or ``sensor_stuck`` (UR-PM-08)."""
+    if kind == "sensor":
+        return "sensor_stuck" if message and STUCK_TEXT in message else "sensor_silent"
+    return kind
+
+
+def key_of(kind: str, room_id: str | None, sensor_id: str | None, actuator_id: str | None,
+           message: str | None) -> tuple:
+    """The key of a stored Alert, as Condition.key gives it (to restore open Alerts after a restart)."""
+    return ("stuck" if code(kind, message) == "sensor_stuck" else kind), room_id, sensor_id, actuator_id
 
 
 @dataclass(frozen=True)
@@ -34,10 +61,11 @@ class Condition:
     room_id: str | None
     sensor_id: str | None
     message: str
+    actuator_id: str | None = None
 
     @property
-    def key(self) -> tuple[str, str | None, str | None]:
-        return self.kind, self.room_id, self.sensor_id
+    def key(self) -> tuple[str, str | None, str | None, str | None]:
+        return self.kind, self.room_id, self.sensor_id, self.actuator_id
 
 
 class AlertManager:
@@ -48,17 +76,29 @@ class AlertManager:
         self._since: dict[tuple, datetime] = {}       # condition true since
         self._ceased: dict[tuple, datetime] = {}      # condition of a raised Alert false since
         self.active: dict[tuple, Any] = {}            # key -> alert id in the store
+        self._unchanged: dict[tuple[str, str], tuple[float, datetime]] = {}   # (room, quantity) -> value, since
 
     def conditions(self, now: datetime, rooms: dict, actuators: dict, occupied: Callable[[str], bool],
                    limits: Callable[[str], Any], window_ac_for: Callable[[str], timedelta],
                    sensors: set[str], sensor_at: dict[str, datetime], run_start: datetime | None,
-                   degraded: bool) -> list[Condition]:
-        """Conditions that hold now; window_ac_for gives how long a window has been open with the AC On."""
+                   degraded: bool, intended_on: Callable[[str], bool] = lambda actuator_id: False
+                   ) -> list[Condition]:
+        """Conditions that hold now; window_ac_for gives how long a window has been open with the AC On,
+        intended_on whether EcoTwin itself keeps an Actuator On (then it is no anomaly)."""
         out = []
         if degraded:
             out.append(Condition("connection", None, None, "No complete data from the floor: Commands paused"))
         for room_id, room in sorted(rooms.items()):
-            if occupied(room_id):
+            is_occupied = occupied(room_id)
+            out += self._stuck(room_id, room, is_occupied, now)
+            if not is_occupied:
+                for kind in ACTUATORS:
+                    actuator_id = f"{room_id}.{kind}"
+                    a = actuators.get(actuator_id)
+                    if a is not None and a.operating_state == "on" and not intended_on(actuator_id):
+                        out.append(Condition("anomaly", room_id, None,
+                                             f"{actuator_id} On in an unoccupied room", actuator_id))
+            if is_occupied:
                 lim = limits(room_id)
                 temp = fresh(room, "temperature_c", now)
                 if temp is not None and not lim.comfort_min_c <= temp <= lim.comfort_max_c:
@@ -79,6 +119,25 @@ class AlertManager:
                 out.append(Condition("sensor", sensor_id.rsplit(".", 1)[0], sensor_id,
                                      f"No reading from {sensor_id} for 180 s"))
         self._window_ac_for = window_ac_for
+        return out
+
+    def _stuck(self, room_id: str, room: Any, is_occupied: bool, now: datetime) -> list[Condition]:
+        """UR-PM-08: a Room Quantity that has not changed during 30 min of an Occupied Room. The
+        time counts only while the Room is Occupied and the Sensor reports (UR-DA-07 covers silence)."""
+        out = []
+        for quantity, sensor in QUANTITY_SENSOR.items():
+            value = fresh(room, quantity, now)
+            if not is_occupied or value is None:
+                self._unchanged.pop((room_id, quantity), None)
+                continue
+            seen = self._unchanged.get((room_id, quantity))
+            if seen is None or seen[0] != value:
+                self._unchanged[(room_id, quantity)] = (value, now)
+            elif now - seen[1] >= STUCK_AFTER:
+                sensor_id = f"{room_id}.{sensor}"
+                if all(c.sensor_id != sensor_id for c in out):
+                    out.append(Condition("stuck", room_id, sensor_id,
+                                         f"{quantity} of {sensor_id} {STUCK_TEXT} in an occupied room ({value:g})"))
         return out
 
     def evaluate(self, now: datetime, holding: list[Condition]) -> tuple[list[Condition], list[tuple]]:
@@ -106,6 +165,6 @@ class AlertManager:
         return raise_now, clear_now
 
     def rows(self, run_id: str, now: datetime, raised: list[Condition]) -> list[dict[str, Any]]:
-        return [{"run_id": run_id, "kind": c.kind, "severity": SEVERITY.get(c.kind, "warning"),
-                 "room_id": c.room_id, "sensor_id": c.sensor_id, "actuator_id": None,
+        return [{"run_id": run_id, "kind": STORED_KIND.get(c.kind, c.kind), "severity": SEVERITY.get(c.kind, "warning"),
+                 "room_id": c.room_id, "sensor_id": c.sensor_id, "actuator_id": c.actuator_id,
                  "message": c.message, "raised_at": now} for c in raised]

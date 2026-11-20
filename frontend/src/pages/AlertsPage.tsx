@@ -1,11 +1,15 @@
 import { useTwinFeedData } from '../app/contexts'
 import { AlertList } from '../components/AlertList'
 import { t, type TextKey } from '../i18n'
-import type { AlertKind } from '../types/dashboard'
+import type { AlertCode, AlertKind } from '../types/dashboard'
 
-const KINDS: AlertKind[] = ['comfort', 'co2', 'pm25', 'window', 'sensor', 'connection']
+/** Every Alert the backend raises: its kind (the label) and code (the condition text). */
+const CONDITIONS: [AlertKind, AlertCode][] = [
+  ['comfort', 'comfort'], ['co2', 'co2'], ['pm25', 'pm25'], ['window', 'window'],
+  ['sensor', 'sensor_silent'], ['sensor', 'sensor_stuck'], ['anomaly', 'anomaly'], ['connection', 'connection'],
+]
 
-/** UR-AL-01..05: alerts as GET /api/alerts reports them. */
+/** UR-AL-01..05, UR-DA-07, UR-PM-07, UR-PM-08: alerts as GET /api/alerts reports them. */
 export function AlertsPage() {
   const feed = useTwinFeedData()
   return (
@@ -23,8 +27,8 @@ export function AlertsPage() {
       <section className="card" aria-labelledby="conditions-title">
         <h2 id="conditions-title" className="panel-title">{t('alert.conditions')}</h2>
         <ul className="req-list">
-          {KINDS.map((kind) => (
-            <li key={kind}><span className="req-id">{t(`alert.kind.${kind}` as TextKey)}</span>{t(`alertText.${kind}` as TextKey)}</li>
+          {CONDITIONS.map(([kind, code]) => (
+            <li key={code}><span className="req-id">{t(`alert.kind.${kind}` as TextKey)}</span>{t(`alertText.${code}` as TextKey)}</li>
           ))}
         </ul>
       </section>

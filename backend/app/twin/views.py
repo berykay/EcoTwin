@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.twin import history
+from app.twin.alerts import code as alert_code
 
 QUANTITIES = ("temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3")
 DEVICE_KINDS = {"ac": "ac", "ventilation": "vent", "purifier": "purifier"}
@@ -278,13 +279,13 @@ class DashboardViews:
         """Alerts raised or cleared after the cursor ``since`` (a Simulated Time) and every Alert still
         active (UR-AL-04, UR-AL-05). ``next`` is the newest raised/cleared time seen."""
         def item(r):
-            return {"alert_id": r.id, "kind": r.kind, "severity": r.severity, "room_id": r.room_id,
-                    "sensor_id": r.sensor_id, "message": r.message, "raised_at": _iso(r.raised_at),
-                    "cleared_at": _iso(r.cleared_at)}
+            return {"alert_id": r.id, "kind": r.kind, "code": alert_code(r.kind, r.message), "severity": r.severity,
+                    "room_id": r.room_id, "sensor_id": r.sensor_id, "actuator_id": r.actuator_id,
+                    "message": r.message, "raised_at": _iso(r.raised_at), "cleared_at": _iso(r.cleared_at)}
 
         with self._session() as s:
             run = self.resolve_run(s, run_id)
-            cols = "id, kind, severity, room_id, sensor_id, message, raised_at, cleared_at"
+            cols = "id, kind, severity, room_id, sensor_id, actuator_id, message, raised_at, cleared_at"
             floor_time = since or datetime(1970, 1, 1, tzinfo=FLOOR_TZ)
             rows = list(s.execute(text(
                 f"""SELECT {cols}, greatest(raised_at, coalesce(cleared_at, raised_at)) AS changed_at

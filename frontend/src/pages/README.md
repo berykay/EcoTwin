@@ -8,7 +8,7 @@ Her URD ekranı için bir sayfa vardır; rotalar `src/app/router.ts` içindedir 
 | `RoomPage` | `#/oda/:id` | Okumalar, doluluk tahmini, üstten görünüm, son 60 dk, odanın alarmları ve kararları, kullanıcı müdahalesi (`/api/overrides`) |
 | `HistoryPage` | `#/gecmis` | Koşu, oda, ölçüm ve zaman aralığı (son 60 dk / 6 sa / 24 sa, bir gün, tüm koşu, özel aralık) seçimi; konfor bandı ya da sınır dışı dönemler işaretli, dönem tablosu (UR-UX-04, `GET /api/rooms/{id}/history`) |
 | `EnergyPage` | `#/enerji` | `GET /api/energy`: gün, oda ve cihaz bazında kWh |
-| `AlertsPage` | `#/alarmlar` | `GET /api/alerts`: etkin ve son değişen alarmlar |
+| `AlertsPage` | `#/alarmlar` | `GET /api/alerts`: etkin ve son değişen alarmlar (anomali ve takılı sensör dahil; anomalide cihaz adı) |
 | `ComparisonPage` (Raporlar) | `#/karsilastirma` | Bitmiş bir ikiz ve referans koşusunu seçip karşılaştırır (`GET /api/runs/compare`): enerji, tasarruf, oda bazında konfor ve hava kalitesi uyumu; koşu listesi |
 | `SimulationPage` (Ya-olursa) | `#/simulasyon` | Derslik 1 için kısa "ne olur" tahmini (`/api/simulation/*`) |
 | `SettingsPage` | `#/ayarlar` | `GET/PUT /api/settings`: Operatör kontrol modunu, müdahale süresini ve oda sınırlarını düzenler; diğer roller salt okur |

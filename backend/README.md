@@ -116,8 +116,11 @@ curl localhost:8000/api/runs
   marks it `confirmed_at` when IF-02 echoes its id, and sends it again (same
   `command_id`) until then.
 - **AlertManager** (`app/twin/alerts.py`): comfort, CO2, PM2.5, window, silent
-  Sensor and connection Alerts into `alerts`, cleared after 5 min without their
-  condition; `GET /api/alerts`.
+  Sensor and connection Alerts, the stuck-Sensor Alert (a Room Quantity unchanged
+  for 30 min in an Occupied Room, UR-PM-08) and the anomaly Alert (an Actuator
+  On for 20 min in an Unoccupied Room that EcoTwin itself does not keep On,
+  UR-PM-07) into `alerts`, cleared after 5 min without their condition;
+  `GET /api/alerts` (its `code` tells a silent from a stuck Sensor).
 - Measured with Docker Desktop on the development laptop: about 9 steps per
   second at Speed-up 600 with the occupancy model (one Simulated Week in about
   19 min; UR-PF-05 allows 20), 20-40 ms per step in the backend.

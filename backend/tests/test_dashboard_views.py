@@ -220,3 +220,24 @@ def test_quantity_history_marks_the_periods_outside_the_limits(db, run):
     assert client.get(url, params={"run_id": run_id, "quantity": "co2_ppm", "from": end(2), "to": end(1)}).status_code == 422
     assert client.get("/api/rooms/lab-9/history", params={"run_id": run_id, "quantity": "co2_ppm"}).status_code == 404
     assert client.get(url, params={"run_id": "no-such-run", "quantity": "co2_ppm"}).status_code == 404
+
+
+def test_alerts_report_the_anomaly_actuator_and_the_cause_of_a_sensor_alert(db, run):
+    """UR-PM-07 and UR-PM-08 through GET /api/alerts, and back after a restart."""
+    from app.twin.alerts import AlertManager, Condition, key_of
+    from app.twin.views import DashboardViews
+
+    run_id, service = run
+    store = service.store
+    raised = [Condition("anomaly", "classroom-1", None, "classroom-1.ac On in an unoccupied room", "classroom-1.ac"),
+              Condition("stuck", "classroom-1", "classroom-1.aq",
+                        "co2_ppm of classroom-1.aq unchanged for 30 min in an occupied room (812)"),
+              Condition("sensor", "classroom-1", "classroom-1.th", "No reading from classroom-1.th for 180 s")]
+    ids = store.alert_changes(AlertManager().rows(run_id, T0, raised), [], T0)
+    items = {i["alert_id"]: i for i in DashboardViews(db).alerts(run_id)["active"]}
+    assert [(items[i]["kind"], items[i]["code"], items[i]["actuator_id"], items[i]["sensor_id"]) for i in ids] == [
+        ("anomaly", "anomaly", "classroom-1.ac", None),
+        ("sensor", "sensor_stuck", None, "classroom-1.aq"),
+        ("sensor", "sensor_silent", None, "classroom-1.th")]
+    alerts, _ = store.restore_state(run_id)
+    assert {key_of(*a[1:]): a[0] for a in alerts} == {c.key: i for c, i in zip(raised, ids)}

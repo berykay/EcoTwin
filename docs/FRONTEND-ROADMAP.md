@@ -23,7 +23,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 | Ya-olursa (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
 | Enerji (`#/enerji`) | UR-UX-05, UR-PM-01 | III | `GET /api/energy` | `pages/EnergyPage.tsx` |
 | Raporlar (`#/karsilastirma`) | UR-UX-06, UR-PF-01..04, UR-CN-04 | XII | `GET /api/runs`, `GET /api/runs/compare` | `pages/ComparisonPage.tsx`, `components/RunsTable.tsx` |
-| Alarmlar (`#/alarmlar`) | UR-AL-01..05, UR-DA-07, UR-WN-02 | VIII–X | `GET /api/alerts` | `pages/AlertsPage.tsx` |
+| Alarmlar (`#/alarmlar`) | UR-AL-01..05, UR-DA-07, UR-WN-02, UR-PM-07, UR-PM-08 | VIII–X | `GET /api/alerts` | `pages/AlertsPage.tsx` |
 | Ayarlar (`#/ayarlar`) | UR-CT-09, UR-CT-10, UR-RC-03, UR-CN-05 | — | `GET/PUT /api/settings` | `pages/SettingsPage.tsx`, `config/limits.ts` |
 | Demo / Değerlendirme (`#/demo`) | UR-SM-08, UR-CN-04, UR-CN-07 | — | `POST /api/runs`, `POST /api/runs/{id}/stop`, `GET /api/twin/status`, `GET /api/floor` | `pages/DemoPage.tsx`, `components/RunMonitor.tsx`, `FloorPlan.tsx`, `RunStartForm.tsx`, `ComparisonPrep.tsx`, `StepCycle.tsx`, `config/scenarios.ts` |
 | Giriş | UR-CN-05 | — | `POST /api/session` | `components/SignInDialog.tsx`, `app/AppProviders.tsx` |
@@ -31,7 +31,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 ## Ortak altyapı
 
-- **Dil:** Metinler `src/i18n/tr.ts` ve `en.ts` içindedir; `en.ts` aynı anahtarları taşımazsa TypeScript hata verir. Öneri metni `reason_code`'dan, alarm metni alarm türünden üretilir.
+- **Dil:** Metinler `src/i18n/tr.ts` ve `en.ts` içindedir; `en.ts` aynı anahtarları taşımazsa TypeScript hata verir. Öneri metni `reason_code`'dan, alarm metni alarmın `code`'undan üretilir.
 - **Rol:** `app/contexts.ts` içindeki `can.*` yalnız arayüzü gizler: müdahaleyi yalnız odanın kendi kullanıcısı, ayar ve koşuları yalnız Operatör yapar. Gerçek yetkilendirme (UR-CN-05) backend işidir.
 - **Limitler:** `config/limits.ts` URD varsayılanlarını tutar; `/api/settings` gelene kadar Ayarlar sayfası bunları gösterir.
 - **Kat yerleşimi:** `config/floor.ts` URD Şekil 1 varsayımıdır. Gerçek ölçüler bilinince yalnız bu dosya değişir.

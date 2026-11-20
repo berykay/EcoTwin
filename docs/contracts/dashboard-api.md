@@ -137,21 +137,27 @@ Simüle gün, oda ve cihaz başına Wh (UR-UX-05). Bir adım, başladığı gün
 
 ```json
 { "run_id": "...", "scenario_id": "mock-w46", "state": "running",
-  "items": [ { "alert_id": 3, "kind": "co2", "severity": "warning", "room_id": "classroom-1", "sensor_id": null,
-               "message": "CO2 1240 ppm above 1200 ppm", "raised_at": "2026-11-09T10:12:00+03:00",
-               "cleared_at": null } ],
+  "items": [ { "alert_id": 3, "kind": "co2", "code": "co2", "severity": "warning", "room_id": "classroom-1",
+               "sensor_id": null, "actuator_id": null, "message": "CO2 1240 ppm above 1200 ppm",
+               "raised_at": "2026-11-09T10:12:00+03:00", "cleared_at": null } ],
   "active": [ { "alert_id": 3, "...": "..." } ],
   "next": "2026-11-09T10:12:00+03:00" }
 ```
 
-| `kind` | Ne zaman açılır |
-| --- | --- |
-| `comfort` | Dolu odada sıcaklık konfor aralığı dışında, 15 dk (UR-AL-01) |
-| `co2` | Dolu odada CO₂ > 1200 ppm, 10 dk (UR-AL-02) |
-| `pm25` | Dolu odada PM2.5 > 35 µg/m³, 10 dk (UR-AL-03) |
-| `window` | Pencere açık ve klima çalışıyor, 60 sn (UR-WN-02) |
-| `sensor` | Bir sensörden 180 sn ölçüm yok (UR-DA-07); `sensor_id` dolu |
-| `connection` | EcoTwin Degraded (simülatörle bağlantı yok); `room_id` boş, `severity: critical` |
+| `kind` | `code` | Ne zaman açılır |
+| --- | --- | --- |
+| `comfort` | `comfort` | Dolu odada sıcaklık konfor aralığı dışında, 15 dk (UR-AL-01) |
+| `co2` | `co2` | Dolu odada CO₂ > 1200 ppm, 10 dk (UR-AL-02) |
+| `pm25` | `pm25` | Dolu odada PM2.5 > 35 µg/m³, 10 dk (UR-AL-03) |
+| `window` | `window` | Pencere açık ve klima çalışıyor, 60 sn (UR-WN-02) |
+| `sensor` | `sensor_silent` | Bir sensörden 180 sn ölçüm yok (UR-DA-07); `sensor_id` dolu |
+| `sensor` | `sensor_stuck` | Dolu odada bir ölçüm 30 dk hiç değişmedi (UR-PM-08); `sensor_id` o ölçümün sensörü |
+| `anomaly` | `anomaly` | Boş odada bir cihaz 20 dk "açık" bildiriyor ve bunu EcoTwin istemedi (UR-PM-07); `actuator_id` dolu |
+| `connection` | `connection` | EcoTwin Degraded (simülatörle bağlantı yok); `room_id` boş, `severity: critical` |
+
+- URD sessiz sensöre de takılı sensöre de "Sensor Alert" der; ikisi de `kind: sensor` olarak saklanır. Arayüz metni `code`'dan üretir (UR-CN-08). `message` İngilizcedir.
+- `anomaly`: ön koşullandırma ve manuel modun mesai takvimi gibi EcoTwin'in kendisinin açık tuttuğu cihazlar sayılmaz. Kullanıcı müdahalesinin boş odada açık bıraktığı ya da "bekleme" komutuna uymayan cihaz sayılır (`control-interpretations.md`, madde 14).
+- `sensor_stuck`: süre yalnız oda doluyken ve sensör ölçüm gönderirken sayılır; oda boşalınca ya da değer değişince baştan başlar (madde 15).
 
 ### Giriş ve roller (UR-CN-05)
 
