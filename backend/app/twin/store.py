@@ -313,6 +313,12 @@ class TwinStore:
             elif state == "rejected" and reason == "unknown_run" and run.state == "running":
                 # The simulator restarted and lost the run: close it, or it blocks every new one.
                 run.state, run.ended_at = "failed", now
+            if state == "paused":
+                run.paused = True
+            elif state == "running" and reason == "resumed":
+                run.paused = False
+            if run.state in ("finished", "failed", "rejected"):
+                run.paused = False
             s.commit()
             return run.state
 
@@ -322,6 +328,16 @@ class TwinStore:
             return {"rooms": set(s.execute(select(Room.id)).scalars()),
                     "sensors": set(s.execute(select(Sensor.id)).scalars()),
                     "actuators": set(s.execute(select(Actuator.id)).scalars())}
+
+    def set_paused(self, run_id: str, paused: bool) -> None:
+        """Remember that the Simulator holds (or no longer holds) the run between two steps."""
+        with self._session() as s:
+            s.execute(update(Run).where(Run.id == run_id).values(paused=paused))
+            s.commit()
+
+    def is_paused(self, run_id: str) -> bool:
+        with self._session() as s:
+            return bool(s.execute(select(Run.paused).where(Run.id == run_id)).scalar())
 
     def active_run(self) -> tuple[str, str] | None:
         """(run_id, scenario_id) of the newest requested or running Twin Run."""
