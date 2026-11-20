@@ -54,7 +54,39 @@ Son `minutes` simüle dakika (1–1440), adım başına bir satır, eskiden yeni
       "vent_state": "on", "purifier_state": "standby", "headcount": null } ] }
 ```
 
-Geçersiz ölçümler (Plausible Range dışı, UR-DA-06) gösterilmez, o alan `null` olur. Comfort Band ve hava kalitesi sınırları ayarlardan gelecek (planlanan `GET /api/settings`). O zamana kadar 20–24 °C, CO₂ 1000 ppm, PM2.5 15 µg/m³ kullanılabilir.
+Geçersiz ölçümler (Plausible Range dışı, UR-DA-06) gösterilmez, o alan `null` olur. Oda sayfasının canlı grafiği bu ucu okur; sınır dışı dönemleri işaretleyen geçmiş görünümü aşağıdaki uçtur.
+
+### `GET /api/rooms/{room_id}/history?quantity=&from=&to=&minutes=&run_id=` — ölçüm geçmişi ve sınır dışı dönemler
+
+UR-UX-04 ve kullanım senaryosu II: bir odanın bir ölçümü, seçilen zaman aralığında, konfor bandı ya da hava kalitesi sınırı dışında kalan dönemleriyle. Yol ve parametreler SDD Tablo 19'daki gibidir; `minutes` bizim eklememizdir.
+
+- `quantity` (zorunlu): `temperature_c`, `co2_ppm`, `pm25_ugm3`, `relative_humidity_pct`.
+- `from`, `to`: simüle zaman, ISO 8601. Saat dilimi yazılmazsa katın saatidir (+03:00). Verilmezse koşunun ilk ve son verili dakikası alınır.
+- `minutes`: `from` yerine "son N dakika" (`to`'ya ya da son veriye kadar). `from` ile birlikte verilemez.
+- Hatalar: bilinmeyen oda ya da koşu `404`; geçersiz ölçüm, `from` ≥ `to` ya da `from` ile `minutes` birlikte `422`.
+
+```json
+{ "run_id": "twin-mock-w46-20261112-220531", "scenario_id": "mock-w46", "state": "finished",
+  "room_id": "office-1", "quantity": "temperature_c",
+  "limits": { "kind": "comfort_band", "low": 20.0, "high": 24.0 },
+  "available": { "from": "2026-11-09T00:00:00+03:00", "to": "2026-11-16T00:00:00+03:00" },
+  "from": "2026-11-09T00:00:00+03:00", "to": "2026-11-16T00:00:00+03:00",
+  "bucket_minutes": 10,
+  "points": [ { "simulated_at": "2026-11-09T00:10:00+03:00", "value": 17.56, "min": 17.3, "max": 17.9 } ],
+  "outside": [ { "from": "2026-11-09T00:00:00+03:00", "to": "2026-11-10T10:37:00+03:00", "minutes": 2077,
+                 "side": "below", "extreme": 12.3 } ],
+  "outside_minutes": 8677, "minutes_with_data": 10080,
+  "states": { "ac": [ { "from": "2026-11-10T10:24:00+03:00", "to": "2026-11-10T18:08:00+03:00" } ],
+              "purifier": [], "window": [] } }
+```
+
+- Bir okuma kendi adımının sonundaki zamanı taşır, yani `(t − 1 dk, t]` dakikasını temsil eder. Dönem ve aralıklarda `from` ilk dakikanın başı, `to` son dakikanın sonudur.
+- `limits`: koşunun başladığı ayarlardaki oda sınırları (`runs.settings_snapshot`; karşılaştırma ucuyla aynı kaynak). Sıcaklıkta konfor bandı (`low`–`high`), CO₂ ve PM2.5'te üst sınır (`low: null`). Nemin URD'de sınırı yoktur: `limits: null`, `outside: []`.
+- Karşılaştırmalar karşılaştırma sayfasıyla aynıdır: sıcaklık `low ≤ T ≤ high` ise içeride, CO₂ ve PM2.5 `değer < sınır` ise içeridedir.
+- `outside`: art arda sınırın aynı tarafında kalan dakikalar; `extreme` o dönemin en yüksek (`above`) ya da en düşük (`below`) okumasıdır. Dönemler her zaman dakika çözünürlüğünde hesaplanır. Verisi olmayan ya da geçersiz bir dakika dönemi böler (veri yokken "sınır dışı" sayılmaz). Dönemler oda boşken de işaretlenir: URD sınır dışı dönemleri dolulukla sınırlamaz.
+- `points`: en fazla 1440 nokta. Aralık bir günden uzunsa okumalar `bucket_minutes` dakikalık kovalara toplanır (bir hafta için 10 dk); `value` kovanın ortalaması, `min`/`max` en düşük ve en yüksek okumasıdır. `simulated_at` kovanın sonudur. Verisi olmayan kovanın noktası yoktur.
+- `states`: cihazın açık (`on`), pencerenin açık (`open`) olduğu aralıklar. Odada olmayan cihazın anahtarı yoktur (ofislerde `vent`).
+- Seçilen aralıkta veri yoksa `points: []` döner (senaryo II, 4B); `available` koşunun verili aralığını söyler.
 
 ### `GET /api/recommendations?since=&run_id=` — komutlar ve önerileri
 
@@ -73,7 +105,7 @@ EcoTwin'in gönderdiği her komut, gerekçesiyle birlikte (UR-RC-01/02). `since`
 
 - `confirmed`: simülatör cihaza uyguladığını bildirdi mi. Arayüz bir değişikliği **ancak `confirmed: true` olunca** "uygulandı" diye göstermeli.
 - `source`: `twin` (otomatik), `override` (kullanıcı), `schedule`.
-- `reason` İngilizce açıklamadır. Arayüz Türkçe/İngilizce metni `reason_code`'dan üretmelidir (UR-CN-08): `occupied_comfort` (oda dolu, konfor aralığında tut), `class_precondition` (ders 30 dk içinde, ön koşullandırma), `unoccupied_standby` (oda boş), `window_open_ac_off` (pencere 5 dk açık, klima kapatıldı), `co2_high`, `co2_low`, `pm25_high`, `pm25_near_limit` (dolu odada PM2.5 10'u geçti; sensör hata payı), `pm25_low`, `override` (kullanıcı müdahalesi), `manual_schedule_on`, `manual_schedule_off` (manuel mod çalışma saatleri).
+- `reason` İngilizce açıklamadır. Arayüz Türkçe/İngilizce metni `reason_code`'dan üretmelidir (UR-CN-08): `occupied_comfort` (oda dolu, konfor aralığında tut), `class_precondition` (ders 30 dk içinde, ön koşullandırma), `unoccupied_standby` (oda boş), `window_open_ac_off` (pencere 5 dk açık, klima kapatıldı), `co2_high`, `co2_low`, `pm25_high`, `pm25_low`, `override` (kullanıcı müdahalesi), `manual_schedule_on`, `manual_schedule_off` (manuel mod çalışma saatleri). Yalnız öngörülü modda: `predictive_precondition` (hesaplı ön koşullandırma; `reason` dersin saatini ve kaç dakika önce açıldığını yazar, ör. "Class at 09:30: AC on 12 min ahead to reach 21.0 C"), `class_setpoint` (ders 30 dk içinde, beklemedeki klimanın ayar değeri banda getirildi), `arrival_precondition` (ofis sahibinin olağan gelişinden önce), `card_arrival` (ofis sahibinin kartı okundu), `co2_forecast` (CO₂ eğilimi 10 dk içinde 900 ppm'i aşıyor), `pm25_near_limit` (dolu odada PM2.5 10'u geçti; sensör hata payı). Kararların yorumu: `control-interpretations.md`, madde 10–13.
 
 ### `GET /api/energy?run_id=` — günlük enerji
 
@@ -173,7 +205,7 @@ DELETE /api/overrides/{override_id}      → 204
 GET /api/overrides?room_id=&run_id=
 200 { "run_id": "...", "items": [ { "override_id": 42, "actuator_id": "office-3.ac", "room_id": "office-3",
       "user_id": "office-3", "operating_state": "on", "setpoint_c": 23.0, "starts_at": "...", "ends_at": "...",
-      "state": "active", "command_id": "6f1c...", "held_until": null } ] }
+      "state": "active", "command_id": "6f1c...", "held_until": null, ended_by": null, "ended_at": null } ] }
 ```
 
 - Yalnızca `occupant` ve yalnızca kendi odasının cihazı (başka oda `403`). `operating_state` ve `setpoint_c`'den en az biri gerekir; `setpoint_c` yalnız klimada geçerlidir ve 18–26 °C'ye kırpılır (UR-CT-08). Aynı cihazda süren bir override ya da çalışan ikiz koşusu yoksa `409`; bilinmeyen cihaz `404`.

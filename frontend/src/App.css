@@ -244,6 +244,47 @@ a.room-card:hover, a.room-card:focus-visible { outline: none; border-color: var(
 .history .cursor circle.co2 { stroke: var(--co2); }
 .history .cursor circle.temp { stroke: var(--temp); }
 .history.dim .line { opacity: .45; }
+
+/* History page (UR-UX-04): one quantity, its limits and the periods outside them */
+.history-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 18px; margin-bottom: 12px; }
+.history-controls .field { min-width: 0; max-width: 100%; }
+.history-controls .field select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
+.history-kpis dd { white-space: normal; }
+.history-chart { margin-top: 4px; }
+.history .band { fill: color-mix(in srgb, var(--ok) 13%, transparent); }
+.history .limit-line { stroke: var(--bad); stroke-width: 1.2; stroke-dasharray: 6 4; opacity: .85; }
+.history .outside-span { fill: var(--bad); opacity: .75; }
+.history .outside-label, .history .limit-label { fill: var(--bad); font-weight: 600; }
+.history .line.outside { stroke: var(--bad); stroke-width: 2; }
+.history .envelope { stroke: none; }
+.history .envelope.temp { fill: color-mix(in srgb, var(--temp) 18%, transparent); }
+.history .envelope.co2 { fill: color-mix(in srgb, var(--co2) 18%, transparent); }
+.history .envelope.pm25 { fill: color-mix(in srgb, var(--warn) 18%, transparent); }
+.history .envelope.humidity { fill: color-mix(in srgb, var(--flow) 18%, transparent); }
+.history .day-line { stroke: var(--line-strong); stroke-width: 1; }
+.history .state-on.window { fill: var(--window); stroke: color-mix(in srgb, var(--flow) 45%, transparent); }
+.history .cursor circle.pm25 { stroke: var(--warn); }
+.history .cursor circle.humidity { stroke: var(--flow); }
+.outside-tag { padding: 1px 8px; border-radius: 999px; color: var(--bad); background: var(--bad-bg); font-size: 12px; font-weight: 600; }
+.legend-swatch { display: inline-block; flex: none; width: 18px; height: 10px; border-radius: 3px; }
+.legend-swatch.line { height: 3px; border-radius: 2px; background: var(--ink-2); }
+.legend-swatch.line.temp { background: var(--temp); }
+.legend-swatch.line.co2 { background: var(--co2); }
+.legend-swatch.line.pm25 { background: var(--warn); }
+.legend-swatch.line.humidity { background: var(--flow); }
+.legend-swatch.band { background: color-mix(in srgb, var(--ok) 24%, transparent); border-block: 1.5px dashed var(--bad); border-radius: 0; }
+.legend-swatch.limit { height: 0; border-top: 2px dashed var(--bad); border-radius: 0; }
+.legend-swatch.outside { background: var(--bad); opacity: .75; }
+.legend-swatch.envelope.temp { background: color-mix(in srgb, var(--temp) 24%, transparent); }
+.legend-swatch.envelope.co2 { background: color-mix(in srgb, var(--co2) 24%, transparent); }
+.legend-swatch.envelope.pm25 { background: color-mix(in srgb, var(--warn) 24%, transparent); }
+.legend-swatch.envelope.humidity { background: color-mix(in srgb, var(--flow) 24%, transparent); }
+.history-kpis { margin: 14px 0 6px; }
+.history .table-wrap { margin-top: 8px; }
+.notice.ok-notice { border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: color-mix(in srgb, var(--ok) 10%, var(--surface)); }
+.link-button { padding: 6px 0; border: 0; color: var(--accent); background: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
+.segmented button:disabled { color: var(--muted); opacity: .6; }
 .key { display: inline-block; flex-shrink: 0; width: 16px; height: 3px; border-radius: 2px; }
 .key.co2 { background: var(--co2); }
 .key.temp { background: var(--temp); }

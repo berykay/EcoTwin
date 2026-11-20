@@ -34,15 +34,17 @@ class OverrideStore(FakeStore):
     def add_override(self, run_id, actuator_id, user, state, setpoint_c, starts_at, ends_at):
         self.rows.append({"id": len(self.rows) + 1, "run_id": run_id, "actuator_id": actuator_id,
                           "user_id": user["id"], "state": state, "setpoint_c": setpoint_c,
-                          "starts_at": starts_at, "ends_at": ends_at})
+                          "starts_at": starts_at, "ends_at": ends_at, "ended_by": None})
         return len(self.rows)
 
     def override(self, override_id):
         return next((dict(r) for r in self.rows if r["id"] == override_id), None)
 
-    def end_override(self, override_id, at):
+    def end_override(self, override_id, at, user):
+        """Like TwinStore: the row stays; ends_at is pulled back and the canceller recorded."""
         row = next(r for r in self.rows if r["id"] == override_id)
-        row["ends_at"] = min(row["ends_at"], at)
+        if row["ended_by"] is None and at < row["ends_at"]:
+            row["ends_at"], row["ended_by"] = max(at, row["starts_at"]), user["id"]
 
     def open_overrides(self, run_id):
         return []
@@ -96,7 +98,7 @@ def test_override_is_sent_from_the_next_step_and_confirmed():
     answer = service.create_override(OFFICE_1, "office-1.ac", "on", 23.0)
     assert answer["state"] == "pending" and answer["command_id"] is None
     assert answer["starts_at"] == T0 + timedelta(minutes=1)
-    assert answer["ends_at"] - answer["starts_at"] == timedelta(minutes=60)
+    assert answer["ends_at"] - answer["starts_at"] == timedelta(minutes=1 + 60)
 
     office(1, ids, service)
     [command] = override_commands(bus)
@@ -144,6 +146,36 @@ def test_the_ten_minute_rule_holds_an_override():
     assert [c["operating_state"] for c in override_commands(bus)][:1] == ["standby"]
 
 
+def test_a_one_minute_override_is_sent_before_it_runs_out():
+    service, bus, _ = make(override_minutes=1)
+    ids = MessageIds()
+    office(0, ids, service)
+    answer = service.create_override(OFFICE_1, "office-1.ac", "on", 23.0)
+    assert answer["ends_at"] == answer["starts_at"] + timedelta(minutes=2)    
+    office(1, ids, service)                                                  
+    [command] = override_commands(bus)
+    assert (command["actuator_id"], command["operating_state"]) == ("office-1.ac", "on")
+    assert service.list_overrides()["items"][0]["state"] == "pending"        
+    for step in range(2, 4):
+        office(step, ids, service)
+    assert service.overrides == {}                                           
+
+
+def test_a_short_override_is_not_used_up_by_the_ten_minute_hold():
+    service, bus, store = make(override_minutes=5)
+    ids = MessageIds()
+    office(0, ids, service, ac="standby")
+    office(1, ids, service, ac="on")                                         
+    answer = service.create_override(OFFICE_1, "office-1.ac", "standby", None)
+    assert answer["state"] == "held"
+    assert answer["ends_at"] == answer["held_until"] + timedelta(minutes=5)  
+    for step in range(2, 16):
+        office(step, ids, service, ac="on")
+    [first, *_] = [c for c in store.commands if c["source"] == "override"]
+    assert first["state"] == "standby"                                       
+    assert answer["held_until"] <= first["published_at"] < answer["ends_at"]
+
+
 def test_cancel_and_expiry_return_control_to_the_twin():
     service, bus, store = make(override_minutes=3)
     ids = MessageIds()
@@ -152,16 +184,21 @@ def test_cancel_and_expiry_return_control_to_the_twin():
     with pytest.raises(OverrideRejected) as exc:
         service.end_override(OFFICE_2, first["override_id"])
     assert exc.value.status == 403
-    service.end_override(OFFICE_1, first["override_id"])
+    service.end_override(OFFICE_1, first["override_id"])           # cancelled the moment it was made
     assert service.overrides == {}
-    assert service.list_overrides()["items"][0]["state"] == "ended"
+    [item] = service.list_overrides()["items"]
+    assert item["state"] == "ended"
+    assert (item["ended_by"], item["ended_at"]) == ("office-1", item["starts_at"])   # who and when
+    assert [r["ended_by"] for r in store.rows] == ["office-1"]     # the record stays
 
     second = service.create_override(OFFICE_1, "office-1.purifier", "on", None)
     for step in range(1, 5):
         office(step, ids, service)
     assert "office-1.purifier" not in service.overrides       # 3 min later it ended by itself
-    states = {i["override_id"]: i["state"] for i in service.list_overrides()["items"]}
-    assert states[second["override_id"]] == "ended"
+    items = {i["override_id"]: i for i in service.list_overrides()["items"]}
+    assert items[second["override_id"]]["state"] == "ended"
+    assert (items[second["override_id"]]["ended_by"], items[second["override_id"]]["ended_at"]) == (None, None)
+    assert items[first["override_id"]]["ended_by"] == "office-1"             # both are still listed
 
 
 # ---------------------------------------------------------------- the API
@@ -197,6 +234,9 @@ def test_override_api(monkeypatch):
     assert client.delete(f"/api/overrides/{answer['override_id']}",
                          headers=bearer("office-1", "oda 1")).status_code == 204
     assert client.delete("/api/overrides/999", headers=bearer("office-1", "oda 1")).status_code == 404
+    [ended] = client.get("/api/overrides", params={"room_id": "office-1"}).json()["items"]   # still listed
+    assert (ended["state"], ended["ended_by"]) == ("ended", "office-1")
+    assert ended["ended_at"] == ended["starts_at"] == "2026-11-09T09:01:00+03:00"
 
 
 # ---------------------------------------------------------------- the store, against the compose PostgreSQL
@@ -233,11 +273,21 @@ def test_store_keeps_overrides_with_their_commands():
         assert rows[second]["command_id"] is None
         assert store.override(first)["user_id"] == "office-1"
 
-        store.end_override(second, start + timedelta(minutes=5))
-        assert store.override(second)["ends_at"] == start + timedelta(minutes=5)
-        store.end_override(first, start)          # ended before it began: removed
-        assert store.override(first) is None
-        assert [o["id"] for o in store.open_overrides(run_id)] == [second]   # no step yet: all kept
+        third = store.add_override(run_id, "office-1.ac", user_row(OFFICE_1), "standby", None, start,
+                                   start + timedelta(minutes=60))
+
+        store.end_override(second, start + timedelta(minutes=5), user_row(OFFICE_1))
+        ended = store.override(second)
+        assert (ended["ends_at"], ended["ended_by"]) == (start + timedelta(minutes=5), "office-1")
+        store.end_override(first, start, user_row(OFFICE_1))      # cancelled the moment it began: kept
+        kept = store.override(first)
+        assert kept is not None and kept["ends_at"] == kept["starts_at"] == start and kept["ended_by"] == "office-1"
+        store.end_override(first, start + timedelta(minutes=9), user_row(OFFICE_2))   # an ended one stays as it was
+        assert store.override(first)["ended_by"] == "office-1"
+        assert store.override(third)["ended_by"] is None
+        assert {r["id"]: r["ended_by"] for r in store.overrides(run_id)} == {
+            first: "office-1", second: "office-1", third: None}              
+        assert [o["id"] for o in store.open_overrides(run_id)] == [third]    
     finally:
         with SessionLocal() as s:
             s.execute(text("DELETE FROM runs WHERE id = :r"), {"r": run_id})

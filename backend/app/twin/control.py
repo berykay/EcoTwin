@@ -21,22 +21,28 @@ Rules (URD v4), in Rule-based and Predictive control:
   Occupied Room it is switched On (UR-WN-04).
 - Ventilation: On when CO2 > 900 ppm in an Occupied Room (UR-CT-04); Standby
   after 10 min below 700 ppm (UR-CT-05) or when the Room is Unoccupied (UR-CT-02).
-- Air purifier: On when PM2.5 > 15 ug/m3 in an Occupied Room (UR-CT-06), and already above
-  10 ug/m3 because of the sensor's accuracy (interpretation 11);
+- Air purifier: On when PM2.5 > 15 ug/m3 in an Occupied Room (UR-CT-06);
   Standby after 10 min below 10 ug/m3 (UR-CT-07) or when Unoccupied (UR-CT-02).
 Manual baseline (Table 5): weekdays 08:00-18:00 every Actuator On, AC at 22 C.
-Predictive control uses the same rules for now; forecasts are added later.
+Predictive control (Table 5) = the rules above, plus acting in advance (app.twin.predictive;
+docs/contracts/control-interpretations.md, items 10-13):
+- AC: switched On at the latest suitable time before a class, from the learned time to the
+  Setpoint (use case VI), instead of a fixed 30 min; in a Faculty Office before the usual
+  arrival of its professor and from the professor's Card Read Event until the office is Occupied;
+- ventilation: On when the CO2 trend reaches 900 ppm within 10 min (use case IX);
+- air purifier: already On above 10 ug/m3 in an Occupied Room, because of the sensor's accuracy.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.twin import messages
+from app.twin import messages, predictive
 from app.twin.ingest import ActuatorStatus, RoomState
 
 log = logging.getLogger(__name__)
@@ -48,9 +54,11 @@ WINDOW_AC_OFF_AFTER = timedelta(seconds=300)    # UR-WN-03
 CO2_VENT_ON_PPM, CO2_VENT_OFF_PPM = 900.0, 700.0        # UR-CT-04, UR-CT-05
 PM25_PURIFIER_ON, PM25_PURIFIER_OFF = 15.0, 10.0        # UR-CT-06, UR-CT-07
 # The PM sensor (SPS30, SDD Table 11) reads within +-10 ug/m3, so a reading of 10-15 can hide a true
-# value above the 15 ug/m3 that UR-PF-04 judges. In an Occupied Room the purifier therefore starts
-# at 10 (docs/contracts/control-interpretations.md, item 11); UR-CT-06 (> 15) is a part of this.
+# value above the 15 ug/m3 that UR-PF-04 judges. In Predictive control the purifier of an Occupied
+# Room therefore starts at 10 (docs/contracts/control-interpretations.md, item 11).
 PM25_PURIFIER_EARLY = 10.0
+ARRIVAL_HOLD = timedelta(minutes=60)       # Predictive: how long an expected arrival keeps the AC On
+CO2_FORECAST_AHEAD = timedelta(minutes=10)  # Predictive: the CO2 trend horizon (use case IX)
 LOW_HOLD = timedelta(minutes=10)                        # UR-CT-05, UR-CT-07
 MANUAL_HOURS = (8, 18)                                  # Manual baseline, SDD Table 5
 MANUAL_SETPOINT_C = 22.0
@@ -113,12 +121,17 @@ class ControlInputs:
     timetable: list[tuple[str, datetime, datetime]] = field(default_factory=list)   # room, start, end
     weather: list[tuple[datetime, float]] = field(default_factory=list)             # time, outdoor C
     overrides: dict[str, Override] = field(default_factory=dict)
+    offices: dict[str, str] = field(default_factory=dict)      # pseudonym -> office (IF-07 office_assignment)
 
     def in_class(self, room_id: str, now: datetime) -> bool:
         return any(r == room_id and start <= now < end for r, start, end in self.timetable)
 
     def class_soon(self, room_id: str, now: datetime) -> bool:
         return any(r == room_id and now <= start <= now + PRECONDITION for r, start, _ in self.timetable)
+
+    def next_class(self, room_id: str, now: datetime, within: timedelta) -> datetime | None:
+        starts = [start for r, start, _ in self.timetable if r == room_id and now <= start <= now + within]
+        return min(starts) if starts else None
 
     def outdoor_c(self, now: datetime) -> float | None:
         value = None
@@ -141,6 +154,12 @@ class ControlManager:
         self._ac_changed_at: dict[str, datetime] = {}
         self._window_since_seen: dict[str, Any] = {}   # window_changed_at the window timer started from
         self.held: dict[str, datetime] = {}      # AC actuator -> when its wanted change becomes allowed
+        # Predictive control
+        self.warmups = predictive.WarmupLearner()
+        self.arrivals = predictive.ArrivalPattern()
+        self._co2: dict[str, deque[tuple[datetime, float]]] = {}
+        self._occupied_at: dict[str, datetime] = {}
+        self._latch: dict[str, tuple[datetime, datetime, str, str]] = {}   # room -> until, since, code, reason
 
     def restore(self, ac_changes: dict[str, tuple[str, datetime]]) -> None:
         """AC Operating State and the time of its last change, read back after a restart."""
@@ -148,6 +167,14 @@ class ControlManager:
             self._ac_state[actuator_id] = state
             if changed_at is not None:
                 self._ac_changed_at[actuator_id] = changed_at
+
+    def card_reads(self, events: list[dict[str, Any]], inputs: ControlInputs) -> None:
+        """The Card Read Events of a step. A professor's is attributed to his or her Faculty
+        Office (UR-OC-05); Predictive control learns the usual arrival from them."""
+        for event in events:
+            room_id = inputs.offices.get(event.get("pseudonym") or "")
+            if event.get("role") == "professor" and room_id:
+                self.arrivals.card_read(room_id, event["simulated_at"])
 
     # ---------------------------------------------------------------- helpers
 
@@ -185,9 +212,16 @@ class ControlManager:
                 since.setdefault(room_id, now)
             else:
                 since.pop(room_id, None)
+        co2_at = room.quantity_at.get("co2_ppm")
+        if co2 is not None and co2_at is not None:
+            samples = self._co2.setdefault(room_id, deque(maxlen=12))
+            if not samples or samples[-1][0] != co2_at:
+                samples.append((co2_at, co2))
         ac_id = f"{room_id}.ac"
         ac = actuators.get(ac_id)
         if ac is not None:
+            self.warmups.observe(room_id, ac.operating_state == "on", ac.setpoint_c,
+                                 fresh(room, "temperature_c", now), room.window_state == "open", now)
             previous = self._ac_state.get(ac_id)
             if previous is not None and previous != ac.operating_state:
                 # The simulator applies a Command at the start of the step this report closes,
@@ -268,6 +302,9 @@ class ControlManager:
                now: datetime) -> list[Decision]:
         out = []
         occupied = self.occupied(room_id, room, occupancy, inputs, now)
+        if occupied:
+            self._occupied_at[room_id] = now
+        predictive_mode = inputs.settings.control_mode == "predictive"
         limits = inputs.settings.limits(room_id)
         co2, pm = fresh(room, "co2_ppm", now), fresh(room, "pm25_ugm3", now)
 
@@ -275,7 +312,8 @@ class ControlManager:
         ac = actuators.get(ac_id)
         if ac is not None:
             soon = room_id.startswith("classroom") and inputs.class_soon(room_id, now)
-            setpoint = self.comfort_setpoint(limits, outdoor, fresh(room, "temperature_c", now))
+            air = fresh(room, "temperature_c", now)
+            setpoint = self.comfort_setpoint(limits, outdoor, air)
             window_open = room.window_state == "open"
             if window_open and ac.operating_state == "on" and \
                     self.window_open_with_ac_for(room_id, now) >= WINDOW_AC_OFF_AFTER:
@@ -286,19 +324,33 @@ class ControlManager:
             elif occupied:
                 out.append(Decision(ac_id, "on", setpoint, f"Room occupied: keep {setpoint:.1f} C in the comfort band",
                                     "occupied_comfort"))
-            elif soon:
+            elif predictive_mode and (ahead := self._precondition(room_id, inputs, setpoint, air, now)):
+                out.append(Decision(ac_id, "on", setpoint, ahead[1], ahead[0]))
+            elif soon and not predictive_mode:
                 out.append(Decision(ac_id, "on", setpoint, f"Class starts within 30 min: pre-condition to {setpoint:.1f} C",
                                     "class_precondition"))
+            elif soon and ac.operating_state != "on" and ac.setpoint_c is not None and \
+                    not limits.comfort_min_c <= ac.setpoint_c <= limits.comfort_max_c:
+                # UR-CT-03 in Predictive control: the Setpoint is inside the band 30 min ahead,
+                # the AC itself starts at the computed time.
+                out.append(Decision(ac_id, "standby", setpoint,
+                                    f"Class starts within 30 min: Setpoint {setpoint:.1f} C in the comfort band",
+                                    "class_setpoint"))
             else:
                 out.append(Decision(ac_id, "standby", None, "Room unoccupied", "unoccupied_standby"))
 
         vent_id = f"{room_id}.vent"
         if vent_id in actuators:
+            forecast = (predictive.co2_forecast(list(self._co2.get(room_id, ())), now, CO2_FORECAST_AHEAD)
+                        if predictive_mode and co2 is not None and co2 >= CO2_VENT_OFF_PPM else None)
             if not occupied:
                 out.append(Decision(vent_id, "standby", None, "Room unoccupied", "unoccupied_standby"))
             elif co2 is not None and co2 > CO2_VENT_ON_PPM:
                 out.append(Decision(vent_id, "on", None, f"CO2 {co2:.0f} ppm above 900 ppm in an occupied room",
                                     "co2_high"))
+            elif forecast is not None and forecast > CO2_VENT_ON_PPM:
+                out.append(Decision(vent_id, "on", None,
+                                    f"CO2 forecast {forecast:.0f} ppm in 10 min (now {co2:.0f} ppm)", "co2_forecast"))
             elif room_id in self._low_co2_since and now - self._low_co2_since[room_id] >= LOW_HOLD:
                 out.append(Decision(vent_id, "standby", None, "CO2 below 700 ppm for 10 min", "co2_low"))
 
@@ -309,13 +361,62 @@ class ControlManager:
             elif pm is not None and pm > PM25_PURIFIER_ON:
                 out.append(Decision(purifier_id, "on", None,
                                     f"PM2.5 {pm:.1f} ug/m3 above 15 ug/m3 in an occupied room", "pm25_high"))
-            elif pm is not None and pm > PM25_PURIFIER_EARLY:
+            elif predictive_mode and pm is not None and pm > PM25_PURIFIER_EARLY:
                 out.append(Decision(purifier_id, "on", None,
                                     f"PM2.5 {pm:.1f} ug/m3 near the 15 ug/m3 limit (sensor accuracy +-10)",
                                     "pm25_near_limit"))
             elif room_id in self._low_pm_since and now - self._low_pm_since[room_id] >= LOW_HOLD:
                 out.append(Decision(purifier_id, "standby", None, "PM2.5 below 10 ug/m3 for 10 min", "pm25_low"))
         return out
+
+    def _precondition(self, room_id: str, inputs: ControlInputs, setpoint: float, air: float | None,
+                      now: datetime) -> tuple[str, str] | None:
+        """Predictive control: (reason code, reason) for switching the AC of an Unoccupied Room On
+        ahead of its use, or None. Once started, pre-conditioning lasts until the class starts or
+        the office is Occupied, so the shrinking lead time cannot switch it off again."""
+        latch = self._latch.get(room_id)
+        if latch is not None:
+            until, since, code, reason = latch
+            occupied_since = self._occupied_at.get(room_id)
+            card = self.arrivals.read_today(room_id, now)
+            ended = (now > until or (occupied_since is not None and occupied_since >= since)
+                     or (code == "arrival_precondition" and card is not None and card >= since))
+            if not ended:
+                return code, reason
+            del self._latch[room_id]
+
+        if room_id.startswith("classroom"):
+            start = inputs.next_class(room_id, now, predictive.MAX_LEAD)
+            lead = self.warmups.lead_time(room_id, air, setpoint) if start is not None else None
+            if start is None or lead is None or now < start - lead:
+                return None
+            # Times are written on the floor's clock (the Timetable comes back from the tables in UTC).
+            reason = (f"Class at {start.astimezone(now.tzinfo):%H:%M}: AC on "
+                      f"{self._lead_text(room_id, air, setpoint, lead)} "
+                      f"to reach {setpoint:.1f} C")
+            self._latch[room_id] = (start, now, "predictive_precondition", reason)
+            return "predictive_precondition", reason
+
+        card = self.arrivals.read_today(room_id, now)
+        if card is not None:
+            occupied_since = self._occupied_at.get(room_id)
+            if now < card + ARRIVAL_HOLD and (occupied_since is None or occupied_since < card):
+                return "card_arrival", (f"Professor's card read at {card.astimezone(now.tzinfo):%H:%M}: "
+                                        "AC on before the office is occupied")
+            return None
+        usual = self.arrivals.usual(room_id, now)
+        lead = self.warmups.lead_time(room_id, air, setpoint) if usual is not None else None
+        if usual is None or lead is None or not usual - lead <= now < usual + ARRIVAL_HOLD:
+            return None
+        reason = (f"Usual arrival at {usual:%H:%M}: AC on {self._lead_text(room_id, air, setpoint, lead)} "
+                  f"to reach {setpoint:.1f} C")
+        self._latch[room_id] = (usual + ARRIVAL_HOLD, now, "arrival_precondition", reason)
+        return "arrival_precondition", reason
+
+    def _lead_text(self, room_id: str, air: float | None, setpoint: float, lead: timedelta) -> str:
+        minutes = int(lead / timedelta(minutes=1))
+        learned = air is not None and self.warmups.minutes_per_degree(room_id, setpoint > air) is not None
+        return f"{minutes} min ahead" + ("" if learned else " (fixed lead, no warm-up seen yet)")
 
     def _checks(self, d: Decision, inputs: ControlInputs, now: datetime) -> Decision | None:
         """Override first, then the Setpoint Range (SDD 2.4). The 10 min rule is applied in decide()."""

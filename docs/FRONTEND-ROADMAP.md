@@ -4,7 +4,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 ## Bugünkü durum
 
-- **Çalışan:** canlı kat (9 oda, kişi tahmini, karar kaydı, etkin alarmlar), oda ayrıntısı (üstten görünüm, son 60 dk, odanın kararları ve alarmları), geçmiş (60 dk / 6 sa / 24 sa), enerji, alarmlar, Demo / Değerlendirme (koşu başlat/durdur, hız, duraklatma ve ileri sarma; simüle saat, hafta çizelgesi, gerçek hız ve kalan süre; simüle kat; karşılaştırmaya hazırlık; adım döngüsü). Kat planı ya da oda kartları sıcaklık, CO₂, PM2.5 ya da doluluğa göre renklenir. Veri `simülatör → MQTT → backend → PostgreSQL → REST API` zincirinden gelir (`docs/contracts/dashboard-api.md`).
+- **Çalışan:** canlı kat (9 oda, kişi tahmini, karar kaydı, etkin alarmlar), oda ayrıntısı (üstten görünüm, son 60 dk, odanın kararları ve alarmları), geçmiş (koşu, oda, ölçüm ve zaman aralığı seçimi; sınır dışı dönemler işaretli), enerji, alarmlar, Demo / Değerlendirme (koşu başlat/durdur, hız, duraklatma ve ileri sarma; simüle saat, hafta çizelgesi, gerçek hız ve kalan süre; simüle kat; karşılaştırmaya hazırlık; adım döngüsü). Kat planı ya da oda kartları sıcaklık, CO₂, PM2.5 ya da doluluğa göre renklenir. Veri `simülatör → MQTT → backend → PostgreSQL → REST API` zincirinden gelir (`docs/contracts/dashboard-api.md`).
 - **Çalışan (tahmin):** Ya-olursa sayfası, tek oda için kısa "ne olur" tahmini üretir (model tahmini, ölçüm değil). Karşılaştırmadan farkı: Karşılaştırma bir haftalık ikiz ve referans koşularını değerlendirme için yan yana koyar (UR-UX-06); Ya-olursa etkileşimli ve yalnız ikiz modeline dayanan bir tahmindir.
 - **Giriş:** `POST /api/session` demo hesaplarıyla çalışır (şifreler sözleşmede); değişiklik yapan istekler oturum belirteci ister, okuma açıktır.
 - **Ayarlar:** `GET/PUT /api/settings` çalışır; Operatör kontrol modunu, müdahale süresini ve oda sınırlarını değiştirir, çalışan koşu bir sonraki adımdan itibaren uygular.
@@ -19,7 +19,7 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 | Canlı kat (`#/kat`) | UR-UX-02, UR-UX-07, UR-OC-01, UR-RC-01/02 | I | `GET /api/floor`, `/api/recommendations`, `/api/alerts` | `pages/FloorPage.tsx`, `components/FloorPlan.tsx`, `DecisionLog.tsx`, `AlertList.tsx`, `config/floor.ts` |
 | Oda ayrıntısı (`#/oda/:id`) | UR-UX-01, UR-UX-03, UR-OC-01, UR-RC-02 | I, XI | `GET /api/floor`, oda geçmişi, öneriler, alarmlar | `pages/RoomPage.tsx`, `components/RoomTopView.tsx`, `SensorChart.tsx` |
 | Müdahale | UR-RC-03, UR-RC-04, UR-RC-05 | XI | `GET/POST/DELETE /api/overrides` | `components/OverridePanel.tsx` (oda sayfası); yalnız odanın kendi kullanıcısı (`can.overrideRoom`) |
-| Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | `GET /api/floor/rooms/{id}/history?minutes=` | `pages/HistoryPage.tsx`, `components/SensorChart.tsx` |
+| Geçmiş (`#/gecmis`) | UR-UX-04, UR-DA-08 | II | `GET /api/rooms/{id}/history?quantity=&from=&to=` | `pages/HistoryPage.tsx`, `components/HistoryChart.tsx` |
 | Ya-olursa (`#/simulasyon`) | UR-UX-01 (oda ayrıntısına ek) | — | `GET /api/simulation/defaults`, `POST /api/simulation/forecast` (`docs/contracts/simulation-v1.md`) | `pages/SimulationPage.tsx`, `components/SimulationControls.tsx`, `ForecastChart.tsx`, `ForecastSummary.tsx`, `lib/simulation.ts` |
 | Enerji (`#/enerji`) | UR-UX-05, UR-PM-01 | III | `GET /api/energy` | `pages/EnergyPage.tsx` |
 | Raporlar (`#/karsilastirma`) | UR-UX-06, UR-PF-01..04, UR-CN-04 | XII | `GET /api/runs`, `GET /api/runs/compare` | `pages/ComparisonPage.tsx`, `components/RunsTable.tsx` |

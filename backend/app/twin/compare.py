@@ -50,6 +50,7 @@ class EvaluationLog:
     run_type: str
     # (step, room_id) -> (simulated_at, temperature, co2, pm25, headcount, energy_wh)
     rows: dict[tuple[int, str], tuple[str, float, float, float, int, float]] = field(default_factory=dict)
+    seed: int | None = None
 
 
 def log_path(data_dir: Path, run_id: str) -> Path:
@@ -88,11 +89,18 @@ def _read_cached(path: str, _mtime: int, _size: int) -> EvaluationLog:
                              sum(_float(row[c]) for c in ENERGY_COLUMNS))
             except (TypeError, ValueError, KeyError):
                 continue      # a line cut off at the end of a log still being written
-    for name in ("run_id", "scenario_id", "run_type"):
+
+    for name in ("run_id", "scenario_id", "seed", "run_type"):
         if name not in header:
             raise LogInvalid(f"{Path(path).name}: header line '# {name}:' missing")
-    return EvaluationLog(header["run_id"], header["scenario_id"], header["run_type"], rows)
-
+    if header["run_id"] != Path(path).stem:       # a renamed or copied log would be taken for another run
+        raise LogInvalid(f"{Path(path).name}: the log belongs to run {header['run_id']!r}")
+    try:
+        seed = int(header["seed"])
+    except ValueError:
+        raise LogInvalid(f"{Path(path).name}: seed {header['seed']!r} is not a number") from None
+    return EvaluationLog(header["run_id"], header["scenario_id"], header["run_type"], rows, seed)
+  
 
 def _header(line: str, header: dict[str, str]) -> bool:
     name, _, value = line[1:].partition(":")
@@ -112,6 +120,8 @@ def compare(twin: EvaluationLog, baseline: EvaluationLog, limits: dict[str, Room
         raise LogInvalid("the first log must be a twin run and the second a baseline run")
     if twin.scenario_id != baseline.scenario_id:
         raise LogInvalid(f"different scenarios: {twin.scenario_id} and {baseline.scenario_id}")
+    if twin.seed != baseline.seed:               
+        raise LogInvalid(f"different seeds: {twin.seed} and {baseline.seed}")  
     common = set(twin.rows) & set(baseline.rows)
     keys = sorted(k for k in common if not seen_steps or k[0] in seen_steps)
     skipped = len({k[0] for k in common}) - len({k[0] for k in keys})

@@ -127,7 +127,8 @@ class TwinStore:
         return alerts, changes
 
     def control_inputs(self, scenario_id: str) -> ControlInputs:
-        """Settings, Timetable and weather the ControlManager reads (defaults where none are stored)."""
+        """Settings, Timetable, weather and Office Assignment the ControlManager reads (defaults
+        where none are stored)."""
         with self._session() as s:
             settings = s.get(Settings, 1)
             limits = {r.room_id: RoomLimits(r.comfort_min_c, r.comfort_max_c, r.co2_limit_ppm, r.pm25_limit_ugm3)
@@ -137,6 +138,7 @@ class TwinStore:
                 .order_by(TimetableEntry.starts_at)).scalars()]
             weather_rows = (s.execute(select(Scenario.weather_profile).where(Scenario.id == scenario_id))
                             .scalar() or {}).get("rows", [])
+            config = s.execute(select(Scenario.config).where(Scenario.id == scenario_id)).scalar() or {}
         weather = []
         for row in weather_rows:
             try:
@@ -144,7 +146,8 @@ class TwinStore:
             except (KeyError, TypeError, ValueError):
                 continue
         control = ControlSettings(settings.control_mode, settings.override_minutes, limits) if settings             else ControlSettings(rooms=limits)
-        return ControlInputs(control, timetable, sorted(weather))
+        offices = {str(p): str(r) for p, r in (config.get("office_assignment") or {}).items()}
+        return ControlInputs(control, timetable, sorted(weather), offices=offices)
 
     # -- settings (UR-CT-09, UR-CT-10, UR-RC-03)
 
@@ -216,16 +219,20 @@ class TwinStore:
             row = s.get(Override, override_id)
             return _override_dict(row) if row else None
 
-    def end_override(self, override_id: int, at: datetime) -> None:
-        """End an override at Simulated Time ``at`` (kept for the record; removed if it never began)."""
+    def end_override(self, override_id: int, at: datetime, user: dict[str, Any]) -> None:
+        """Cancel an override at Simulated Time ``at``; ``user`` is who did it.
+
+        The row stays (UR-RC-05): ``ends_at`` is pulled back to ``at`` (never before ``starts_at``,
+        so an override cancelled the moment it was made has no length) and ``ended_by`` is set.
+        One that already ended, by time or by a cancellation, is left as it was.
+        """
         with self._session() as s:
             row = s.get(Override, override_id)
-            if row is None:
+            if row is None or row.ended_by is not None or at >= row.ends_at:
                 return
-            if at <= row.starts_at:
-                s.delete(row)
-            elif at < row.ends_at:
-                row.ends_at = at
+            _upsert(s, User, [user])
+            row.ends_at = max(at, row.starts_at)
+            row.ended_by = user["id"]
             s.commit()
 
     def overrides(self, run_id: str, limit: int = 50) -> list[dict[str, Any]]:
@@ -233,7 +240,7 @@ class TwinStore:
         with self._session() as s:
             rows = s.execute(text(
                 """SELECT o.id, o.run_id, o.actuator_id, o.user_id, o.state, o.setpoint_c, o.starts_at, o.ends_at,
-                          c.id AS command_id, c.confirmed_at
+                          o.ended_by, c.id AS command_id, c.confirmed_at
                    FROM overrides o
                    LEFT JOIN LATERAL (
                        SELECT id, confirmed_at FROM commands c
@@ -249,7 +256,7 @@ class TwinStore:
         with self._session() as s:
             latest = s.execute(select(func.max(ActuatorState.simulated_at))
                                .where(ActuatorState.run_id == run_id)).scalar()
-            query = select(Override).where(Override.run_id == run_id)
+            query = select(Override).where(Override.run_id == run_id, Override.ended_by.is_(None))   # not cancelled
             if latest is not None:
                 query = query.where(Override.ends_at > latest)
             return [_override_dict(r) for r in s.execute(query.order_by(Override.starts_at)).scalars()]
@@ -309,6 +316,12 @@ class TwinStore:
             elif state == "rejected" and reason == "unknown_run" and run.state == "running":
                 # The simulator restarted and lost the run: close it, or it blocks every new one.
                 run.state, run.ended_at = "failed", now
+            if state == "paused":
+                run.paused = True
+            elif state == "running" and reason == "resumed":
+                run.paused = False
+            if run.state in ("finished", "failed", "rejected"):
+                run.paused = False
             s.commit()
             return run.state
 
@@ -318,6 +331,16 @@ class TwinStore:
             return {"rooms": set(s.execute(select(Room.id)).scalars()),
                     "sensors": set(s.execute(select(Sensor.id)).scalars()),
                     "actuators": set(s.execute(select(Actuator.id)).scalars())}
+
+    def set_paused(self, run_id: str, paused: bool) -> None:
+        """Remember that the Simulator holds (or no longer holds) the run between two steps."""
+        with self._session() as s:
+            s.execute(update(Run).where(Run.id == run_id).values(paused=paused))
+            s.commit()
+
+    def is_paused(self, run_id: str) -> bool:
+        with self._session() as s:
+            return bool(s.execute(select(Run.paused).where(Run.id == run_id)).scalar())
 
     def active_run(self) -> tuple[str, str] | None:
         """(run_id, scenario_id) of the newest requested or running Twin Run."""
@@ -353,7 +376,7 @@ class TwinStore:
 
 def _override_dict(row: Override) -> dict[str, Any]:
     return {"id": row.id, "run_id": row.run_id, "actuator_id": row.actuator_id, "user_id": row.user_id,
-            "state": row.state, "setpoint_c": row.setpoint_c, "starts_at": row.starts_at, "ends_at": row.ends_at}
+            "state": row.state, "setpoint_c": row.setpoint_c, "starts_at": row.starts_at, "ends_at": row.ends_at, "ended_by": row.ended_by}
 
 
 def _run_dict(run: Run) -> dict[str, Any]:

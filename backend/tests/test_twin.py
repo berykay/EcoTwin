@@ -21,6 +21,7 @@ from messaging.messages import ActuatorReport, CardRead, MessageIds, RoomFrame, 
 
 from app.twin import messages  # noqa: E402
 from app.twin.control import LOW_HOLD as LOW_CO2_HOLD  # noqa: E402
+from app.twin.control import ControlInputs, ControlSettings  # noqa: E402
 from app.twin.ingest import implausible  # noqa: E402
 from app.twin.scenario import ScenarioNotFound, load, reference_rows  # noqa: E402
 from app.twin.service import RunConflict, Timeouts, TwinService  # noqa: E402
@@ -54,6 +55,13 @@ class FakeStore:
         self.commands = []
         self.runs = {}
         self.statuses = []
+        self.paused = set()     
+
+    def set_paused(self, run_id, paused):
+        (self.paused.add if paused else self.paused.discard)(run_id)
+
+    def is_paused(self, run_id):
+        return run_id in self.paused
 
     def write_step(self, buffer, confirmed, confirmed_at):
         self.steps.append((buffer.step, {k: list(v) for k, v in buffer.rows.items()}, list(confirmed)))
@@ -66,6 +74,10 @@ class FakeStore:
 
     def apply_status(self, run_id, request_id, state, reason):
         self.statuses.append((run_id, state, reason))
+        if state == "paused":
+            self.paused.add(run_id)
+        elif state in ("running", "finished", "failed", "rejected"):
+            self.paused.discard(run_id)
         if run_id in self.runs:
             self.runs[run_id] = (self.runs[run_id][0], state)
             return state
@@ -248,6 +260,21 @@ def test_ventilation_back_to_standby_after_ten_minutes_below_700():
         feed(service, step_messages(k, ids, [room_frame(co2=650, vent="on", ac="on")]))
     [command] = bus.commands()
     assert command["operating_state"] == "standby" and command["step"] == hold_steps
+
+
+def test_predictive_control_switches_the_office_ac_on_at_the_professors_card_read():
+    for mode, sent in (("predictive", 1), ("rule_based", 0)):
+        service, bus, store = make_service()          # no estimator: office-1 at 450 ppm counts as Unoccupied
+        store.control_inputs = lambda scenario_id, m=mode: ControlInputs(ControlSettings(m),
+                                                                          offices={"p-9": "office-1"})
+        service._load_inputs(service.active)
+        feed(service, step_messages(0, MessageIds(), [room_frame("office-1", co2=450, temp=17.0)],
+                                    [CardRead(12, "professor", "p-9")]))
+        assert len(bus.commands()) == sent, mode
+        if sent:
+            [command] = bus.commands()
+            assert command["actuator_id"] == "office-1.ac" and command["operating_state"] == "on"
+            assert store.commands[0]["reason_code"] == "card_arrival"
 
 
 # ---------------------------------------------------------------- runs

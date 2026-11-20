@@ -69,3 +69,41 @@ export type RoomHistory = {
   room_id: string
   readings: RoomHistoryReading[]
 }
+
+/** A Room Quantity the history view plots (GET /api/rooms/{room_id}/history). */
+export type HistoryQuantity = 'temperature_c' | 'co2_ppm' | 'pm25_ugm3' | 'relative_humidity_pct'
+
+/** The Comfort Band (low and high) or an air-quality limit (high only) of a quantity. */
+export type HistoryLimits = { kind: 'comfort_band' | 'air_quality'; low: number | null; high: number }
+
+/** A simulated time span; `from` is the start of its first minute, `to` the end of its last. */
+export type TimeSpan = { from: string; to: string }
+
+/** One bucket of `bucket_minutes` ending at simulated_at: mean, min and max of the readings. */
+export type HistoryPoint = { simulated_at: string; value: number; min: number; max: number }
+
+/** Consecutive minutes on one side of the limits; extreme is the highest (above) or lowest (below) reading. */
+export type HistoryPeriod = TimeSpan & { minutes: number; side: 'above' | 'below'; extreme: number }
+
+export type QuantityHistory = {
+  run_id: string
+  scenario_id: string
+  state: string
+  room_id: string
+  quantity: HistoryQuantity
+  /** null for the humidity: the URD gives it no limit. */
+  limits: HistoryLimits | null
+  /** First and last minute of the run's data; null when it has none. */
+  available: TimeSpan | null
+  /** The time frame served. */
+  from: string | null
+  to: string | null
+  bucket_minutes: number
+  points: HistoryPoint[]
+  /** Periods outside the limits, at full (one-minute) resolution. */
+  outside: HistoryPeriod[]
+  outside_minutes: number
+  minutes_with_data: number
+  /** On (device) and Open (window) intervals; a device the Room lacks is missing. */
+  states: Partial<Record<'ac' | 'vent' | 'purifier' | 'window', TimeSpan[]>>
+}

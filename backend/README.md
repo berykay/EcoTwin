@@ -100,9 +100,15 @@ curl localhost:8000/api/runs
   its CO2 is above 700 ppm. Readings older than 180 s (a silent Sensor) drive no
   rule or Alert. The 10 min rule counts from the reported change; after a restart
   the last changes and the open Alerts are read back from the tables.
-  Predictive control runs the same rules for now (no forecast-based decisions yet).
-  UR-CT-03 is read as "switch the AC On with a Comfort Band Setpoint", so it wins
-  over UR-CT-02 for a Classroom whose class starts within 30 min.
+  Predictive control (`app/twin/predictive.py`) adds acting in advance: the AC
+  starts at the latest suitable time before a class, from the warm-up time it
+  learned in the run (a fixed 30 min until the first warm-up); a Faculty Office is
+  pre-conditioned before its professor's usual arrival and from the professor's
+  Card Read Event; ventilation starts when the CO2 trend reaches 900 ppm within
+  10 min; the purifier starts already above 10 ug/m3. Rule-based control keeps to
+  the URD thresholds. In Rule-based control UR-CT-03 is read as "switch the AC On
+  with a Comfort Band Setpoint", so it wins over UR-CT-02 for a Classroom whose
+  class starts within 30 min.
   Every such interpretation of the URD is listed with its reason in
   [docs/contracts/control-interpretations.md](../docs/contracts/control-interpretations.md).
 - **CommandDispatcher:** stores each Command with its Recommendation (text and

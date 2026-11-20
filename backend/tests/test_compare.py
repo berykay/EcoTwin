@@ -6,7 +6,7 @@ the first hours of mock-w46 (Monday morning, classes from 09:00).
 """
 
 from __future__ import annotations
-
+import dataclasses
 import sys
 from pathlib import Path
 
@@ -101,9 +101,48 @@ def test_wrong_logs_are_refused(logs, tmp_path):
         evaluation.log_path(logs, "../secret")                                   # no path tricks
     broken = evaluation.log_path(tmp_path, "twin-cut")
     broken.parent.mkdir(parents=True)
-    text = evaluation.log_path(logs, "twin-short").read_text(encoding="utf-8")
+    text = evaluation.log_path(logs, "twin-short").read_text(encoding="utf-8").replace(
+        "# run_id: twin-short", "# run_id: twin-cut")
     broken.write_text(text[: text.rindex("\n", 0, len(text) - 1) + 30], encoding="utf-8")   # cut last line
     assert len(read(tmp_path, "twin-cut").rows) == 300 * len(SCENARIO.room_ids) - 1
+
+def test_logs_of_another_scenario_or_seed_are_not_compared(logs):
+    twin, baseline = read(logs, "twin-a"), read(logs, "base-a")
+    assert twin.seed == baseline.seed == SCENARIO.seed
+    with pytest.raises(evaluation.LogInvalid, match="scenarios"):
+        evaluation.compare(twin, dataclasses.replace(baseline, scenario_id="another-week"), {})
+    with pytest.raises(evaluation.LogInvalid, match="seeds"):
+        evaluation.compare(twin, dataclasses.replace(baseline, seed=SCENARIO.seed + 1), {})
+    with pytest.raises(evaluation.LogInvalid, match="twin run"):
+        evaluation.compare(dataclasses.replace(twin, run_type="baseline"), baseline, {})
+    with pytest.raises(evaluation.LogInvalid, match="twin run"):
+        evaluation.compare(twin, dataclasses.replace(baseline, run_type="twin"), {})
+
+
+def copy_log(logs, tmp_path, source, target, *replacements):
+    """A copy of a log under another name, with some text replaced (header lines, usually)."""
+    text = evaluation.log_path(logs, source).read_text(encoding="utf-8")
+    for old, new in replacements:
+        assert old in text
+        text = text.replace(old, new)
+    path = evaluation.log_path(tmp_path, target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_log_must_belong_to_the_run_it_is_read_for(logs, tmp_path):
+    copy_log(logs, tmp_path, "twin-a", "twin-copy")                    # header still says run twin-a
+    with pytest.raises(evaluation.LogInvalid, match="belongs to run 'twin-a'"):
+        read(tmp_path, "twin-copy")
+    copy_log(logs, tmp_path, "twin-a", "twin-noseed", (f"# seed: {SCENARIO.seed}\n", ""),
+             ("# run_id: twin-a", "# run_id: twin-noseed"))
+    with pytest.raises(evaluation.LogInvalid, match="seed"):
+        read(tmp_path, "twin-noseed")
+    copy_log(logs, tmp_path, "twin-a", "twin-badseed", (f"# seed: {SCENARIO.seed}", "# seed: abc"),
+             ("# run_id: twin-a", "# run_id: twin-badseed"))
+    with pytest.raises(evaluation.LogInvalid, match="not a number"):
+        read(tmp_path, "twin-badseed")
 
 
 class Store:
@@ -136,6 +175,26 @@ def test_compare_api(logs, monkeypatch):
     assert client.get("/api/runs/compare", params={"twin": "nobody", "baseline": "base-a"}).status_code == 404
     runs["twin-gone"] = {"run_type": "twin", "state": "finished"}                 # finished, but no log here
     assert client.get("/api/runs/compare", params={"twin": "twin-gone", "baseline": "base-a"}).status_code == 404
+
+def test_compare_api_refuses_logs_that_do_not_match(logs, tmp_path, monkeypatch):
+    for name in ("twin-a", "base-a"):                       # own data folder: the shared one stays as it is
+        copy_log(logs, tmp_path, name, name)
+    copy_log(logs, tmp_path, "twin-a", "twin-seed", (f"# seed: {SCENARIO.seed}", f"# seed: {SCENARIO.seed + 1}"),
+             ("# run_id: twin-a", "# run_id: twin-seed"))
+    copy_log(logs, tmp_path, "twin-a", "twin-week", ("# scenario_id: mock-w46", "# scenario_id: mock-w47"),
+             ("# run_id: twin-a", "# run_id: twin-week"))
+    copy_log(logs, tmp_path, "twin-a", "twin-copy")         # a copy of twin-a under another name
+    runs = {name: {"run_type": "twin", "state": "finished"} for name in ("twin-a", "twin-seed", "twin-week", "twin-copy")}
+    runs["base-a"] = {"run_type": "baseline", "state": "finished"}
+    monkeypatch.setattr(app.state, "twin", None, raising=False)
+    monkeypatch.setattr(app.state, "store", Store(runs), raising=False)
+    monkeypatch.setattr("app.main.SCENARIO_DATA_DIR", str(tmp_path))
+    client = TestClient(app)
+
+    assert client.get("/api/runs/compare", params={"twin": "twin-a", "baseline": "base-a"}).status_code == 200
+    for twin, reason in (("twin-seed", "seeds"), ("twin-week", "scenarios"), ("twin-copy", "belongs to run")):
+        answer = client.get("/api/runs/compare", params={"twin": twin, "baseline": "base-a"})
+        assert answer.status_code == 422 and reason in answer.json()["detail"], twin
 
 
 def test_a_run_keeps_the_limits_it_started_with():
