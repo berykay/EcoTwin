@@ -625,6 +625,7 @@ class TwinService:
             self.degraded, complete = True, False
 
         commands: list[tuple[str, dict]] = []
+        self.control.card_reads(buffer.rows["card_read_events"], run.inputs)
         if complete:
             if self.degraded:
                 log.info("twin: step %s complete, leaving the Degraded state", step)

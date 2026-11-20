@@ -149,6 +149,11 @@ export const en: Record<keyof typeof tr, string> = {
 
   'reason.occupied_comfort': 'Room occupied; temperature kept in the comfort band',
   'reason.class_precondition': 'Class within 30 min; preconditioning',
+  'reason.predictive_precondition': 'Computed preconditioning: air conditioner on at the latest time that reaches the setpoint by the class start',
+  'reason.class_setpoint': 'Class within 30 min; setpoint brought into the comfort band',
+  'reason.arrival_precondition': 'Preconditioning before the occupant’s usual arrival',
+  'reason.card_arrival': 'Occupant’s card read; air conditioner on before the office is occupied',
+  'reason.co2_forecast': 'CO₂ trend crosses 900 ppm within 10 min; ventilation started early',
   'reason.unoccupied_standby': 'Room empty; devices on standby',
   'reason.window_open_ac_off': 'Window open for 5 min; air conditioner switched off',
   'reason.co2_high': 'CO₂ above 900 ppm in an occupied room',
