@@ -54,6 +54,13 @@ class FakeStore:
         self.commands = []
         self.runs = {}
         self.statuses = []
+        self.paused = set()     
+
+    def set_paused(self, run_id, paused):
+        (self.paused.add if paused else self.paused.discard)(run_id)
+
+    def is_paused(self, run_id):
+        return run_id in self.paused
 
     def write_step(self, buffer, confirmed, confirmed_at):
         self.steps.append((buffer.step, {k: list(v) for k, v in buffer.rows.items()}, list(confirmed)))
@@ -66,6 +73,10 @@ class FakeStore:
 
     def apply_status(self, run_id, request_id, state, reason):
         self.statuses.append((run_id, state, reason))
+        if state == "paused":
+            self.paused.add(run_id)
+        elif state in ("running", "finished", "failed", "rejected"):
+            self.paused.discard(run_id)
         if run_id in self.runs:
             self.runs[run_id] = (self.runs[run_id][0], state)
             return state
