@@ -147,3 +147,10 @@ def test_alert_cursor_returns_raised_and_cleared_alerts_and_restart_restores_the
     assert again["active"] == []
     alerts, _ = store.restore_state(run_id)
     assert alerts == []                      # cleared, so nothing to restore
+
+def test_control_inputs_hold_the_office_assignment(run):
+    """Predictive control attributes a professor's Card Read Event to his or her office (UR-OC-05)."""
+    _, service = run
+    offices = service.active.inputs.offices
+    assert offices["p-64c8d4"] == "head-office" and offices["p-a9e679"] == "office-1"
+    assert len(offices) == 7

@@ -9,6 +9,8 @@ type RunScoped = { run_id: string; scenario_id: string | null; state: RunState |
 export const REASON_CODES = [
   'occupied_comfort', 'class_precondition', 'unoccupied_standby', 'window_open_ac_off',
   'co2_high', 'co2_low', 'pm25_high', 'pm25_near_limit', 'pm25_low',
+  // Predictive control
+  'predictive_precondition', 'class_setpoint', 'arrival_precondition', 'card_arrival', 'co2_forecast',
   'override', 'manual_schedule_on', 'manual_schedule_off',
 ] as const
 export type ReasonCode = (typeof REASON_CODES)[number]

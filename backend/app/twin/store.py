@@ -127,7 +127,8 @@ class TwinStore:
         return alerts, changes
 
     def control_inputs(self, scenario_id: str) -> ControlInputs:
-        """Settings, Timetable and weather the ControlManager reads (defaults where none are stored)."""
+        """Settings, Timetable, weather and Office Assignment the ControlManager reads (defaults
+        where none are stored)."""
         with self._session() as s:
             settings = s.get(Settings, 1)
             limits = {r.room_id: RoomLimits(r.comfort_min_c, r.comfort_max_c, r.co2_limit_ppm, r.pm25_limit_ugm3)
@@ -137,6 +138,7 @@ class TwinStore:
                 .order_by(TimetableEntry.starts_at)).scalars()]
             weather_rows = (s.execute(select(Scenario.weather_profile).where(Scenario.id == scenario_id))
                             .scalar() or {}).get("rows", [])
+            config = s.execute(select(Scenario.config).where(Scenario.id == scenario_id)).scalar() or {}
         weather = []
         for row in weather_rows:
             try:
@@ -144,7 +146,8 @@ class TwinStore:
             except (KeyError, TypeError, ValueError):
                 continue
         control = ControlSettings(settings.control_mode, settings.override_minutes, limits) if settings             else ControlSettings(rooms=limits)
-        return ControlInputs(control, timetable, sorted(weather))
+        offices = {str(p): str(r) for p, r in (config.get("office_assignment") or {}).items()}
+        return ControlInputs(control, timetable, sorted(weather), offices=offices)
 
     # -- settings (UR-CT-09, UR-CT-10, UR-RC-03)
 

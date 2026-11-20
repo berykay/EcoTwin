@@ -148,6 +148,11 @@ export const tr = {
 
   'reason.occupied_comfort': 'Oda dolu; sıcaklık konfor aralığında tutuluyor',
   'reason.class_precondition': 'Ders 30 dk içinde; ön koşullandırma',
+  'reason.predictive_precondition': 'Hesaplı ön koşullandırma: klima, oda ders başında ayar değerine ulaşacak en geç anda açıldı',
+  'reason.class_setpoint': 'Ders 30 dk içinde; klimanın ayar değeri konfor aralığına getirildi',
+  'reason.arrival_precondition': 'Ofis sahibinin olağan geliş saatinden önce ön koşullandırma',
+  'reason.card_arrival': 'Ofis sahibinin kartı okundu; oda dolmadan klima açıldı',
+  'reason.co2_forecast': 'CO₂ eğilimi 10 dk içinde 900 ppm’i aşıyor; havalandırma erken açıldı',
   'reason.unoccupied_standby': 'Oda boş; cihazlar beklemede',
   'reason.window_open_ac_off': 'Pencere 5 dk açık; klima kapatıldı',
   'reason.co2_high': 'Dolu odada CO₂ 900 ppm’in üstünde',
