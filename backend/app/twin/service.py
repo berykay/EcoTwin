@@ -420,6 +420,7 @@ class TwinService:
         self._following(run_id)
         request_id = f"r-{uuid.uuid4().hex[:12]}"
         self.paused = True
+        self._remember_paused(run_id, True)
         self.bus.publish(messages.CONTROL, messages.control_pause(request_id, run_id))
         return {"run_id": run_id, "request_id": request_id, "paused": True}
 
@@ -428,15 +429,23 @@ class TwinService:
         request_id = f"r-{uuid.uuid4().hex[:12]}"
         run.last_ack_wall = time.monotonic()       # the clock time-out counts from now
         self.paused = False
+        self._remember_paused(run_id, False)
         self.bus.publish(messages.CONTROL, messages.control_resume(request_id, run_id))
         return {"run_id": run_id, "request_id": request_id, "paused": False}
+
+    def _remember_paused(self, run_id: str, paused: bool) -> None:
+        """Keep the flag in the database so a restart of the backend still knows the run is held."""
+        try:
+            self.store.set_paused(run_id, paused)
+        except Exception:
+            log.exception("twin: could not save paused=%s of run %s", paused, run_id)
 
     def fast_forward(self, run_id: str, minutes: int) -> dict[str, Any]:
         """Skip the next ``minutes`` simulated minutes: the Simulator computes them at once with the
         schedule running the devices and publishes nothing; the twin goes on from the step after."""
         run = self._following(run_id)
         if self.paused:
-           raise RunConflict(f"run {run_id!r} is paused; resume it before fast-forwarding")
+            raise RunConflict(f"run {run_id!r} is paused; resume it before fast-forwarding")
         until_step = run.last_done + 1 + minutes
         request_id = f"r-{uuid.uuid4().hex[:12]}"
         self.fast_forward_until = until_step
@@ -508,9 +517,16 @@ class TwinService:
         self._load_inputs(self.active)
         self._restore(self.active)
         self.degraded = False
-        self.paused = False
+        self.paused = self._stored_paused(run_id)
         self.fast_forward_until = None
         log.info("twin: following run %s (scenario %s)", run_id, scenario_id)
+
+    def _stored_paused(self, run_id: str) -> bool:
+        try:
+            return bool(self.store.is_paused(run_id))
+        except Exception:
+            log.exception("twin: could not read the paused flag of run %s", run_id)
+            return False
 
     def _restore(self, run: ActiveRun) -> None:
         """After a restart in the middle of a run: the open Alerts and the last Operating State
