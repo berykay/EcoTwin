@@ -13,33 +13,40 @@ Both output folders are ignored by Git.
 
 | File | What |
 | --- | --- |
-| `sensor_noise.py` | Zero-mean, smooth sensor noise whose covariance follows the Room's previous state |
-| `add_noise.py` | Adds that noise to a simulator Evaluation Log |
+| `add_noise.py` | Adds sensor readings to a simulator Evaluation Log, using the simulator's own sensor model |
 | `comfort.py` | Comfort score (ASHRAE 55 PMV/PPD × CO₂ × PM2.5), kept for reporting later |
 | `tests/` | unittest suite |
 
-## Sensor noise
+## Sensor model
 
-For every Room the noise `e` on (T, RH, CO₂, PM2.5) is
+There is one sensor model, in `simulator/generators/sensors.py`; Twin Runs
+publish it live and `add_noise.py` applies it offline (e.g. for the ML
+training weeks of `ml/make_dataset.sh`). A reading is
 
 ```
-z_t = Φ z_(t−1) + √(I − Φ²) ε_t        ε_t ~ N(0, I), z_0 ~ N(0, I)
-e_t = D(s_(t−1)) C z_t
-reading_t = Q(true_t + e_t)            clip to range + round to resolution (SDD Table 11)
+reading = round(clip(true + offset + e_t))     range and resolution of SDD Table 11
 ```
 
-- Zero mean. At every step the covariance is `D(s) R D(s)`: `s` is the Room's
-  previous state, `R = C Cᵀ` the Room's noise correlation matrix (T–RH −0.5,
-  T–CO₂ 0.1) and `D(s)` the spreads.
-- Spread = `share_of_accuracy` (0.15) × datasheet accuracy at the reading
-  (e.g. CO₂ ±(50 ppm + 2.5 %)), multiplied by a factor for each active
-  context: occupied, window open, air conditioner on, ventilation on.
-- Φ = exp(−1 min / τ), τ = 5, 5, 3, 2 min: the noise is smooth, not white.
-- Given the physics, the noise is a Gaussian process with
-  `Cov(e_t, e_u) = L_t Φ^|t−u| L_uᵀ`, `L_t = D(s_(t−1)) C`.
+- `offset`: the sensor's calibration error, fixed for the run, within ±½ of the
+  datasheet accuracy at the true value.
+- `e_t`: each Room's own zero-mean Gaussian process over (T, RH, CO₂, PM2.5):
 
-Parameters per Room kind are at the top of `sensor_noise.py`; single Rooms can
-be overridden in `PER_ROOM`.
+  ```
+  z_t = Φ z_(t−1) + √(I − Φ²) ε_t        ε_t ~ N(0, I), z_0 ~ N(0, I)
+  e_t = D(s_(t−1)) C z_t
+  ```
+
+  At every step the covariance is `D(s) R D(s)`: `s` is the Room's previous
+  state, `R = C Cᵀ` its noise correlations (T–RH −0.5, T–CO₂ 0.1) and `D(s)` the
+  spreads: 0.15 × the datasheet accuracy at the reading, times a factor for
+  each context of the previous step (occupied, window open, AC on, ventilation
+  on). Φ = exp(−1 min / τ), τ = 5, 5, 3, 2 min. Given the physics, the noise is
+  a Gaussian process with `Cov(e_t, e_u) = D_t C Φ^|t−u| Cᵀ D_u`.
+
+Parameters per Room kind are at the top of `sensors.py` (`OFFICE_NOISE`,
+`CLASSROOM_NOISE`); single Rooms can be given their own in `PER_ROOM_NOISE`.
+`add_noise.py --seed` with the Scenario's seed gives the readings a Twin Run of
+that Scenario would publish.
 
 ## Use
 
@@ -51,7 +58,7 @@ python -m tools.run_baseline
 
 ```bash
 pip install -r requirements.txt
-python add_noise.py ../generated/evaluation-logs/base-w46.csv --seed 42
+python add_noise.py ../generated/evaluation-logs/base-w46.csv --seed 4319
 python -m unittest discover -s tests
 ```
 

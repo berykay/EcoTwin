@@ -6,8 +6,9 @@ The content follows the scenario generator of the browser prototype
 (prototype/index.html): professors arrive 08:15-09:45 and leave 16:30-18:20,
 most take a lunch break, some get short visits; classes follow a fixed
 timetable of 15 classes with 68-90 % attendance; windows are opened now and
-then; the weather is a synthetic Ankara week in November. The same seed always
-gives the same files.
+then; the weather is a synthetic Ankara week in November. Sensor malfunctions
+(faults.yaml) come from a Poisson process per sensor: a spike every few hours,
+a dropout about once a week. The same seed always gives the same files.
 """
 
 import math
@@ -191,6 +192,41 @@ def capacity(room):
     return 3
 
 
+# Sensor malfunctions: for every sensor, each type is a Poisson process (exponential
+# gaps between malfunctions, measured from the end of the previous one).
+FAULT_TYPES = {
+    # type:          (mean gap in hours, duration in minutes: lowest, highest)
+    "sensor_spike":   (6.0, (1, 3)),         # every few hours, a minute or three
+    "sensor_dropout": (7 * 24.0, (10, 180)), # about once a week, 10 min to 3 h
+}
+
+
+def poisson_faults(rng, fault_type, target, start, end):
+    """Malfunctions of one type for one sensor between start and end."""
+    mean_gap_h, (shortest, longest) = FAULT_TYPES[fault_type]
+    faults = []
+    t = start + timedelta(seconds=round(rng.expovariate(1 / mean_gap_h) * 3600))
+    while t < end:
+        stop = min(t + timedelta(minutes=rng.randint(shortest, longest)), end)
+        faults.append({"type": fault_type, "target": target, "start": t, "end": stop})
+        t = stop + timedelta(seconds=round(rng.expovariate(1 / mean_gap_h) * 3600))
+    return faults
+
+
+def build_faults(seed, rooms):
+    """Every malfunction of the run, sorted by start. Each sensor and type has its own
+    random stream, so the faults do not change the other Scenario files."""
+    end = START + timedelta(days=DAYS)
+    faults = []
+    for room in rooms:
+        for sensor in (f"{room}.th", f"{room}.aq"):
+            for fault_type in FAULT_TYPES:
+                rng = random.Random(f"{seed}:faults:{sensor}:{fault_type}")
+                faults.extend(poisson_faults(rng, fault_type, sensor, START, end))
+    faults.sort(key=lambda f: (f["start"], f["target"], f["type"]))
+    return [{**f, "start": f["start"].isoformat(), "end": f["end"].isoformat()} for f in faults]
+
+
 def write_csv(path, header, rows):
     lines = [MOCK_LINE, ",".join(header)] + [",".join(str(v) for v in row) for row in rows]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -236,7 +272,13 @@ def main(data_dir=DEFAULT_DATA_DIR, scenario_id=SCENARIO_ID, seed=SEED):
               ["time", "outdoor_temperature_c", "relative_humidity_pct", "outdoor_pm25_ugm3"], weather)
 
     write_csv(folder / "occupancy.csv", ["time", "room_id", "event", "role", "pseudonym", "count"], occupancy)
-    print(f"{folder}: config.yaml, timetable.csv, weather.csv, occupancy.csv ({len(occupancy)} events)")
+
+    faults = build_faults(seed, rooms)
+    (folder / "faults.yaml").write_text(
+        MOCK_LINE + "\n" + yaml.safe_dump({"faults": faults}, sort_keys=False, allow_unicode=True),
+        encoding="utf-8")
+    print(f"{folder}: config.yaml, timetable.csv, weather.csv, occupancy.csv ({len(occupancy)} events), "
+          f"faults.yaml ({len(faults)} faults)")
 
 
 if __name__ == "__main__":

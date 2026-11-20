@@ -26,6 +26,7 @@ from pathlib import Path
 
 from generators.evaluation_log import EvaluationLog, log_path
 from generators.sensors import RoomMeters, RoomSensors
+from models.faults import faults_of_room
 from messaging import messages, topics
 from messaging.lockstep import Lockstep, Timeouts, attach
 from messaging.messages import ActuatorReport, CardRead, MessageIds, RoomFrame, StepFrame
@@ -50,6 +51,13 @@ def true_values(state):
     """Quantities of a floor.RoomState as the sensors measure them."""
     return {"temperature_c": state.air_c, "relative_humidity_pct": state.relative_humidity_pct(),
             "co2_ppm": state.co2_ppm, "pm25_ugm3": state.pm25_ugm3}
+
+
+def sensor_context(result):
+    """What the sensor noise of a Room depends on, from a floor.StepResult."""
+    return {"occupied": result.headcount > 0, "window_open": result.window_open,
+            "ac_on": result.devices.ac_on,
+            "ventilation_on": result.devices.vent_on and result.energy_wh["vent"] is not None}
 
 
 def apply_command(devices, command):
@@ -182,7 +190,8 @@ def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=No
     last_command = {}
     lockstep = Lockstep(run_id, [a for room in rooms for a in actuator_ids(room)], timeouts)
     attach(bus, lockstep)
-    sensors = {room: RoomSensors(room, scenario.seed) for room in rooms}
+    sensors = {room: RoomSensors(room, scenario.seed, faults=faults_of_room(scenario.faults, room))
+               for room in rooms}
     meters = {room: RoomMeters(room, scenario.seed) for room in rooms}
     events = StepEvents(scenario)
     ids = MessageIds()
@@ -222,7 +231,7 @@ def twin_run(scenario, run_id, bus, speed_up, path, timeouts=Timeouts(), stop=No
                 at_start, changes = events.window(step, room)
                 frames.append(RoomFrame(
                     room_id=room,
-                    samples=sensors[room].read(true_values(result.state)),
+                    samples=sensors[room].read(true_values(result.state), sensor_context(result), at=simulated_at),
                     reports=_reports(room, result.devices, meters[room].read(result.energy_wh), last_command),
                     window_at_start=at_start,
                     window_changes=changes,

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import yaml
 
+from models.faults import SENSOR_FAULTS, Fault
 from scenarios import defaults as d
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -57,6 +58,7 @@ class Scenario:
     timetable: list              # dicts: classroom, class_start, class_end, enrolment
     weather: list                # WeatherRow, increasing time
     occupancy: list              # OccupancyEvent, non-decreasing time
+    faults: tuple = ()           # models.faults.Fault from the optional faults.yaml
 
     @property
     def steps(self):
@@ -95,6 +97,7 @@ def load_scenario(scenario_id, data_dir=DEFAULT_DATA_DIR):
         timetable=_read_timetable(folder / "timetable.csv", rooms),
         weather=_read_weather(folder / "weather.csv", config["start"], end),
         occupancy=_read_occupancy(folder / "occupancy.csv", rooms),
+        faults=_read_faults(folder / "faults.yaml", rooms),
     )
 
 
@@ -170,6 +173,42 @@ def _read_config(path, scenario_id):
         "room_capacity": need("room_capacity", lambda v: isinstance(v, dict), "a mapping"),
         "office_assignment": assignment,
     }
+
+
+def _read_faults(path, rooms):
+    """faults.yaml (optional): a list `faults` of {type, target, start, end}."""
+    if not path.is_file():
+        return ()
+    try:
+        content = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ScenarioError(f"{path}: not valid YAML: {exc}") from exc
+    entries = content.get("faults") if isinstance(content, dict) else None
+    if not isinstance(entries, list):
+        raise ScenarioError(f"{path}: expected a list under 'faults'")
+    sensors = {f"{room}.{kind}" for room in rooms for kind in ("th", "aq")}
+    faults = []
+    for number, entry in enumerate(entries, start=1):
+        where = f"{path}: fault {number}"
+        if not isinstance(entry, dict):
+            raise ScenarioError(f"{where}: expected a mapping")
+        if entry.get("type") not in SENSOR_FAULTS:
+            raise ScenarioError(f"{where}: type must be one of {', '.join(SENSOR_FAULTS)}, got {entry.get('type')!r}")
+        if entry.get("target") not in sensors:
+            raise ScenarioError(f"{where}: target must be a sensor id like office-1.aq, got {entry.get('target')!r}")
+        times = []
+        for key in ("start", "end"):
+            value = entry.get(key)
+            try:
+                times.append(value if isinstance(value, datetime) else _parse_time(str(value)))
+            except ValueError:
+                raise ScenarioError(f"{where}: invalid {key} {value!r}") from None
+            if times[-1].utcoffset() is None:
+                raise ScenarioError(f"{where}: {key} needs a time zone")
+        if times[1] <= times[0]:
+            raise ScenarioError(f"{where}: end must be after start")
+        faults.append(Fault(entry["type"], entry["target"], times[0], times[1]))
+    return tuple(faults)
 
 
 def _is_int(value):

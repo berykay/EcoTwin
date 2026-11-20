@@ -5,6 +5,9 @@
 [docs/contracts/simulator-v1.md](../docs/contracts/simulator-v1.md). Any other
 value exits with code 2.
 
+How the data is made (physics, sensors with noise and faults, Scenarios) is
+documented in [docs/simulator/](../docs/simulator/README.md).
+
 ## Full-floor simulator (SIM_MODE=v1)
 
 `runner.py` waits for run control on `ecotwin/v1/control` and runs one run at a
@@ -82,12 +85,25 @@ dehumidification by the air conditioner, faults.
 **Sensors.** A reading is `round(clip(true + offset + noise, range), resolution)`.
 The offset is the sensor's calibration error: fixed during a run, within half
 of the datasheet accuracy at the true value (SHT40 ±0.2 °C and ±1.8 %RH, SCD41
-±(50 ppm + 2.5 % or 3 %), SPS30 ±10 µg/m³ or ±10 %). The noise is small, white
-and zero-mean (σ 0.06 °C, 0.3 %RH, 8 ppm, 0.5 µg/m³). An energy meter has a
-gain error within ±0.5 %, keeps a register and reports the whole Wh it advanced
-in a step, so the steps add up to the true energy within 1 %. All random
-numbers come from the Scenario seed and the sensor id: the same Scenario gives
-the same readings.
+±(50 ppm + 2.5 % or 3 %), SPS30 ±10 µg/m³ or ±10 %). The noise is each Room's
+own zero-mean Gaussian process, smooth in time (AR(1), τ = 5, 5, 3, 2 min),
+whose covariance `D(s) R D(s)` follows the Room's previous state: spreads of
+0.15 × the accuracy at the reading, larger while the Room was occupied, the
+window open, the AC or the ventilation on; T–RH correlated −0.5. An energy
+meter has a gain error within ±0.5 %, keeps a register and reports the whole
+Wh it advanced in a step, so the steps add up to the true energy within 1 %.
+All random numbers come from the Scenario seed and the sensor id: the same
+Scenario gives the same readings. `data/generation/add_noise.py` applies the
+same model to an Evaluation Log offline (without faults).
+
+**Sensor faults** (`models/faults.py`) come from the Scenario's optional
+`faults.yaml`: during a `sensor_spike` the sensor reports impossible values
+(−40 °C, 0 %RH, 0 ppm, 1000 µg/m³), during a `sensor_dropout` it reports nothing
+and its samples are missing from IF-01. The mock generator draws them with a
+Poisson process per sensor and type (exponential gaps): a spike every 6 h on
+average lasting 1–3 min, a dropout about once a week lasting 10 min–3 h
+(`FAULT_TYPES` in `tools/make_mock_scenario.py`). The noise keeps running under
+a fault, so faults change no other reading.
 
 The simulator publishes one illustrative room's telemetry over MQTT. It is a
 deterministic product demo, not calibrated building physics or a machine-learning

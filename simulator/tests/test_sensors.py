@@ -1,7 +1,11 @@
+import math
 import random
+import statistics
 import unittest
 
-from generators.sensors import QUANTITIES, SPECS, EnergyMeter, RoomMeters, RoomSensors
+from generators.sensors import (CLASSROOM_NOISE, CONTEXTS, OFFICE_NOISE, QUANTITIES, QUIET, SPECS,
+                                EnergyMeter, RoomMeters, RoomNoise, RoomSensors, cholesky,
+                                correlation_matrix, noise_parameters, noise_spreads)
 
 TRUE = {"temperature_c": 21.37, "relative_humidity_pct": 41.22, "co2_ppm": 812.6, "pm25_ugm3": 7.31}
 
@@ -46,7 +50,8 @@ class SensorTests(unittest.TestCase):
             spec = SPECS[quantity]
             mean = sum(r[quantity] for r in readings) / len(readings)
             expected = TRUE[quantity] + sensors.offset_share[quantity] * spec.accuracy(TRUE[quantity])
-            self.assertAlmostEqual(mean, expected, delta=spec.noise_sd / 5 + 0.5 * 10 ** -spec.decimals)
+            spread = noise_spreads(sensors.noise.params, TRUE, QUIET)[QUANTITIES.index(quantity)]
+            self.assertAlmostEqual(mean, expected, delta=spread / 5 + 0.5 * 10 ** -spec.decimals)
 
     def test_same_seed_same_readings_whatever_the_room_order(self):
         def run(seed, rooms):
@@ -61,6 +66,75 @@ class SensorTests(unittest.TestCase):
                    for room in ("office-1", "office-2", "classroom-1") for q in QUANTITIES}
         self.assertEqual(len(set(offsets.values())), len(offsets))
         self.assertTrue(all(-0.5 <= v <= 0.5 for v in offsets.values()))
+
+
+class NoiseProcessTests(unittest.TestCase):
+    """The Room's Gaussian process: zero mean, covariance D(s) R D(s), AR(1) in time."""
+    STEPS = 100_000
+
+    def run_constant(self, context=QUIET, seed=1):
+        noise = RoomNoise(OFFICE_NOISE, random.Random(seed))
+        return [noise.next(TRUE, context) for _ in range(self.STEPS)]
+
+    def column(self, samples, i):
+        return [sample[i] for sample in samples]
+
+    def test_spreads_follow_the_datasheet_and_grow_with_context(self):
+        quiet = noise_spreads(OFFICE_NOISE, TRUE, QUIET)
+        self.assertAlmostEqual(quiet[0], 0.15 * 0.2)
+        self.assertAlmostEqual(quiet[2], 0.15 * (50 + 0.025 * TRUE["co2_ppm"]))
+        busy = noise_spreads(OFFICE_NOISE, TRUE, {**QUIET, "occupied": True, "window_open": True})
+        factors = [a * b for a, b in zip(OFFICE_NOISE.context_factors["occupied"],
+                                         OFFICE_NOISE.context_factors["window_open"])]
+        for b, q, f in zip(busy, quiet, factors):
+            self.assertAlmostEqual(b, q * f)
+
+    def test_parameters_and_correlations_are_valid(self):
+        self.assertIs(noise_parameters("classroom-1"), CLASSROOM_NOISE)
+        self.assertIs(noise_parameters("head-office"), OFFICE_NOISE)
+        for params in (OFFICE_NOISE, CLASSROOM_NOISE):
+            lower = cholesky(correlation_matrix(params))
+            product = [[sum(lower[i][k] * lower[j][k] for k in range(4)) for j in range(4)] for i in range(4)]
+            for row, expected in zip(product, correlation_matrix(params)):
+                for value, want in zip(row, expected):
+                    self.assertAlmostEqual(value, want)
+
+    def test_zero_mean_spread_and_correlation(self):
+        samples = self.run_constant()
+        spreads = noise_spreads(OFFICE_NOISE, TRUE, QUIET)
+        for i, spread in enumerate(spreads):
+            values = self.column(samples, i)
+            self.assertAlmostEqual(statistics.fmean(values) / spread, 0.0, delta=0.05)
+            self.assertAlmostEqual(statistics.pstdev(values) / spread, 1.0, delta=0.04)
+        t_rh = statistics.correlation(self.column(samples, 0), self.column(samples, 1))
+        self.assertAlmostEqual(t_rh, -0.5, delta=0.03)
+
+    def test_lag_one_correlation_is_phi(self):
+        samples = self.run_constant()
+        for i, tau in enumerate(OFFICE_NOISE.time_constant_min):
+            values = self.column(samples, i)
+            lag1 = statistics.correlation(values[:-1], values[1:])
+            self.assertAlmostEqual(lag1, math.exp(-1 / tau), delta=0.02, msg=QUANTITIES[i])
+
+    def test_spread_follows_the_previous_state(self):
+        noise = RoomNoise(OFFICE_NOISE, random.Random(2))
+        quiet, windy = [], []
+        for step in range(self.STEPS):
+            context = {**QUIET, "window_open": (step // 500) % 2 == 1}
+            value = noise.next(TRUE, context)[0]
+            previous_open = step > 0 and ((step - 1) // 500) % 2 == 1
+            (windy if previous_open else quiet).append(value)
+        ratio = statistics.pstdev(windy) / statistics.pstdev(quiet)
+        self.assertAlmostEqual(ratio, OFFICE_NOISE.context_factors["window_open"][0], delta=0.15)
+
+    def test_sensors_pass_the_context_to_the_noise(self):
+        quiet = RoomSensors("office-1", seed=8)
+        busy = RoomSensors("office-1", seed=8)
+        busy_context = dict.fromkeys(CONTEXTS, True)
+        quiet_reads = [dict((q, v) for _, q, v in quiet.read(TRUE)) for _ in range(3000)]
+        busy_reads = [dict((q, v) for _, q, v in busy.read(TRUE, busy_context)) for _ in range(3000)]
+        co2 = lambda reads: statistics.pstdev(r["co2_ppm"] for r in reads)
+        self.assertGreater(co2(busy_reads), 1.4 * co2(quiet_reads))
 
 
 class EnergyMeterTests(unittest.TestCase):
