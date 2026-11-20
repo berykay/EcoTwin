@@ -277,6 +277,24 @@ def test_predictive_control_switches_the_office_ac_on_at_the_professors_card_rea
             assert store.commands[0]["reason_code"] == "card_arrival"
 
 
+def test_a_stuck_sensor_and_an_actuator_left_on_raise_their_alerts():
+    # Occupied, and the readings never change: both Sensors of the Room are stuck after 30 min (UR-PM-08)
+    service, _, _ = make_service(FakeEstimator("occupied"))
+    ids = MessageIds()
+    for k in range(32):
+        feed(service, step_messages(k, ids, [room_frame(ac="on")]))
+    assert {("stuck", "classroom-1", "classroom-1.aq", None),
+            ("stuck", "classroom-1", "classroom-1.th", None)} <= set(service.alerts.active)
+    # Unoccupied, and the AC never follows its Standby Command: an anomaly after 20 min (UR-PM-07)
+    service, bus, _ = make_service(FakeEstimator("unoccupied"))
+    ids = MessageIds()
+    for k in range(22):
+        feed(service, step_messages(k, ids, [room_frame(ac="on", co2=600 + k % 3, temp=21.4 + 0.1 * (k % 2))]))
+    assert any(c["operating_state"] == "standby" for c in bus.commands())
+    assert ("anomaly", "classroom-1", None, "classroom-1.ac") in service.alerts.active
+    assert not any(k[0] == "stuck" for k in service.alerts.active)
+
+
 # ---------------------------------------------------------------- runs
 
 def test_start_run_publishes_control_after_activation():

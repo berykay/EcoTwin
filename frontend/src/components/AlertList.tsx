@@ -4,6 +4,12 @@ import { formatDateTime } from '../lib/format'
 import { roomNameById } from '../lib/rooms'
 import type { Alert } from '../types/dashboard'
 
+/** "Klima" for office-1.ac: the device of an anomaly Alert. */
+function deviceName(actuatorId: string) {
+  const kind = actuatorId.slice(actuatorId.lastIndexOf('.') + 1)
+  return ['ac', 'vent', 'purifier'].includes(kind) ? t(`chart.${kind}` as TextKey) : actuatorId
+}
+
 /** Alerts as the backend raised them; this list only shows them. */
 export function AlertList({ alerts, empty, showRoom = true }: { alerts: Alert[]; empty: string; showRoom?: boolean }) {
   if (alerts.length === 0) return <p className="muted">{empty}</p>
@@ -21,7 +27,9 @@ export function AlertList({ alerts, empty, showRoom = true }: { alerts: Alert[];
             </p>
             {/* The backend message is English; the shown text comes from the kind (UR-CN-08). */}
             <p className="alert-message" title={alert.message}>
-              {t(`alertText.${alert.kind}` as TextKey)}{alert.sensor_id && <span className="mono"> · {alert.sensor_id}</span>}
+              {t(`alertText.${alert.code}` as TextKey)}
+              {alert.actuator_id && <span> · {deviceName(alert.actuator_id)}</span>}
+              {alert.sensor_id && <span className="mono"> · {alert.sensor_id}</span>}
             </p>
             <p className="alert-time">
               {t('alert.raised', { time: formatDateTime(alert.raised_at) })}

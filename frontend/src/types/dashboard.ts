@@ -36,14 +36,19 @@ export type Recommendation = {
 
 export type RecommendationPage = RunScoped & { items: Recommendation[]; next: number }
 
-export type AlertKind = 'comfort' | 'co2' | 'pm25' | 'window' | 'sensor' | 'connection'
+export type AlertKind = 'comfort' | 'co2' | 'pm25' | 'window' | 'sensor' | 'anomaly' | 'connection'
+/** The kind, with a Sensor Alert told apart by its cause: silent (UR-DA-07) or stuck (UR-PM-08). */
+export type AlertCode = Exclude<AlertKind, 'sensor'> | 'sensor_silent' | 'sensor_stuck'
 
 export type Alert = {
   alert_id: number
   kind: AlertKind
+  code: AlertCode
   severity: 'warning' | 'critical'
   room_id: string | null
   sensor_id: string | null
+  /** The Actuator of an anomaly (UR-PM-07), e.g. office-1.ac. */
+  actuator_id: string | null
   message: string
   raised_at: string
   cleared_at: string | null

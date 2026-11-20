@@ -154,6 +154,7 @@ class ControlManager:
         self._ac_changed_at: dict[str, datetime] = {}
         self._window_since_seen: dict[str, Any] = {}   # window_changed_at the window timer started from
         self.held: dict[str, datetime] = {}      # AC actuator -> when its wanted change becomes allowed
+        self._intended: dict[str, bool] = {}     # Actuator -> EcoTwin itself wants it On (see intends_on)
         # Predictive control
         self.warmups = predictive.WarmupLearner()
         self.arrivals = predictive.ArrivalPattern()
@@ -269,6 +270,7 @@ class ControlManager:
             d = self._checks(d, inputs, now)
             if d is None:
                 continue
+            self._intended[d.actuator_id] = d.operating_state == "on" and d.source != "override"
             current = actuators.get(d.actuator_id)
             target = pending.get(d.actuator_id)
             effective = ((target.operating_state, target.setpoint_c) if target is not None
@@ -432,6 +434,12 @@ class ControlManager:
                 d = Decision(d.actuator_id, d.operating_state, clamped,
                              f"{d.reason} (Setpoint limited to {clamped:.1f} C)", d.reason_code, d.source)
         return d
+
+    def intends_on(self, actuator_id: str) -> bool:
+        """Whether the latest control cycle itself wanted the Actuator On: pre-conditioning or the
+        Manual baseline schedule, so an Unoccupied Room with it On is no anomaly (UR-PM-07). An
+        Occupant override that keeps it On does not count."""
+        return self._intended.get(actuator_id, False)
 
     def hold_until(self, actuator_id: str, now: datetime) -> datetime | None:
         """When the 10 min rule (UR-CN-06) next allows the AC's Operating State to change; None if now."""

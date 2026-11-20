@@ -110,7 +110,7 @@ class TwinStore:
     def restore_state(self, run_id: str) -> tuple[list[tuple], dict[str, tuple[str, datetime]]]:
         """Open Alerts and, per air conditioner, its newest state and last change (start of the step)."""
         with self._session() as s:
-            alerts = [(r.id, r.kind, r.room_id, r.sensor_id) for r in s.execute(
+            alerts = [(r.id, r.kind, r.room_id, r.sensor_id, r.actuator_id, r.message) for r in s.execute(
                 select(Alert).where(Alert.run_id == run_id, Alert.cleared_at.is_(None))).scalars()]
             rows = s.execute(text(
                 """SELECT actuator_id, state, simulated_at,
