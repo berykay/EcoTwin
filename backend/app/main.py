@@ -2,6 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -36,7 +37,7 @@ from app.twin.bus import MqttBus
 from app.twin.scenario import ScenarioNotFound
 from app.twin.service import OverrideRejected, ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
 from app.twin.store import TwinStore, UnknownRoom
-from app.twin.views import DashboardViews, NoRun, iso
+from app.twin.views import FLOOR_TZ, DashboardViews, NoRun, iso
 
 log = logging.getLogger(__name__)
 
@@ -290,6 +291,31 @@ def floor(request: Request, run_id: str | None = RunQuery):
 def room_history(request: Request, room_id: str, minutes: int = Query(default=60, ge=1, le=1440),
                  run_id: str | None = RunQuery):
     return _read(lambda: _views(request).room_history(room_id, minutes, run_id))
+
+
+HistoryQuantity = Literal["temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3"]
+
+
+def _floor_time(value: datetime | None) -> datetime | None:
+    """A Simulated Time from a query; one without an offset is the floor's local time."""
+    return value.replace(tzinfo=FLOOR_TZ) if value is not None and value.tzinfo is None else value
+
+
+@app.get("/api/rooms/{room_id}/history")
+def quantity_history(request: Request, room_id: str, quantity: HistoryQuantity,
+                     from_: datetime | None = Query(default=None, alias="from"), to: datetime | None = None,
+                     minutes: int | None = Query(default=None, ge=1, le=20160), run_id: str | None = RunQuery):
+    """One Room Quantity over a time frame with the periods outside the Comfort Band or the
+    air-quality limit (UR-UX-04, use case II; SDD Table 19). from/to default to the run's data;
+    minutes (instead of from) is the last that many minutes."""
+    frm, end = _floor_time(from_), _floor_time(to)
+    if frm is not None and minutes is not None:
+        raise HTTPException(status_code=422, detail="give either 'from' or 'minutes'")
+    if frm is not None and end is not None and frm >= end:
+        raise HTTPException(status_code=422, detail="'from' must be before 'to'")
+    store = _store(request)
+    return _read(lambda: _views(request).quantity_history(room_id, quantity, frm, end, run_id, store.run_limits,
+                                                          minutes))
 
 
 @app.get("/api/recommendations")

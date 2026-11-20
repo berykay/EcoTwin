@@ -8,12 +8,14 @@ their Recommendations. Times are Simulated Times.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.twin import history
 
 QUANTITIES = ("temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3")
 DEVICE_KINDS = {"ac": "ac", "ventilation": "vent", "purifier": "purifier"}
@@ -34,6 +36,10 @@ def _iso(value: datetime | None) -> str | None:
 
 
 iso = _iso
+
+
+def _iso_all(item: dict[str, Any]) -> dict[str, Any]:
+    return {k: _iso(v) if isinstance(v, datetime) else v for k, v in item.items()}
 
 
 class DashboardViews:
@@ -181,6 +187,72 @@ class DashboardViews:
                     i += 1
                 row["window_state"] = state
             return {**run, "room_id": room_id, "readings": ordered}
+
+    def quantity_history(self, room_id: str, quantity: str, frm: datetime | None, to: datetime | None,
+                         run_id: str | None, limits_of: Callable[[str], dict[str, Any]],
+                         minutes: int | None = None) -> dict[str, Any]:
+        """One Room Quantity over a time frame, with the periods outside its limits (UR-UX-04).
+
+        ``frm`` and ``to`` default to the first and last minute of the run's data;
+        ``minutes`` without ``frm`` is the last that many minutes up to ``to``.
+        ``limits_of(run_id)`` gives the per-room limits (the ones the run started with,
+        as on the comparison page).
+        """
+        with self._session() as s:
+            run = self.resolve_run(s, run_id)
+            rid = run["run_id"]
+            if s.execute(text("SELECT 1 FROM rooms WHERE id = :room"), {"room": room_id}).first() is None:
+                raise KeyError(room_id)
+            room_limits = limits_of(rid).get(room_id)
+            limits = history.limits_for(quantity, room_limits) if room_limits is not None else None
+            # First and last step through the (run_id, step) index; min/max(simulated_at) would scan.
+            ends = [s.execute(text(f"""SELECT simulated_at FROM telemetry WHERE run_id = :r
+                                         ORDER BY step {order} LIMIT 1"""), {"r": rid}).scalar()
+                    for order in ("ASC", "DESC")]
+            available = None if ends[0] is None else {"from": ends[0] - history.STEP, "to": ends[1]}
+            end = to or (available["to"] if available else None)
+            start = frm or (end - timedelta(minutes=minutes) if minutes and end else None)                 or (available["from"] if available else None)
+            body = {**run, "room_id": room_id, "quantity": quantity,
+                    "limits": limits.as_dict() if limits else None,
+                    "available": _iso_all(available) if available else None,
+                    "from": _iso(start), "to": _iso(end), "bucket_minutes": 1, "points": [], "outside": [],
+                    "outside_minutes": 0, "minutes_with_data": 0, "states": {}}
+            if start is None or end is None or end <= start:
+                return body
+            frame = {"r": rid, "room": room_id, "from": start, "to": end}
+            samples = [history.Sample(r.step, r.simulated_at, r.value) for r in s.execute(text(
+                """SELECT t.step, t.simulated_at, t.value FROM telemetry t
+                   WHERE t.run_id = :r AND t.quantity = :q AND t.valid
+                     AND t.sensor_id IN (SELECT id FROM sensors WHERE room_id = :room)
+                     AND t.simulated_at > :from AND t.simulated_at <= :to
+                   ORDER BY t.step"""), {**frame, "q": quantity})]
+            reports: dict[str, list[tuple[int, datetime, str]]] = {}
+            for r in s.execute(text("SELECT kind FROM actuators WHERE room_id = :room ORDER BY kind"), {"room": room_id}):
+                reports[DEVICE_KINDS[r.kind]] = []
+            for r in s.execute(text(
+                    """SELECT a.kind, st.step, st.simulated_at, st.state FROM actuator_states st
+                       JOIN actuators a ON a.id = st.actuator_id
+                       WHERE st.run_id = :r AND a.room_id = :room AND st.state = 'on'
+                         AND st.simulated_at > :from AND st.simulated_at <= :to
+                       ORDER BY a.kind, st.step"""), frame):          # On reports only: the gaps are Standby
+                reports[DEVICE_KINDS[r.kind]].append((r.step, r.simulated_at, r.state))
+            changes = [(r.simulated_at, r.state) for r in s.execute(text(
+                """SELECT simulated_at, state FROM window_states WHERE run_id = :r AND room_id = :room
+                   AND simulated_at <= :to ORDER BY simulated_at"""), frame)]
+        last = min(end, available["to"]) if available else end
+        periods = history.outside_periods(samples, limits)
+        bucket = history.bucket_minutes((end - start).total_seconds() / 60)
+        states = {kind: history.on_intervals(rows) for kind, rows in reports.items()}
+        states["window"] = history.window_intervals(changes, start, last)
+        body.update({
+            "bucket_minutes": bucket,
+            "points": [{**p, "simulated_at": _iso(p["simulated_at"])} for p in history.thin(samples, start, bucket)],
+            "outside": [{**p, "from": _iso(p["from"]), "to": _iso(p["to"])} for p in periods],
+            "outside_minutes": sum(p["minutes"] for p in periods),
+            "minutes_with_data": len(samples),
+            "states": {kind: [_iso_all(i) for i in items] for kind, items in states.items()},
+        })
+        return body
 
     # ---------------------------------------------------------------- recommendations and energy
 
