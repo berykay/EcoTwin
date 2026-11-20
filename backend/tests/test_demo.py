@@ -114,6 +114,11 @@ def test_publish_requires_connection_and_qos_acknowledgement():
         service.publish_ventilation(False)
 
 
+def sign_in(client, username, password):
+    token = client.post("/api/session", json={"username": username, "password": password}).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
 def test_ventilation_api_is_strict_and_maps_broker_failure(monkeypatch):
     class Service:
         def start(self):
@@ -127,7 +132,36 @@ def test_ventilation_api_is_strict_and_maps_broker_failure(monkeypatch):
 
     monkeypatch.setattr("app.main.DemoService", Service)
     with TestClient(app) as client:
-        invalid = client.post("/api/demo/ventilation", json={"enabled": "true"})
-        unavailable = client.post("/api/demo/ventilation", json={"enabled": True})
+        operator = sign_in(client, "operator", "123")
+        invalid = client.post("/api/demo/ventilation", json={"enabled": "true"}, headers=operator)
+        unavailable = client.post("/api/demo/ventilation", json={"enabled": True}, headers=operator)
     assert invalid.status_code == 422
     assert unavailable.status_code == 503
+
+
+def test_ventilation_api_needs_an_operator_session(monkeypatch):
+    published = []
+
+    class Service:
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def publish_ventilation(self, enabled):
+            published.append(enabled)
+            return "command-1"
+
+    monkeypatch.setattr("app.main.DemoService", Service)
+    url, body = "/api/demo/ventilation", {"enabled": True}
+    with TestClient(app) as client:
+        assert client.post(url, json=body).status_code == 401                          # no token
+        assert client.post(url, json=body, headers={"Authorization": "Bearer nope"}).status_code == 401
+        occupant = sign_in(client, "office-1", "oda 1")
+        assert client.post(url, json=body, headers=occupant).status_code == 403        # wrong role
+        assert published == []                                                          # nothing was published
+
+        operator = client.post(url, json=body, headers=sign_in(client, "operator", "123"))
+    assert operator.status_code == 202 and operator.json()["enabled"] is True
+    assert published == [True]

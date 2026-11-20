@@ -125,6 +125,8 @@ export type OverrideItem = {
   starts_at: string
   ends_at: string
   state: OverrideState
+  ended_by: string | null
+  ended_at: string | null
   command_id: string | null
   /** While the 10 min rule (UR-CN-06) holds the change. */
   held_until: string | null
