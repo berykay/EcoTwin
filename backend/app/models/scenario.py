@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, ForeignKey, Index, Integer, String, Text, false
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -64,6 +64,8 @@ class Run(Base):
     ``id`` is the ``run_id`` EcoTwin chooses and every message carries. ``seed``
     is copied from the scenario so an imported Evaluation Log (IF-12) can be
     checked against the run record. ``state`` follows the IF-06 status.
+    ``paused`` is true while the Simulator holds the run between two steps
+    (IF-06 pause); it is kept here so a restart of the backend does not forget it.
     """
 
     __tablename__ = "runs"
@@ -79,6 +81,7 @@ class Run(Base):
     mode: Mapped[str] = mapped_column(Text, nullable=False)
     state: Mapped[str] = mapped_column(Text, nullable=False, default="requested")
     speed_up: Mapped[int] = mapped_column(Integer, nullable=False)
+    paused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     settings_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     requested_at: Mapped[datetime] = mapped_column(nullable=False)
     started_at: Mapped[datetime | None] = mapped_column()
