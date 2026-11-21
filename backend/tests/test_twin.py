@@ -295,6 +295,20 @@ def test_a_stuck_sensor_and_an_actuator_left_on_raise_their_alerts():
     assert not any(k[0] == "stuck" for k in service.alerts.active)
 
 
+def test_a_sensor_with_an_impossible_reading_is_not_trusted_for_its_other_quantities():
+    # A spike sends -40 C with 0 %RH: 0 %RH alone would pass the plausible range (UR-DA-06).
+    service, _, store = make_service(FakeEstimator("occupied"))
+    feed(service, step_messages(0, MessageIds(), [room_frame(temp=-40.0)]))
+    rows = {(r["sensor_id"], r["quantity"]): r for r in store.steps[-1][1]["telemetry"]}
+    assert rows[("classroom-1.th", "temperature_c")]["valid"] is False
+    rh = rows[("classroom-1.th", "relative_humidity_pct")]
+    assert rh["valid"] is False and "another quantity" in rh["rejected_reason"]
+    assert rows[("classroom-1.aq", "co2_ppm")]["valid"] is True
+    quantities = service.acquisition.rooms["classroom-1"].quantities
+    assert "temperature_c" not in quantities and "relative_humidity_pct" not in quantities
+    assert quantities["co2_ppm"] == 600
+
+
 # ---------------------------------------------------------------- runs
 
 def test_start_run_publishes_control_after_activation():

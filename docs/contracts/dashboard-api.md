@@ -54,7 +54,7 @@ Son `minutes` simüle dakika (1–1440), adım başına bir satır, eskiden yeni
       "vent_state": "on", "purifier_state": "standby", "headcount": null } ] }
 ```
 
-Geçersiz ölçümler (Plausible Range dışı, UR-DA-06) gösterilmez, o alan `null` olur. Oda sayfasının canlı grafiği bu ucu okur; sınır dışı dönemleri işaretleyen geçmiş görünümü aşağıdaki uçtur.
+Geçersiz ölçümler (Plausible Range dışı, UR-DA-06; ya da aynı adımda saçma değer gönderen sensörün diğer ölçümleri) gösterilmez, o alan `null` olur. Oda sayfasının canlı grafiği bu ucu okur; sınır dışı dönemleri işaretleyen geçmiş görünümü aşağıdaki uçtur.
 
 ### `GET /api/rooms/{room_id}/history?quantity=&from=&to=&minutes=&run_id=` — ölçüm geçmişi ve sınır dışı dönemler
 
@@ -151,13 +151,13 @@ Simüle gün, oda ve cihaz başına Wh (UR-UX-05). Bir adım, başladığı gün
 | `pm25` | `pm25` | Dolu odada PM2.5 > 35 µg/m³, 10 dk (UR-AL-03) |
 | `window` | `window` | Pencere açık ve klima çalışıyor, 60 sn (UR-WN-02) |
 | `sensor` | `sensor_silent` | Bir sensörden 180 sn ölçüm yok (UR-DA-07); `sensor_id` dolu |
-| `sensor` | `sensor_stuck` | Dolu odada bir ölçüm 30 dk hiç değişmedi (UR-PM-08); `sensor_id` o ölçümün sensörü |
+| `sensor` | `sensor_stuck` | Dolu odada bir sensörün bütün ölçümleri 30 dk hiç değişmedi (UR-PM-08); `sensor_id` o sensör |
 | `anomaly` | `anomaly` | Boş odada bir cihaz 20 dk "açık" bildiriyor ve bunu EcoTwin istemedi (UR-PM-07); `actuator_id` dolu |
 | `connection` | `connection` | EcoTwin Degraded (simülatörle bağlantı yok); `room_id` boş, `severity: critical` |
 
 - URD sessiz sensöre de takılı sensöre de "Sensor Alert" der; ikisi de `kind: sensor` olarak saklanır. Arayüz metni `code`'dan üretir (UR-CN-08). `message` İngilizcedir.
 - `anomaly`: ön koşullandırma ve manuel modun mesai takvimi gibi EcoTwin'in kendisinin açık tuttuğu cihazlar sayılmaz. Kullanıcı müdahalesinin boş odada açık bıraktığı ya da "bekleme" komutuna uymayan cihaz sayılır (`control-interpretations.md`, madde 14).
-- `sensor_stuck`: süre yalnız oda doluyken ve sensör ölçüm gönderirken sayılır; oda boşalınca ya da değer değişince baştan başlar (madde 15).
+- `sensor_stuck`: süre yalnız oda doluyken ve sensör ölçüm gönderirken sayılır; oda boşalınca ya da sensörün bir değeri değişince baştan başlar (madde 15).
 
 ### Giriş ve roller (UR-CN-05)
 

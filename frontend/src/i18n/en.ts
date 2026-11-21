@@ -187,7 +187,7 @@ export const en: Record<keyof typeof tr, string> = {
   'alertText.pm25': 'PM2.5 above 35 µg/m³ in an occupied room, 10 min (UR-AL-03)',
   'alertText.window': 'Air conditioner running with the window open, 60 s (UR-WN-02)',
   'alertText.sensor_silent': 'No reading from a sensor for 180 s (UR-DA-07)',
-  'alertText.sensor_stuck': 'A reading unchanged for 30 min in an occupied room; the sensor may be stuck (UR-PM-08)',
+  'alertText.sensor_stuck': 'Readings of a sensor unchanged for 30 min in an occupied room; it may be stuck (UR-PM-08)',
   'alertText.anomaly': 'Device on for 20 min in an empty room (UR-PM-07)',
   'alertText.connection': 'No connection to the simulator (UR-CN-07)',
   'severity.warning': 'warning',
