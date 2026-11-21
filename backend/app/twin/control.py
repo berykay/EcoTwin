@@ -27,8 +27,9 @@ Manual baseline (Table 5): weekdays 08:00-18:00 every Actuator On, AC at 22 C.
 Predictive control (Table 5) = the rules above, plus acting in advance (app.twin.predictive;
 docs/contracts/control-interpretations.md, items 10-13):
 - AC: switched On at the latest suitable time before a class, from the learned time to the
-  Setpoint (use case VI), instead of a fixed 30 min; in a Faculty Office before the usual
-  arrival of its professor and from the professor's Card Read Event until the office is Occupied;
+  Setpoint (use case VI), instead of a fixed 30 min, so that the air is at the Setpoint 10 min
+  before the class, when the students come in; in a Faculty Office before the usual arrival of
+  its professor and from the professor's Card Read Event until the office is Occupied;
 - ventilation: On when the CO2 trend reaches 900 ppm within 10 min (use case IX);
 - air purifier: already On above 10 ug/m3 in an Occupied Room, because of the sensor's accuracy.
 """
@@ -57,7 +58,9 @@ PM25_PURIFIER_ON, PM25_PURIFIER_OFF = 15.0, 10.0        # UR-CT-06, UR-CT-07
 # value above the 15 ug/m3 that UR-PF-04 judges. In Predictive control the purifier of an Occupied
 # Room therefore starts at 10 (docs/contracts/control-interpretations.md, item 11).
 PM25_PURIFIER_EARLY = 10.0
-ARRIVAL_HOLD = timedelta(minutes=60)       # Predictive: how long an expected arrival keeps the AC On
+ARRIVAL_HOLD = timedelta(minutes=60)       # Predictive: how long a professor's Card Read keeps the AC On
+USUAL_ARRIVAL_GRACE = timedelta(minutes=20)  # Predictive: pre-conditioning for the usual arrival ends this late
+CLASS_EARLY = timedelta(minutes=10)        # Predictive: students come in before the Class Start Time
 CO2_FORECAST_AHEAD = timedelta(minutes=10)  # Predictive: the CO2 trend horizon (use case IX)
 LOW_HOLD = timedelta(minutes=10)                        # UR-CT-05, UR-CT-07
 MANUAL_HOURS = (8, 18)                                  # Manual baseline, SDD Table 5
@@ -397,14 +400,15 @@ class ControlManager:
             del self._latch[room_id]
 
         if room_id.startswith("classroom"):
-            start = inputs.next_class(room_id, now, predictive.MAX_LEAD)
+            # The air should be at the Setpoint when the students come in, 10 min before the class.
+            start = inputs.next_class(room_id, now, predictive.MAX_LEAD + CLASS_EARLY)
             lead = self.warmups.lead_time(room_id, air, setpoint) if start is not None else None
-            if start is None or lead is None or now < start - lead:
+            if start is None or lead is None or now < start - CLASS_EARLY - lead:
                 return None
             # Times are written on the floor's clock (the Timetable comes back from the tables in UTC).
-            reason = (f"Class at {start.astimezone(now.tzinfo):%H:%M}: AC on "
-                      f"{self._lead_text(room_id, air, setpoint, lead)} "
-                      f"to reach {setpoint:.1f} C")
+            local = start.astimezone(now.tzinfo)
+            reason = (f"Class at {local:%H:%M}: AC on {self._lead_text(room_id, air, setpoint, lead)} "
+                      f"to reach {setpoint:.1f} C by {local - CLASS_EARLY:%H:%M}")
             self._latch[room_id] = (start, now, "predictive_precondition", reason)
             return "predictive_precondition", reason
 
@@ -417,11 +421,12 @@ class ControlManager:
             return None
         usual = self.arrivals.usual(room_id, now)
         lead = self.warmups.lead_time(room_id, air, setpoint) if usual is not None else None
-        if usual is None or lead is None or not usual - lead <= now < usual + ARRIVAL_HOLD:
+        if usual is None or lead is None or not usual - lead <= now < usual + USUAL_ARRIVAL_GRACE:
             return None
         reason = (f"Usual arrival at {usual:%H:%M}: AC on {self._lead_text(room_id, air, setpoint, lead)} "
                   f"to reach {setpoint:.1f} C")
-        self._latch[room_id] = (usual + ARRIVAL_HOLD, now, "arrival_precondition", reason)
+        # Not coming by 20 min after the usual time: Standby; a Card Read Event switches it on again.
+        self._latch[room_id] = (usual + USUAL_ARRIVAL_GRACE, now, "arrival_precondition", reason)
         return "arrival_precondition", reason
 
     def _lead_text(self, room_id: str, air: float | None, setpoint: float, lead: timedelta) -> str:
