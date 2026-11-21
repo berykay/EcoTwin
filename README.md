@@ -1,6 +1,27 @@
 # EcoTwin
 
-TOBB ETÜ Bilgisayar Mühendisliği katı için dijital ikiz ders projesi. Şu an proje iskeleti ve uçtan uca çalışan **tek odalı demo** (Derslik 1) var. Gereksinimler User Requirements Document'tadır (URD).
+TOBB ETÜ Bilgisayar Mühendisliği katının dijital ikizi (Digital Twin Systems dersi projesi). Amaç enerji tasarrufu, ısıl konfor ve iç hava kalitesini birlikte sağlamak. Gerçek bir kat yok: **Simülatör** fiziksel katın yerine geçer ve EcoTwin'den ayrı bir sistemdir; ikisi yalnız MQTT ile konuşur. Gereksinimler User Requirements Document'ta (URD), tasarım System Design Document'tadır (SDD).
+
+Kat: bölüm başkanı odası, 6 öğretim üyesi ofisi, 2 derslik. Her odada klima (ısıtma ve soğutma yalnız klimayla) ve hava temizleyici, dersliklerde ayrıca havalandırma ünitesi; her odada sıcaklık/nem ve CO₂/PM2.5 sensörü, pencere kontağı; bina girişinde kart okuyucu.
+
+## Durum
+
+- **Simülatör:** 9 odanın fiziği (iki düğümlü ısıl model, CO₂, PM2.5, nem, klima gücü), senaryodan oynatılan insanlar, pencereler ve kart okumaları, gerçek sensörlerin doğruluk ve çözünürlüğüyle ölçümler (kalibrasyon sapması ve odaya özgü zamanda bağıntılı gürültü), sensör arızaları (`faults.yaml`: anlık saçma değer ve sensör kopması), cevap anahtarı olarak Evaluation Log. İkiz koşusu EcoTwin'le adım adım (lockstep), baseline koşusu sabit mesai takvimiyle çalışır; duraklatma ve ileri sarma vardır.
+- **EcoTwin (backend):** mesajları doğrular ve saklar, her adımı onaylar, doluluğu tahmin eder, üç kontrol modundan biriyle komut üretir (her komutun gerekçesiyle), oda kullanıcısının süreli müdahalesini uygular, alarmları açar ve kapatır, ikiz ile baseline koşusunu karşılaştırır.
+- **Arayüz:** canlı kat planı, oda ayrıntısı, geçmiş, enerji, karşılaştırma raporu, alarmlar, ayarlar, koşu yönetimi; Türkçe ve İngilizce.
+
+Son ölçüm (mock-w46 senaryosu, bir simüle hafta, aynı baseline koşusuna karşı):
+
+| | Baseline | Kural tabanlı | Öngörülü |
+| --- | --- | --- | --- |
+| Enerji | 240,5 kWh | 75,8 kWh (%68,5 tasarruf) | 91,9 kWh (%61,8 tasarruf) |
+| Ofis konforu | %100 | %66–81 | %90–96 |
+| Ders başında oda bantta (UR-PF-06) | 15/15 | 15/15 | 15/15 |
+
+Bilinen açıklar:
+- Doluluk modeli (`ml/artifacts/`) Git dışıdır; imaj modelsiz kurulursa backend yedek kuralla çalışır (derslik ders saatinde, diğer odalar CO₂ 700 ppm'in üstünde dolu sayılır). Bu durumda bölüm başkanı odasında tek kişi algılanmaz.
+- 30 dakikalık sıcaklık ve CO₂ tahmini (UR-PM-04…06, Could) yok. "Ya-olursa" tahmini yalnız Derslik 1 içindir.
+- Simülatörde URD'deki arıza türlerinden yalnız sensör arızaları var (anlık saçma değer, kopma); klima arızası, mesaj kaybı gibi türler yok.
 
 ## Çalıştırma
 
@@ -15,73 +36,121 @@ docker compose up --build -d --wait
 | http://localhost:5173 | Arayüz |
 | http://localhost:8000/docs | API belgesi |
 
-`docker compose down` veriyi silmez. `down -v` veritabanını siler. Yerel DB: `localhost:5433`, `ecotwin` / `ecotwin_local`. Ayrıntı: [docs/DEMO.md](docs/DEMO.md), [docs/SETUP.md](docs/SETUP.md).
+| Servis | Görevi |
+| --- | --- |
+| `database` | PostgreSQL 17 (`localhost:5433`, `ecotwin` / `ecotwin_local`); backend açılışta migration'ları uygular |
+| `broker` | Mosquitto MQTT (`localhost:1883`) |
+| `backend` | EcoTwin: FastAPI, koşuları izler ve yönetir |
+| `frontend` | React arayüzü |
+| `simulator` | Tam kat simülatörü (`SIM_MODE=v1`); koşu başlatılınca çalışır |
+| `demo-simulator` | Eski tek odalı demo (`SIM_MODE=demo`, `/api/demo/*`) |
+
+Koşu başlatmak için arayüzde **Demo / Değerlendirme** sayfasına Operatör olarak girin ve senaryo (`mock-w46`), koşu türü (ikiz ya da baseline) ve hızı seçin; ya da `POST /api/runs`. Kontrol modu **Ayarlar** sayfasından seçilir. Demo şifreleri: Operatör `123`, ofisler `oda 1` … `oda 6`, bölüm başkanı `başkan`, derslikler `derslik 1`, `derslik 2`; izleyici şifresiz.
+
+Doluluk modeliyle çalıştırmak için imajı kurmadan önce modeli üretin (`ml/README.md`): `bash ml/make_dataset.sh 12` ve `python -m ml.training.train` → `ml/artifacts/`.
+
+`docker compose down` veriyi silmez, `down -v` veritabanını siler. Ayrıntı: [docs/SETUP.md](docs/SETUP.md), [docs/DEMO.md](docs/DEMO.md).
 
 > Yalnız yerel kullanım içindir: portlar `127.0.0.1`'e açık, MQTT anonim, DB parolası örnek. İnternete açmayın; `.env` dosyasını Git'e eklemeyin.
+
+## Testler
+
+| Bölüm | Komut |
+| --- | --- |
+| Backend | `backend` içinde (venv, `requirements-test.txt`) `python -m pytest -q`; veritabanı testleri `docker compose` veritabanını kullanır, yoksa atlanır |
+| Simülatör | `simulator` içinde `python -m unittest discover -s tests` (Python 3.10 uyumlu) |
+| Veri üretimi | `data/generation` içinde `python -m unittest discover -s tests` |
+| ML | depo kökünden `python -m unittest discover -s ml/tests -t .` |
+| Arayüz | `frontend` içinde `npm run build` ve `npm run lint` |
+| Uçtan uca demo | `python scripts/verify_demo.py` |
 
 ## Teknolojiler
 
 | Katman | Teknoloji |
 | --- | --- |
-| Arayüz | React 19, TypeScript, Vite (ek kütüphane yok; grafikler SVG) |
-| Backend | Python, FastAPI, pydantic |
+| Arayüz | React 19, TypeScript, Vite (grafikler SVG, ek grafik kütüphanesi yok) |
+| Backend | Python 3.11, FastAPI, pydantic, SQLAlchemy, Alembic |
 | Veritabanı | PostgreSQL 17 |
-| Mesajlaşma | MQTT (Eclipse Mosquitto) |
-| Simülatör | Python, paho-mqtt |
+| Mesajlaşma | MQTT 3.1.1 (Eclipse Mosquitto), paho-mqtt |
+| Simülatör | Python (3.10 uyumlu), PyYAML |
+| Doluluk tahmini | XGBoost, pandas |
 | Çalıştırma | Docker Compose; tamamı yerel ve ücretsiz |
 
 ## Akış
 
 ```
-Simülatör ──MQTT──▶ Backend ──▶ PostgreSQL
-   ▲                   │
-   └──MQTT komut───────┤◀── REST ── Arayüz
+Simülatör ──ölçümler, cihaz durumları, olaylar, clock (MQTT)──▶ Backend ──▶ PostgreSQL
+    ▲                                                            │             │
+    └────────────────── komutlar, ack (MQTT) ────────────────────┘             └──REST──▶ Arayüz
 ```
 
-Simülatör "gerçek kat"ın yerine geçer. Backend dijital ikizdir: ölçümleri saklar, komut gönderir, kendi modeliyle tahmin yapar.
+Her simüle dakika: simülatör ölçümleri ve adımın son mesajı `clock`'u yayınlar ve bekler; backend bütün mesajlar gelince veriyi yazar, doluluğu tahmin eder, kontrol kararını verir, komutları gönderir ve adımı onaylar (`clock/ack`); simülatör komutları bir sonraki dakikanın başında uygular. Bağlantı koparsa cihazlar son durumda kalır ve koşu sürer. Mesajlar JSON'dur; topic'ler ve alanlar [docs/contracts/simulator-v1.md](docs/contracts/simulator-v1.md)'de. Gerçek kişi sayısı ve gerçek değerler yalnız Evaluation Log'a (`data/generated/evaluation-logs/`) yazılır; EcoTwin onları koşu sırasında görmez, karşılaştırma koşu sonunda oradan yapılır.
+
+## Kontrol modları
+
+| Mod | Davranış |
+| --- | --- |
+| Manuel | Hafta içi 08:00–18:00 bütün cihazlar açık, klima 22 °C; doluluğa bakmaz (bugünkü alışkanlık) |
+| Kural tabanlı | URD kuralları: oda doluyken konfor bandı, boşalınca 120 sn içinde bekleme, derse 30 dk kala ön ısıtma, CO₂ 900/700 ppm, PM2.5 15/10 µg/m³, açık pencerede klima kapanır |
+| Öngörülü | Kural tabanlı + önceden davranma: öğrenilen ısınma süresiyle en geç uygun anda ön ısıtma, ofiste kart okuması ve olağan geliş saatiyle ön ısıtma, CO₂ eğilimiyle erken havalandırma, temizleyici 10 µg/m³'te |
+
+Her modda kullanıcı müdahalesi önce gelir, klima ayar değeri 18–26 °C'ye sınırlanır ve klima 10 dakikadan sık açılıp kapanmaz. URD'nin açık bıraktığı yerlerdeki kararlar gerekçeleriyle [docs/contracts/control-interpretations.md](docs/contracts/control-interpretations.md)'dedir.
 
 ## Dosya yapısı
 
 | Klasör | İçerik |
 | --- | --- |
-| `frontend/src/pages/` | Her ekran bir sayfa |
-| `frontend/src/components/` | Plan, grafik, panel bileşenleri |
-| `frontend/src/app/` | Kabuk, yönlendirme, tema, rol |
-| `frontend/src/config/` | Kat yerleşimi, URD limitleri |
-| `backend/app/` | API (`main.py`), şemalar, servisler (`twin_model.py`) |
-| `backend/migrations/` | SQL tablo tanımları |
-| `simulator/` | Oda modeli (`models/room.py`), parametreler, MQTT döngüsü |
-| `docs/contracts/` | API ve MQTT sözleşmeleri |
-| `data/`, `ml/` | Örnek veri ve ML çalışma alanı (henüz boş) |
-| `scripts/verify_demo.py` | Uçtan uca doğrulama |
+| `simulator/` | Tam kat simülatörü: `models/` (fizik, cihazlar, kat, arızalar), `generators/` (sensörler, Evaluation Log), `scenarios/` (senaryo okuyucu, oda ve cihaz değerleri), `messaging/` (MQTT, lockstep, koşu kontrolü), `tools/` |
+| `backend/app/twin/` | Dijital ikiz: veri alımı, kontrol (`control.py`, `predictive.py`), alarmlar, karşılaştırma, geçmiş, panel sorguları, servis |
+| `backend/app/` | API (`main.py`), giriş ve roller, şemalar, doluluk tahmini servisi, veritabanı modelleri |
+| `backend/alembic/` | Veritabanı şeması (migration'lar) |
+| `frontend/src/` | Sayfalar, bileşenler, servisler, Türkçe ve İngilizce metinler |
+| `ml/` | Doluluk tahmini (XGBoost): özellikler, eğitim, URD skorları, canlı tahminci |
+| `data/fixtures/mock-w46/` | Mock senaryo, 9–15 Kasım 2026: ders programı, hava, doluluk, ayarlar, sensör arızaları |
+| `data/generation/` | ML eğitim verisi için sensör gürültüsü (simülatörle aynı model) |
+| `docs/contracts/` | Sözleşmeler: simülatör MQTT (`simulator-v1.md`), panel API'si (`dashboard-api.md`), kontrol yorumları |
+| `docs/simulator/` | Simülatörün fiziği, sensör modeli, senaryolar |
+| `prototype/` | Tarayıcıda çalışan tasarım prototipi (üretim kodu değil) |
+| `scripts/` | Uçtan uca doğrulama |
 
 ## Arayüz sayfaları
 
-| Sayfa | Ne işe yarar | Şu an | Olması gereken |
-| --- | --- | --- | --- |
-| `#/kat` Kat planı | Tüm odaların durumu | 9 oda çizili, yalnız Derslik 1 canlı | Her oda canlı: ölçümler, doluluk, cihazlar |
-| `#/oda/:id` Oda | Bir odanın ayrıntısı | Derslik 1: CO₂, sıcaklık, havalandırma komutu, 60 dk geçmiş | 4 ölçüm (sıcaklık, nem, CO₂, PM2.5), tüm cihazlar, kişi tahmini, twin önerisi ve süreli override |
-| `#/gecmis` Geçmiş | Zaman içindeki değerler | Derslik 1, son 60 dk | Oda, ölçüm ve aralık seçimi; limit dışı dönemler işaretli |
-| `#/simulasyon` Simülasyon | "Şunu değiştirirsem ne olur?" | Derslik 1: kişi, pencere, havalandırma, dış sıcaklık, ısıtma | Tüm odalar, klima/setpoint, enerji tahmini |
-| `#/enerji` Enerji | Günlük kWh | Yer tutucu | Oda ve cihaz bazında günlük tüketim |
-| `#/karsilastirma` Karşılaştırma | Twin ile elle yönetim kıyası | Yer tutucu | Aynı senaryoda enerji, konfor ve hava kalitesi yan yana |
-| `#/alarmlar` Alarmlar | Müdahale gereken durumlar | Yer tutucu, limit tablosu | Konfor, CO₂, PM2.5, pencere, sensör alarmları |
-| `#/ayarlar` Ayarlar | Mod ve limitler (yalnız Operatör) | Salt okunur | Kontrol modu, limitler, override süresi, simülasyon hızı |
+| Sayfa | Ne gösterir | URD |
+| --- | --- | --- |
+| `#/kat` Canlı kat | Kat planı ya da oda kartları (sıcaklık, CO₂, PM2.5 ya da doluluğa göre renk), oda tablosu, etkin alarmlar, karar kaydı | UR-UX-01…03, 07 |
+| `#/oda/:id` Oda | Okumalar, doluluk tahmini, üstten görünüm, son 60 dk, odanın kararları ve alarmları, kullanıcı müdahalesi | UR-UX-01, 03, UR-RC-01…05 |
+| `#/gecmis` Geçmiş | Koşu, oda, ölçüm ve zaman aralığı seçimi; konfor bandı ya da sınır dışı dönemler işaretli | UR-UX-04 |
+| `#/enerji` Enerji | Gün, oda ve cihaz bazında kWh | UR-UX-05, UR-PM-01 |
+| `#/karsilastirma` Raporlar | İkiz ile baseline koşusu: enerji, tasarruf, oda bazında konfor ve hava kalitesi uyumu | UR-UX-06 |
+| `#/alarmlar` Alarmlar | Etkin ve son alarmlar, URD alarm koşulları | UR-AL-01…05, UR-DA-07, UR-PM-07, 08 |
+| `#/ayarlar` Ayarlar | Kontrol modu, müdahale süresi, oda sınırları (yalnız Operatör değiştirir) | UR-CT-09, 10 |
+| `#/demo` Demo / Değerlendirme | Koşu başlat/durdur, hız, duraklat, ileri sar; simüle saat, hafta çizelgesi, ikizin teknik durumu | SDD Tablo 19 |
+| `#/simulasyon` Ya-olursa | Derslik 1 için kısa "ne olur" tahmini (ikizin kendi modeli; cihazları değiştirmez) | — |
 
 Ekran–URD eşlemesi: [docs/FRONTEND-ROADMAP.md](docs/FRONTEND-ROADMAP.md).
 
 ## API uç noktaları
 
-| Uç nokta | Ne yapar | Şu an | Olması gereken |
-| --- | --- | --- | --- |
-| `GET /api/demo/room` | Son ölçüm ve geçmiş | Tek oda, son 60 örnek | `GET /api/rooms`, `/api/rooms/{id}`, `/api/rooms/{id}/history` |
-| `POST /api/demo/ventilation` | Havalandırma komutu | Elle aç/kapat; 202 = yalnız yayınlandı | Twin otomatik komut verir; kullanıcı için `POST /api/overrides` |
-| `GET /api/simulation/defaults` | Tahmin varsayılanları | Derslik 1 parametreleri | Oda bazında parametreler |
-| `POST /api/simulation/forecast` | "Ne olur" tahmini | Twin modeli, Derslik 1 | Tüm odalar, klima ve enerji |
-| `GET /api/health`, `/api/health/ready` | Sağlık kontrolü | Çalışıyor | — |
-| Yok | Alarmlar, enerji, koşular, ayarlar | — | `/api/alerts`, `/api/energy`, `/api/runs`, `/api/settings` |
+| Uç nokta | Ne yapar |
+| --- | --- |
+| `POST /api/session` | Giriş; rol ve oda (Operatör, oda kullanıcısı, izleyici) |
+| `GET /api/runs`, `POST /api/runs` | Koşular; ikiz ya da baseline koşusu başlatma |
+| `POST /api/runs/{id}/stop`, `/pause`, `/resume`, `/fast-forward` | Koşu kontrolü |
+| `GET /api/runs/compare?twin=&baseline=` | İkiz–baseline karşılaştırması (Evaluation Log'lardan) |
+| `GET /api/floor`, `GET /api/floor/rooms/{id}/history` | Katın son durumu; odanın son ölçümleri |
+| `GET /api/rooms/{id}/history?quantity=&from=&to=` | Ölçüm geçmişi ve sınır dışı dönemler |
+| `GET /api/recommendations` | Komutlar ve gerekçeleri |
+| `GET /api/alerts` | Alarmlar |
+| `GET /api/energy` | Günlük enerji |
+| `GET /api/occupancy` | Doluluk tahmini ve 60 dk öngörüsü |
+| `GET/POST /api/overrides`, `DELETE /api/overrides/{id}` | Kullanıcı müdahaleleri |
+| `GET/PUT /api/settings` | Kontrol modu, müdahale süresi, oda sınırları |
+| `GET /api/twin/status` | İkizin teknik durumu (adım süresi, kuyruk, bağlantı) |
+| `GET /api/simulation/defaults`, `POST /api/simulation/forecast` | Ya-olursa tahmini |
+| `GET /api/demo/room`, `POST /api/demo/ventilation` | Eski tek odalı demo |
+| `GET /api/health`, `/api/health/ready` | Sağlık kontrolü |
 
-Sözleşmeler: [demo-v1](docs/contracts/demo-v1.md), [simulation-v1](docs/contracts/simulation-v1.md).
+Ayrıntı: [docs/contracts/dashboard-api.md](docs/contracts/dashboard-api.md).
 
 ## Veritabanı
 
