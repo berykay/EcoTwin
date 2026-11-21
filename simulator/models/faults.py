@@ -7,10 +7,14 @@ time < end):
 - sensor_spike: the sensor reports an impossible value for every quantity it
   measures (SPIKE_VALUES), which EcoTwin must reject as implausible (UR-DA-06);
 - sensor_dropout: the sensor reports nothing; its samples are left out of the
-  telemetry message, so EcoTwin sees a silent sensor (UR-DA-07).
+  telemetry message, so EcoTwin sees a silent sensor (UR-DA-07);
+- stuck_sensor: the stuck sensor of the URD's Fault list; every quantity it
+  measures keeps the reading of the fault's first step, which EcoTwin should
+  notice in an Occupied Room (UR-PM-08).
 
-A dropout hides a spike of the same sensor. The faults themselves come from the
-Scenario; tools/make_mock_scenario.py draws them with a Poisson process.
+A dropout hides the other faults of the same sensor, and a stuck sensor hides a
+spike. The faults themselves come from the Scenario; tools/make_mock_scenario.py
+draws them with a Poisson process.
 """
 
 from dataclasses import dataclass
@@ -18,7 +22,9 @@ from datetime import datetime
 
 SENSOR_SPIKE = "sensor_spike"
 SENSOR_DROPOUT = "sensor_dropout"
-SENSOR_FAULTS = (SENSOR_SPIKE, SENSOR_DROPOUT)
+STUCK_SENSOR = "stuck_sensor"
+SENSOR_FAULTS = (SENSOR_SPIKE, SENSOR_DROPOUT, STUCK_SENSOR)
+PRECEDENCE = (SENSOR_DROPOUT, STUCK_SENSOR, SENSOR_SPIKE)   # which fault shows when several act
 
 # What a spiking sensor reports: values a real glitch produces, outside the
 # plausible indoor range where possible (RH cannot be: every 0-100 % is possible).
@@ -43,11 +49,13 @@ def faults_of_room(faults, room_id):
     return [fault for fault in faults if fault.target.rsplit(".", 1)[0] == room_id]
 
 
+def active_faults(faults, sensor_id, at):
+    """The fault types acting on `sensor_id` at time `at`."""
+    return {f.type for f in faults if f.target == sensor_id and f.start <= at < f.end}
+
+
 def active_fault(faults, sensor_id, at):
-    """The fault type acting on `sensor_id` at time `at`, or None. A dropout wins over a spike."""
-    types = {f.type for f in faults if f.target == sensor_id and f.start <= at < f.end}
-    if SENSOR_DROPOUT in types:
-        return SENSOR_DROPOUT
-    if SENSOR_SPIKE in types:
-        return SENSOR_SPIKE
-    return None
+    """The fault type that shows on `sensor_id` at time `at`, or None: a dropout, then a
+    stuck sensor, then a spike."""
+    types = active_faults(faults, sensor_id, at)
+    return next((t for t in PRECEDENCE if t in types), None)

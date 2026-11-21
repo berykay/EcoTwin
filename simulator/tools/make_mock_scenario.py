@@ -8,7 +8,8 @@ most take a lunch break, some get short visits; classes follow a fixed
 timetable of 15 classes with 68-90 % attendance; windows are opened now and
 then; the weather is a synthetic Ankara week in November. Sensor malfunctions
 (faults.yaml) come from a Poisson process per sensor: a spike every few hours,
-a dropout about once a week. The same seed always gives the same files.
+a dropout about once a week, a stuck sensor about once in two weeks. The same
+seed always gives the same files.
 """
 
 import math
@@ -198,6 +199,7 @@ FAULT_TYPES = {
     # type:          (mean gap in hours, duration in minutes: lowest, highest)
     "sensor_spike":   (6.0, (1, 3)),         # every few hours, a minute or three
     "sensor_dropout": (7 * 24.0, (10, 180)), # about once a week, 10 min to 3 h
+    "stuck_sensor":   (14 * 24.0, (45, 240)), # about once in two weeks, 45 min to 4 h
 }
 
 

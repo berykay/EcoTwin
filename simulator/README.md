@@ -99,9 +99,11 @@ same model to an Evaluation Log offline (without faults).
 **Sensor faults** (`models/faults.py`) come from the Scenario's optional
 `faults.yaml`: during a `sensor_spike` the sensor reports impossible values
 (−40 °C, 0 %RH, 0 ppm, 1000 µg/m³), during a `sensor_dropout` it reports nothing
-and its samples are missing from IF-01. The mock generator draws them with a
-Poisson process per sensor and type (exponential gaps): a spike every 6 h on
-average lasting 1–3 min, a dropout about once a week lasting 10 min–3 h
+and its samples are missing from IF-01, and a `stuck_sensor` repeats the readings
+of the fault's first step for every quantity it measures. The mock generator
+draws them with a Poisson process per sensor and type (exponential gaps): a spike
+every 6 h on average lasting 1–3 min, a dropout about once a week lasting
+10 min–3 h, a stuck sensor about once in two weeks lasting 45 min–4 h
 (`FAULT_TYPES` in `tools/make_mock_scenario.py`). The noise keeps running under
 a fault, so faults change no other reading.
 

@@ -103,9 +103,12 @@ Faults come from the Scenario's optional `faults.yaml`: a list of
 | --- | --- |
 | `sensor_spike` | the sensor reports impossible values for every quantity it measures: −40 °C and 0 % RH (`.th`), 0 ppm CO₂ and 1000 µg/m³ PM2.5 (`.aq`) |
 | `sensor_dropout` | the sensor reports nothing: its samples are missing from IF-01 |
+| `stuck_sensor` | the stuck sensor of the URD's Fault list: every quantity of the sensor keeps the reading of the fault's first step (`.th` temperature and RH, `.aq` CO₂ and PM2.5); EcoTwin should raise its stuck-Sensor Alert in an Occupied Room (UR-PM-08) |
 
-A dropout hides a spike of the same sensor. The noise process advances during a
-fault too, so a fault changes no other reading.
+A dropout hides the other faults of the same sensor and a stuck sensor hides a
+spike; a stuck sensor that drops out keeps its frozen reading when it reports
+again. The noise process advances during a fault too, so a fault changes no
+other reading.
 
 **Poisson process** (`tools/make_mock_scenario.py`, `FAULT_TYPES`). For every
 sensor and type, the gaps between malfunctions are exponential, measured from
@@ -119,6 +122,7 @@ $$
 | --- | --- | --- | --- |
 | `sensor_spike` | 6 h | 1–3 min | about 500 |
 | `sensor_dropout` | 1 week | 10–180 min | about 18 |
+| `stuck_sensor` | 2 weeks | 45–240 min | about 9 |
 
 Each sensor and type has its own random stream (from the Scenario seed), so
 the faults do not change the other Scenario files.
