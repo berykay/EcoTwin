@@ -6,22 +6,25 @@ Kat: bölüm başkanı odası, 6 öğretim üyesi ofisi, 2 derslik. Her odada kl
 
 ## Durum
 
-- **Simülatör:** 9 odanın fiziği (iki düğümlü ısıl model, CO₂, PM2.5, nem, klima gücü), senaryodan oynatılan insanlar, pencereler ve kart okumaları, gerçek sensörlerin doğruluk ve çözünürlüğüyle ölçümler (kalibrasyon sapması ve odaya özgü zamanda bağıntılı gürültü), sensör arızaları (`faults.yaml`: anlık saçma değer ve sensör kopması), cevap anahtarı olarak Evaluation Log. İkiz koşusu EcoTwin'le adım adım (lockstep), baseline koşusu sabit mesai takvimiyle çalışır; duraklatma ve ileri sarma vardır.
+- **Simülatör:** 9 odanın fiziği (iki düğümlü ısıl model, CO₂, PM2.5, nem, klima gücü), senaryodan oynatılan insanlar, pencereler ve kart okumaları, gerçek sensörlerin doğruluk ve çözünürlüğüyle ölçümler (kalibrasyon sapması ve odaya özgü zamanda bağıntılı gürültü), sensör arızaları (`faults.yaml`: anlık saçma değer, sensör kopması ve takılı sensör), cevap anahtarı olarak Evaluation Log. İkiz koşusu EcoTwin'le adım adım (lockstep), baseline koşusu sabit mesai takvimiyle çalışır; duraklatma ve ileri sarma vardır.
 - **EcoTwin (backend):** mesajları doğrular ve saklar, her adımı onaylar, doluluğu tahmin eder, üç kontrol modundan biriyle komut üretir (her komutun gerekçesiyle), oda kullanıcısının süreli müdahalesini uygular, alarmları açar ve kapatır, ikiz ile baseline koşusunu karşılaştırır.
 - **Arayüz:** canlı kat planı, oda ayrıntısı, geçmiş, enerji, karşılaştırma raporu, alarmlar, ayarlar, koşu yönetimi; Türkçe ve İngilizce.
 
-Son ölçüm (mock-w46 senaryosu, bir simüle hafta, aynı baseline koşusuna karşı):
+Son ölçüm (21 Kasım 2026; mock-w46 senaryosu, sensör gürültüsü ve 519 sensör arızasıyla bir simüle hafta, aynı baseline koşusuna karşı):
 
 | | Baseline | Kural tabanlı | Öngörülü |
 | --- | --- | --- | --- |
-| Enerji | 240,5 kWh | 75,8 kWh (%68,5 tasarruf) | 91,9 kWh (%61,8 tasarruf) |
-| Ofis konforu | %100 | %66–81 | %90–96 |
+| Enerji | 240,5 kWh | 76,6 kWh (%68,2 tasarruf) | 94,2 kWh (%60,8 tasarruf) |
+| Ofis konforu | %100 | %66–82 | %90–97 |
+| Derslik konforu | %99–100 | %98,5–99,5 | %99,8–100 |
 | Ders başında oda bantta (UR-PF-06) | 15/15 | 15/15 | 15/15 |
+
+Öngörülü mod kural tabanlıdan %23 fazla enerji harcar ama ofis konforunu karşılar: kural tabanlı mod hocayı gelişten sonraki ilk saat soğukta bırakır. Takılı sensör alarmı iki modda da yalnız dolu odadaki takılmada açıldı.
 
 Bilinen açıklar:
 - Doluluk modeli (`ml/artifacts/`) Git dışıdır; imaj modelsiz kurulursa backend yedek kuralla çalışır (derslik ders saatinde, diğer odalar CO₂ 700 ppm'in üstünde dolu sayılır). Bu durumda bölüm başkanı odasında tek kişi algılanmaz.
 - 30 dakikalık sıcaklık ve CO₂ tahmini (UR-PM-04…06, Could) yok. "Ya-olursa" tahmini yalnız Derslik 1 içindir.
-- Simülatörde URD'deki arıza türlerinden yalnız sensör arızaları var (anlık saçma değer, kopma); klima arızası, mesaj kaybı gibi türler yok.
+- Simülatörde URD'deki arıza türlerinden yalnız sensör arızaları var (anlık saçma değer, kopma, takılı sensör); klima arızası, mesaj kaybı, filtre tıkanması gibi türler ve klima sağlığı ölçümleri (UR-SM-23) yok.
 
 ## Çalıştırma
 
@@ -92,7 +95,7 @@ Her simüle dakika: simülatör ölçümleri ve adımın son mesajı `clock`'u y
 | --- | --- |
 | Manuel | Hafta içi 08:00–18:00 bütün cihazlar açık, klima 22 °C; doluluğa bakmaz (bugünkü alışkanlık) |
 | Kural tabanlı | URD kuralları: oda doluyken konfor bandı, boşalınca 120 sn içinde bekleme, derse 30 dk kala ön ısıtma, CO₂ 900/700 ppm, PM2.5 15/10 µg/m³, açık pencerede klima kapanır |
-| Öngörülü | Kural tabanlı + önceden davranma: öğrenilen ısınma süresiyle en geç uygun anda ön ısıtma, ofiste kart okuması ve olağan geliş saatiyle ön ısıtma, CO₂ eğilimiyle erken havalandırma, temizleyici 10 µg/m³'te |
+| Öngörülü | Kural tabanlı + önceden davranma: öğrenilen ısınma süresiyle en geç uygun anda ön ısıtma, derslik öğrencilerin geldiği ders başından 10 dk önceye hazır, ofiste kart okuması ve olağan geliş saatiyle ön ısıtma (hoca 20 dk gecikirse klima kapanır), CO₂ eğilimiyle erken havalandırma, temizleyici 10 µg/m³'te |
 
 Her modda kullanıcı müdahalesi önce gelir, klima ayar değeri 18–26 °C'ye sınırlanır ve klima 10 dakikadan sık açılıp kapanmaz. URD'nin açık bıraktığı yerlerdeki kararlar gerekçeleriyle [docs/contracts/control-interpretations.md](docs/contracts/control-interpretations.md)'dedir.
 
