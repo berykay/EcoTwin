@@ -67,10 +67,12 @@ export function RunMonitor({ run, floor, twin, allowed, busy, onStop, onPause, o
                 {paused
                   ? <button type="button" className="btn primary" disabled={!allowed || busy} onClick={() => onResume(run)}>{t('monitor.resume')}</button>
                   : <button type="button" className="btn" disabled={!allowed || busy} onClick={() => onPause(run)}>{t('monitor.pause')}</button>}
-                <div className="forward" role="group" aria-label={t('monitor.forward')}>
+                {/* A paused run cannot be fast-forwarded (the backend answers 409): resume it first. */}
+                <div className="forward" role="group" aria-label={t('monitor.forward')}
+                  title={paused ? t('monitor.forwardPaused') : undefined}>
                   <span>{t('monitor.forward')}</span>
                   {FORWARD.map((item) => (
-                    <button key={item.minutes} type="button" className="btn" disabled={!allowed || busy}
+                    <button key={item.minutes} type="button" className="btn" disabled={!allowed || busy || paused}
                       onClick={() => onForward(run, item.minutes)}>{t(item.label)}</button>
                   ))}
                 </div>
@@ -100,7 +102,7 @@ export function RunMonitor({ run, floor, twin, allowed, busy, onStop, onPause, o
         )
         : <LastRun run={run} floor={followed ? floor : null} scenario={scenario} />}
 
-      {controllable && <p className="monitor-note">{t('monitor.controlsNote')}</p>}
+      {controllable && <p className="monitor-note">{t(paused ? 'monitor.forwardPaused' : 'monitor.controlsNote')}</p>}
       {message && <p className={message.ok ? 'form-ok' : 'form-error'} role="status">{message.text}</p>}
     </section>
   )

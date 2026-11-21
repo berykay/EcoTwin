@@ -8,7 +8,7 @@ import { RunsTable } from '../components/RunsTable'
 import { StepCycle } from '../components/StepCycle'
 import { SCENARIOS } from '../config/scenarios'
 import { usePolling } from '../hooks/usePolling'
-import { t } from '../i18n'
+import { t, type TextKey } from '../i18n'
 import { formatNumber } from '../lib/format'
 import { ApiError } from '../lib/api'
 import { activeRun } from '../lib/runs'
@@ -19,11 +19,12 @@ import type { Run, RunType } from '../types/dashboard'
 // Start, stop, pause, resume and fast-forward (POST /api/runs, /api/runs/{id}/...), the run as it goes
 // (GET /api/floor, GET /api/twin/status), the simulated floor and the way to the comparison.
 
-function failure(error: unknown) {
+// A 409 means something else for each action, so each one names its own text.
+function failure(error: unknown, conflict: TextKey) {
   if (!(error instanceof ApiError)) return t('demo.unreachable')
   if (error.status === 401) return t('auth.required')
   if (error.status === 403) return t('auth.forbidden')
-  if (error.status === 409) return t('demo.conflict')
+  if (error.status === 409) return t(conflict)
   if (error.status === 404) return t('demo.noScenario')
   return t('demo.failed', { status: error.status })
 }
@@ -39,25 +40,25 @@ export function DemoPage() {
   const allowed = can.controlRuns(role)
   const active = activeRun(runs)
 
-  const act = async (request: () => Promise<string>) => {
+  const act = async (request: () => Promise<string>, conflict: TextKey) => {
     setBusy(true)
     try {
       setMessage({ ok: true, text: await request() })
     } catch (error) {
-      setMessage({ ok: false, text: failure(error) })
+      setMessage({ ok: false, text: failure(error, conflict) })
     } finally {
       setBusy(false)
     }
   }
 
   const start = (body: { scenario_id: string; run_type: RunType; speed_up: number }) =>
-    void act(async () => t('demo.started', { run: (await startRun(body)).run_id }))
+    void act(async () => t('demo.started', { run: (await startRun(body)).run_id }), 'demo.conflict')
 
   const stop = (run: Run) =>
     void act(async () => {
       await stopRun(run.run_id)
       return t('demo.stopRequested')
-    })
+    }, 'demo.stopConflict')
 
   const twin = status.data
   return (
@@ -67,12 +68,14 @@ export function DemoPage() {
 
       <RunMonitor run={active ?? runs[0] ?? null} floor={floor} twin={twin} allowed={allowed} busy={busy}
         onStop={stop} message={message}
-        onPause={(run) => void act(async () => { await pauseRun(run.run_id); return t('demo.pauseRequested') })}
-        onResume={(run) => void act(async () => { await resumeRun(run.run_id); return t('demo.resumeRequested') })}
+        onPause={(run) => void act(async () => { await pauseRun(run.run_id); return t('demo.pauseRequested') },
+          'demo.controlConflict')}
+        onResume={(run) => void act(async () => { await resumeRun(run.run_id); return t('demo.resumeRequested') },
+          'demo.controlConflict')}
         onForward={(run, minutes) => void act(async () => {
           await fastForwardRun(run.run_id, minutes)
           return t('demo.forwardRequested', { minutes: formatNumber(minutes) })
-        })} />
+        }, 'demo.forwardConflict')} />
 
       <section className="card floor-card" aria-labelledby="sim-floor-title">
         <h2 id="sim-floor-title" className="panel-title">{t('demo.floor')}</h2>
