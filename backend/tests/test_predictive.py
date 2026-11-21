@@ -68,12 +68,13 @@ def test_without_a_warm_up_the_lead_is_fixed_and_at_the_setpoint_none():
 
 
 def test_an_interrupted_warm_up_is_not_learned():
-    for stop in ({"ac_on": False}, {"window_open": True}, {"setpoint_c": 23.0}):
+    # air_c None: the temperature Sensor is silent (a dropout); its end would be seen late
+    for stop in ({"ac_on": False}, {"window_open": True}, {"setpoint_c": 23.0}, {"air_c": None}):
         w = predictive.WarmupLearner()
         w.observe("office-1", False, 21.0, 16.0, False, T)
         w.observe("office-1", True, 21.0, 16.0, False, T + MIN)
-        args = {"ac_on": True, "setpoint_c": 21.0, "window_open": False, **stop}
-        w.observe("office-1", args["ac_on"], args["setpoint_c"], 18.0, args["window_open"], T + 2 * MIN)
+        args = {"ac_on": True, "setpoint_c": 21.0, "window_open": False, "air_c": 18.0, **stop}
+        w.observe("office-1", args["ac_on"], args["setpoint_c"], args["air_c"], args["window_open"], T + 2 * MIN)
         w.observe("office-1", True, 21.0, 20.9, False, T + 3 * MIN)
         assert w.minutes_per_degree("office-1", True) is None, stop
 
