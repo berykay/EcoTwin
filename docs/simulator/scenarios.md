@@ -50,8 +50,8 @@ A headcount may never become negative.
 
 ### `faults.yaml` (optional)
 
-`faults:` list of `{type, target, start, end}`; types `sensor_spike` and
-`sensor_dropout`, target a sensor id such as `office-3.aq`. Read by the
+`faults:` list of `{type, target, start, end}`; types `sensor_spike`,
+`sensor_dropout` and `stuck_sensor`, target a sensor id such as `office-3.aq`. Read by the
 simulator only. See [sensors.md](sensors.md#3-faults-faultspy).
 
 ## The mock Scenario

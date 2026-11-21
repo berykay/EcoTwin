@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from generators.sensors import QUANTITIES, RoomSensors
-from models.faults import (SENSOR_DROPOUT, SENSOR_SPIKE, SPIKE_VALUES, Fault, active_fault,
+from models.faults import (SENSOR_DROPOUT, SENSOR_SPIKE, SPIKE_VALUES, STUCK_SENSOR, Fault, active_fault,
                            faults_of_room)
 from scenarios.loader import ScenarioError, load_scenario
 from tools.make_mock_scenario import FAULT_TYPES, poisson_faults
@@ -33,6 +33,13 @@ class FaultModelTests(unittest.TestCase):
         self.assertEqual(active_fault(faults, "office-1.aq", minutes(11)), SENSOR_DROPOUT)  # dropout wins
         self.assertIsNone(active_fault(faults, "office-1.aq", minutes(30)))                 # end excluded
         self.assertIsNone(active_fault(faults, "office-1.th", minutes(11)))
+
+    def test_a_stuck_sensor_hides_a_spike_and_a_dropout_hides_both(self):
+        faults = [Fault(STUCK_SENSOR, "office-1.th", minutes(10), minutes(40)),
+                  Fault(SENSOR_SPIKE, "office-1.th", minutes(12), minutes(14)),
+                  Fault(SENSOR_DROPOUT, "office-1.th", minutes(13), minutes(15))]
+        self.assertEqual(active_fault(faults, "office-1.th", minutes(12)), STUCK_SENSOR)
+        self.assertEqual(active_fault(faults, "office-1.th", minutes(13)), SENSOR_DROPOUT)
 
     def test_faults_of_room(self):
         faults = [Fault(SENSOR_SPIKE, "office-1.aq", minutes(1), minutes(2)),
@@ -63,6 +70,32 @@ class FaultySensorTests(unittest.TestCase):
             else:                  # the noise kept running: readings equal the healthy sensor's
                 self.assertEqual(bad, good, at)
 
+    def test_a_stuck_sensor_repeats_the_readings_of_the_first_fault_step(self):
+        stuck = [Fault(STUCK_SENSOR, "office-1.aq", minutes(10), minutes(40))]
+        healthy, faulty = self.readings([]), self.readings(stuck)
+        first = healthy[9]                                   # the reading at minute 10
+        # A healthy sensor moves over these 30 min, so a frozen one is noticeable (UR-PM-08).
+        self.assertGreater(len({r[2:] for r in healthy[9:39]}), 1)
+        for step, (good, bad) in enumerate(zip(healthy, faulty)):
+            at = step + 1
+            if 10 <= at < 40:      # both quantities of .aq frozen, .th unaffected
+                self.assertEqual(bad[:2], good[:2])
+                self.assertEqual(bad[2:], first[2:], at)
+            else:                  # before and after: the healthy readings
+                self.assertEqual(bad, good, at)
+
+    def test_a_stuck_sensor_stays_stuck_across_a_dropout_and_hides_a_spike(self):
+        faults = [Fault(STUCK_SENSOR, "office-1.th", minutes(10), minutes(40)),
+                  Fault(SENSOR_DROPOUT, "office-1.th", minutes(15), minutes(20)),
+                  Fault(SENSOR_SPIKE, "office-1.th", minutes(25), minutes(27))]
+        healthy, faulty = self.readings([]), self.readings(faults)
+        for step in range(9, 39):
+            at = step + 1
+            if 15 <= at < 20:
+                self.assertEqual([q for _, q, _ in faulty[step]], ["co2_ppm", "pm25_ugm3"])
+            else:
+                self.assertEqual(faulty[step][:2], healthy[9][:2], at)
+
     def test_without_a_time_no_fault_is_applied(self):
         sensors = RoomSensors("office-1", seed=3, faults=self.FAULTS)
         self.assertEqual([q for _, q, _ in sensors.read(TRUE)], list(QUANTITIES))
@@ -76,10 +109,10 @@ class LoaderTests(unittest.TestCase):
         shutil.copytree(MOCK, target)
         return Path(folder.name), target / "faults.yaml"
 
-    def test_mock_scenario_has_both_kinds(self):
+    def test_mock_scenario_has_every_kind(self):
         faults = load_scenario("mock-w46").faults
         kinds = {f.type for f in faults}
-        self.assertEqual(kinds, {SENSOR_SPIKE, SENSOR_DROPOUT})
+        self.assertEqual(kinds, {SENSOR_SPIKE, SENSOR_DROPOUT, STUCK_SENSOR})
         self.assertTrue(all(f.start < f.end for f in faults))
 
     def test_without_faults_file_there_are_none(self):

@@ -23,7 +23,8 @@ physics go to the Evaluation Log alone. A sensor reading is
 
 A sensor can malfunction (models/faults.py, from the Scenario's faults.yaml):
 during a spike it reports impossible values, during a dropout it reports
-nothing, so its samples are missing from the step.
+nothing, so its samples are missing from the step, and a stuck sensor repeats
+the readings of the fault's first step.
 
 An energy meter (class 1) has a fixed gain error within half of its 1 %
 accuracy. It adds the energy of every step to a register and reports how many
@@ -40,7 +41,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from models.faults import SENSOR_DROPOUT, SENSOR_SPIKE, SPIKE_VALUES, active_fault
+from models.faults import SENSOR_DROPOUT, SENSOR_SPIKE, SPIKE_VALUES, STUCK_SENSOR, active_faults
 
 QUANTITIES = ("temperature_c", "relative_humidity_pct", "co2_ppm", "pm25_ugm3")
 CONTEXTS = ("occupied", "window_open", "ac_on", "ventilation_on")
@@ -204,6 +205,7 @@ class RoomSensors:
         self.offset_share = {q: _rng(seed, "offset", room_id, q).uniform(-0.5, 0.5)
                              for q in QUANTITIES}
         self.noise = RoomNoise(noise_parameters(room_id), _rng(seed, "noise", room_id))
+        self._frozen = {}                   # (sensor_id, quantity) -> reading of a stuck sensor
 
     def read(self, true_values, context=None, at=None):
         """Readings for one step as (sensor_id, quantity, value), in the order of QUANTITIES.
@@ -211,7 +213,9 @@ class RoomSensors:
         true_values: quantity -> true value at the end of the step.
         context: occupied, window_open, ac_on, ventilation_on of the step (default: all False).
         at: simulated time of the reading, to apply faults (None: no faults).
-        A sensor in dropout gives no samples; a spiking sensor gives SPIKE_VALUES.
+        A sensor in dropout gives no samples; a stuck sensor repeats the readings of
+        the first step of its fault (also when a dropout hid that step); a spiking
+        sensor gives SPIKE_VALUES.
         """
         # The noise advances every step, faulty or not, so a fault never shifts later readings.
         noise = self.noise.next(true_values, context or QUIET)
@@ -219,16 +223,19 @@ class RoomSensors:
         for quantity, error in zip(QUANTITIES, noise):
             spec = SPECS[quantity]
             sensor_id = f"{self.room_id}.{spec.sensor}"
-            fault = active_fault(self.faults, sensor_id, at) if at is not None else None
-            if fault == SENSOR_DROPOUT:
-                continue
-            if fault == SENSOR_SPIKE:
-                samples.append((sensor_id, quantity, SPIKE_VALUES[quantity]))
-                continue
+            faults = active_faults(self.faults, sensor_id, at) if at is not None else set()
             true = true_values[quantity]
-            value = (true + self.offset_share[quantity] * spec.accuracy(true)
-                     + error * self._noise_scale)
-            samples.append((sensor_id, quantity, _quantize(value, spec)))
+            value = _quantize(true + self.offset_share[quantity] * spec.accuracy(true)
+                              + error * self._noise_scale, spec)
+            if STUCK_SENSOR in faults:
+                value = self._frozen.setdefault((sensor_id, quantity), value)
+            else:
+                self._frozen.pop((sensor_id, quantity), None)
+            if SENSOR_DROPOUT in faults:
+                continue
+            if SENSOR_SPIKE in faults and STUCK_SENSOR not in faults:
+                value = SPIKE_VALUES[quantity]
+            samples.append((sensor_id, quantity, value))
         return tuple(samples)
 
 

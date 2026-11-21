@@ -128,6 +128,10 @@ faults:
   target: office-1.aq
   start: '2026-11-09T06:57:25+03:00'
   end: '2026-11-09T06:59:25+03:00'
+- type: stuck_sensor
+  target: classroom-2.th
+  start: '2026-11-09T07:00:11+03:00'
+  end: '2026-11-09T10:26:11+03:00'
 - type: sensor_spike
   target: classroom-2.aq
   start: '2026-11-09T07:02:12+03:00'
@@ -232,6 +236,10 @@ faults:
   target: office-3.aq
   start: '2026-11-09T13:53:46+03:00'
   end: '2026-11-09T13:54:46+03:00'
+- type: stuck_sensor
+  target: office-4.aq
+  start: '2026-11-09T14:06:00+03:00'
+  end: '2026-11-09T15:06:00+03:00'
 - type: sensor_spike
   target: office-3.aq
   start: '2026-11-09T14:47:49+03:00'
@@ -1184,6 +1192,10 @@ faults:
   target: office-5.th
   start: '2026-11-13T03:19:21+03:00'
   end: '2026-11-13T03:20:21+03:00'
+- type: stuck_sensor
+  target: head-office.th
+  start: '2026-11-13T03:26:23+03:00'
+  end: '2026-11-13T06:01:23+03:00'
 - type: sensor_spike
   target: office-6.aq
   start: '2026-11-13T04:00:24+03:00'
@@ -1644,6 +1656,10 @@ faults:
   target: classroom-1.th
   start: '2026-11-14T15:56:41+03:00'
   end: '2026-11-14T15:59:41+03:00'
+- type: stuck_sensor
+  target: classroom-1.th
+  start: '2026-11-14T16:04:05+03:00'
+  end: '2026-11-14T17:01:05+03:00'
 - type: sensor_spike
   target: office-5.th
   start: '2026-11-14T16:10:28+03:00'
@@ -1736,6 +1752,10 @@ faults:
   target: office-1.th
   start: '2026-11-14T23:10:42+03:00'
   end: '2026-11-14T23:11:42+03:00'
+- type: stuck_sensor
+  target: head-office.th
+  start: '2026-11-14T23:20:54+03:00'
+  end: '2026-11-15T03:06:54+03:00'
 - type: sensor_spike
   target: office-3.th
   start: '2026-11-14T23:21:18+03:00'
