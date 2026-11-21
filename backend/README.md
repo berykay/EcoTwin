@@ -97,12 +97,15 @@ curl localhost:8000/api/runs
   AC Operating State changes. Manual baseline: weekdays 08-18 everything On, AC 22 C.
   Before the first occupancy estimate (or when the newest one is more than 10
   steps old) a Classroom counts as Occupied during a class, any other Room while
-  its CO2 is above 700 ppm. Readings older than 180 s (a silent Sensor) drive no
-  rule or Alert. The 10 min rule counts from the reported change; after a restart
+  its CO2 is above 700 ppm; while that CO2 Sensor is silent the Room keeps its last
+  state for up to 2 h. Readings older than 180 s (a silent Sensor) drive no rule or
+  Alert, and a Sensor that reports one implausible value is not trusted for its
+  other quantities in that step. The 10 min rule counts from the reported change; after a restart
   the last changes and the open Alerts are read back from the tables.
   Predictive control (`app/twin/predictive.py`) adds acting in advance: the AC
   starts at the latest suitable time before a class, from the warm-up time it
-  learned in the run (a fixed 30 min until the first warm-up); a Faculty Office is
+  learned in the run (a fixed 30 min until the first warm-up), so that the air is at
+  the Setpoint 10 min before the class, when the students come in; a Faculty Office is
   pre-conditioned before its professor's usual arrival and from the professor's
   Card Read Event; ventilation starts when the CO2 trend reaches 900 ppm within
   10 min; the purifier starts already above 10 ug/m3. Rule-based control keeps to
@@ -116,8 +119,8 @@ curl localhost:8000/api/runs
   marks it `confirmed_at` when IF-02 echoes its id, and sends it again (same
   `command_id`) until then.
 - **AlertManager** (`app/twin/alerts.py`): comfort, CO2, PM2.5, window, silent
-  Sensor and connection Alerts, the stuck-Sensor Alert (a Room Quantity unchanged
-  for 30 min in an Occupied Room, UR-PM-08) and the anomaly Alert (an Actuator
+  Sensor and connection Alerts, the stuck-Sensor Alert (all readings of a Sensor
+  unchanged for 30 min in an Occupied Room, UR-PM-08) and the anomaly Alert (an Actuator
   On for 20 min in an Unoccupied Room that EcoTwin itself does not keep On,
   UR-PM-07) into `alerts`, cleared after 5 min without their condition;
   `GET /api/alerts` (its `code` tells a silent from a stuck Sensor).

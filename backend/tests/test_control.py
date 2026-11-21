@@ -57,6 +57,22 @@ def test_classroom_is_preconditioned_30_min_before_class():
     assert "ac" not in wanted(ControlManager().decide({"classroom-1": room()}, devices(), occ, T, later))
 
 
+def test_a_silent_co2_sensor_keeps_the_fallback_occupancy_state():
+    # No estimate: an office counts as Occupied above 700 ppm; a dropout of its CO2 Sensor is no
+    # reason to call it empty, for up to 2 h (UR-DA-07 raises the Sensor Alert meanwhile).
+    cm, inputs = ControlManager(), ControlInputs()
+    def office(co2, read_at):
+        return RoomState(quantities={"co2_ppm": co2}, quantity_at={"co2_ppm": read_at})
+    assert cm.occupied("office-1", office(820.0, T), {}, inputs, T)
+    silent = office(820.0, T)                          # the last reading, older than 180 s from now on
+    assert cm.occupied("office-1", silent, {}, inputs, T + 30 * MIN)
+    assert cm.occupied("office-1", silent, {}, inputs, T + 120 * MIN)
+    assert not cm.occupied("office-1", silent, {}, inputs, T + 121 * MIN)
+    cm.occupied("office-2", office(450.0, T), {}, inputs, T)
+    assert not cm.occupied("office-2", office(450.0, T), {}, inputs, T + 30 * MIN)   # was empty: stays empty
+    assert not ControlManager().occupied("office-3", office(820.0, T), {}, inputs, T + 30 * MIN)  # never read
+
+
 def test_ac_operating_state_changes_are_10_min_apart():
     cm = ControlManager()
     rooms, occ = {"classroom-1": room()}, {"classroom-1": "occupied"}

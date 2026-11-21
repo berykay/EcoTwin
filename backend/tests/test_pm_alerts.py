@@ -91,19 +91,28 @@ def test_the_control_cycle_tells_which_actuators_it_keeps_on():
 # ------------------------------------------------------------------ UR-PM-08
 
 
-def test_a_quantity_unchanged_for_30_min_in_an_occupied_room_raises_a_sensor_alert():
+def test_a_sensor_whose_readings_all_stay_unchanged_for_30_min_raises_a_sensor_alert():
     am = AlertManager()
     acts = devices(ac="on")
-    stuck = lambda k: {"classroom-1": room(co2=812.0, pm=5 + 0.1 * (k % 2), temp=21 + 0.01 * (k % 4),
-                                           rh=40 + 0.1 * (k % 2))}
+    stuck = lambda k: {"classroom-1": room(co2=812.0, pm=5.4, temp=21 + 0.01 * (k % 4), rh=40 + 0.1 * (k % 2))}
     for k in range(30):
         assert step(am, T + k * MIN, stuck(k), acts, occupied=True)[0] == []
     [c] = step(am, T + 30 * MIN, stuck(30), acts, occupied=True)[0]
-    assert (c.kind, c.sensor_id) == ("stuck", "classroom-1.aq") and "co2_ppm" in c.message
+    assert (c.kind, c.sensor_id) == ("stuck", "classroom-1.aq")
+    assert "co2_ppm 812" in c.message and "pm25_ugm3 5.4" in c.message
     [row] = am.rows("run", T + 30 * MIN, [c])
     assert (row["kind"], row["sensor_id"]) == ("sensor", "classroom-1.aq")       # a Sensor Alert (URD)
     assert alerts.code(row["kind"], row["message"]) == "sensor_stuck"
     assert alerts.key_of(row["kind"], row["room_id"], row["sensor_id"], None, row["message"]) == c.key
+
+
+def test_one_steady_quantity_of_a_moving_sensor_is_no_stuck_sensor():
+    # A steady room: the temperature stays on one 0.1 C step for an hour, the humidity still moves.
+    am = AlertManager()
+    acts = devices(ac="on")
+    for k in range(90):
+        rooms = {"classroom-1": room(co2=600 + k % 3, pm=5 + 0.1 * (k % 2), temp=21.1, rh=40 + 0.1 * (k % 2))}
+        assert step(am, T + k * MIN, rooms, acts, occupied=True)[0] == []
 
 
 def test_only_occupied_minutes_count_and_a_change_starts_again():

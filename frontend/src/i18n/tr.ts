@@ -186,7 +186,7 @@ export const tr = {
   'alertText.pm25': 'Dolu odada PM2.5 35 µg/m³’ün üstünde, 10 dk (UR-AL-03)',
   'alertText.window': 'Pencere açıkken klima çalışıyor, 60 sn (UR-WN-02)',
   'alertText.sensor_silent': 'Sensörden 180 sn ölçüm yok (UR-DA-07)',
-  'alertText.sensor_stuck': 'Dolu odada bir ölçüm 30 dk hiç değişmedi; sensör takılmış olabilir (UR-PM-08)',
+  'alertText.sensor_stuck': 'Dolu odada sensörün ölçümleri 30 dk hiç değişmedi; sensör takılmış olabilir (UR-PM-08)',
   'alertText.anomaly': 'Boş odada cihaz 20 dk açık (UR-PM-07)',
   'alertText.connection': 'Simülatörle bağlantı yok (UR-CN-07)',
   'severity.warning': 'uyarı',

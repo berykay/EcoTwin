@@ -27,6 +27,9 @@ PLAUSIBLE_RANGE = {
 }
 
 
+SENSOR_FAULT = "another quantity of the sensor is implausible in this step"
+
+
 def implausible(quantity: str, value: float) -> str | None:
     low, high = PLAUSIBLE_RANGE[quantity]
     if low <= value <= high:
@@ -112,10 +115,15 @@ class DataAcquisition:
             return True
         if msg.kind == "telemetry":
             room = self._room(msg.room_id)
-            for s in msg.samples:
-                if not self._is_known("sensors", s.sensor_id):
-                    continue
-                reason = implausible(s.quantity, s.value)
+            samples = [s for s in msg.samples if self._is_known("sensors", s.sensor_id)]
+            reasons = [implausible(s.quantity, s.value) for s in samples]
+            # A Sensor that reports an impossible value is faulty in that step, so its other
+            # quantities are not trusted either: a glitch sends -40 C together with 0 %RH, and
+            # 0 %RH alone is within range (docs/contracts/control-interpretations.md, item 8).
+            faulty = {s.sensor_id for s, reason in zip(samples, reasons) if reason}
+            for s, reason in zip(samples, reasons):
+                if reason is None and s.sensor_id in faulty:
+                    reason = SENSOR_FAULT
                 rows["telemetry"].append({**base, "sensor_id": s.sensor_id, "quantity": s.quantity,
                                           "value": s.value, "valid": reason is None, "rejected_reason": reason})
                 self.sensor_at[s.sensor_id] = msg.simulated_at      # a silent Sensor sends nothing at all

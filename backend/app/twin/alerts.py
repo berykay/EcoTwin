@@ -9,8 +9,8 @@ Alert is cleared when its condition has ceased for 5 min (UR-AL-05).
 - pm25: Occupied Room, PM2.5 above 35 ug/m3, 10 min (UR-AL-03)
 - window: window open while the air conditioner is On, 60 s (UR-WN-02)
 - sensor: no sample from a Sensor for 180 s (UR-DA-07)
-- stuck: Occupied Room, a Room Quantity unchanged for 30 min (UR-PM-08); stored as a
-  Sensor Alert (kind "sensor") of the Sensor of that Quantity
+- stuck: Occupied Room, every Room Quantity of a Sensor unchanged for 30 min (UR-PM-08);
+  stored as a Sensor Alert (kind "sensor") of that Sensor
 - anomaly: Unoccupied Room, an Actuator reported On for 20 min (UR-PM-07), unless EcoTwin
   itself keeps it On (pre-conditioning, the Manual baseline schedule)
 - connection: EcoTwin is Degraded (SDD 2.3)
@@ -122,22 +122,35 @@ class AlertManager:
         return out
 
     def _stuck(self, room_id: str, room: Any, is_occupied: bool, now: datetime) -> list[Condition]:
-        """UR-PM-08: a Room Quantity that has not changed during 30 min of an Occupied Room. The
-        time counts only while the Room is Occupied and the Sensor reports (UR-DA-07 covers silence)."""
-        out = []
+        """UR-PM-08: a Sensor whose Room Quantities have all stopped changing during 30 min of an
+        Occupied Room. A stuck Sensor freezes its whole output; one quantity alone can stay on
+        the same reported step for longer than 30 min in a steady Room (temperature at 0.1 C,
+        SDD Table 11). The time counts only while the Room is Occupied and the Sensor reports
+        (UR-DA-07 covers silence). docs/contracts/control-interpretations.md, item 15."""
+        frozen: dict[str, list[tuple[str, float]]] = {}
+        moving: set[str] = set()
         for quantity, sensor in QUANTITY_SENSOR.items():
             value = fresh(room, quantity, now)
             if not is_occupied or value is None:
                 self._unchanged.pop((room_id, quantity), None)
+                moving.add(sensor)
                 continue
             seen = self._unchanged.get((room_id, quantity))
             if seen is None or seen[0] != value:
                 self._unchanged[(room_id, quantity)] = (value, now)
+                moving.add(sensor)
             elif now - seen[1] >= STUCK_AFTER:
-                sensor_id = f"{room_id}.{sensor}"
-                if all(c.sensor_id != sensor_id for c in out):
-                    out.append(Condition("stuck", room_id, sensor_id,
-                                         f"{quantity} of {sensor_id} {STUCK_TEXT} in an occupied room ({value:g})"))
+                frozen.setdefault(sensor, []).append((quantity, value))
+            else:
+                moving.add(sensor)
+        out = []
+        for sensor, readings in frozen.items():
+            if sensor in moving:
+                continue
+            sensor_id = f"{room_id}.{sensor}"
+            values = ", ".join(f"{q} {v:g}" for q, v in readings)
+            out.append(Condition("stuck", room_id, sensor_id,
+                                 f"{sensor_id} {STUCK_TEXT} in an occupied room ({values})"))
         return out
 
     def evaluate(self, now: datetime, holding: list[Condition]) -> tuple[list[Condition], list[tuple]]:

@@ -50,7 +50,9 @@ class WarmupLearner:
 
     A warm-up starts when the air conditioner is switched On at least 1 C away from its
     Setpoint and ends when the air is within 0.3 C of it. It is dropped if the air
-    conditioner goes to Standby, the Setpoint changes or a window opens first.
+    conditioner goes to Standby, the Setpoint changes, a window opens or the temperature
+    Sensor falls silent first (UR-DA-07): its end would only be seen when the Sensor
+    reports again, and the warm-up would look much slower than it was.
     """
 
     def __init__(self) -> None:
@@ -68,8 +70,8 @@ class WarmupLearner:
             self._last_c[room_id] = air_c
         w = self._open.get(room_id)
         if w is not None:
-            if not ac_on or window_open or setpoint_c is None or abs(setpoint_c - w.setpoint_c) > 0.05 \
-                    or now - w.started_at > MAX_WARMUP:
+            if not ac_on or window_open or setpoint_c is None or air_c is None \
+                    or abs(setpoint_c - w.setpoint_c) > 0.05 or now - w.started_at > MAX_WARMUP:
                 del self._open[room_id]
             elif air_c is not None and (w.setpoint_c - air_c) * (1 if w.heating else -1) <= REACHED_C:
                 minutes = (now - w.started_at) / timedelta(minutes=1)
