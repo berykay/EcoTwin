@@ -38,7 +38,7 @@ COLD = ControlInputs(weather=[(T - timedelta(hours=1), 6.0)])
 
 def test_occupied_room_gets_ac_on_inside_the_comfort_band():
     d = wanted(ControlManager().decide({"classroom-1": room()}, devices(), {"classroom-1": "occupied"}, T, COLD))
-    assert d == {"ac": ("on", 21.0, "occupied_comfort")}        # heating season: 1 C above the lower edge
+    assert d == {"ac": ("on", 22.0, "occupied_comfort")}        # the middle of 20-24 C, as the Manual 22 C
 
 
 def test_unoccupied_room_goes_to_standby():
@@ -78,7 +78,7 @@ def test_ac_operating_state_changes_are_10_min_apart():
     rooms, occ = {"classroom-1": room()}, {"classroom-1": "occupied"}
     assert wanted(cm.decide(rooms, devices("standby"), occ, T, COLD))["ac"][0] == "on"
     # Applied at the start of the next step (T), reported at its end (T + 1 min).
-    cm.decide(rooms, devices("on", setpoint=21.0), occ, T + MIN, COLD)
+    cm.decide(rooms, devices("on", setpoint=22.0), occ, T + MIN, COLD)
     vacant = {"classroom-1": "unoccupied"}
     assert "ac" not in wanted(cm.decide(rooms, devices("on"), vacant, T + 5 * MIN, COLD))  # held
     assert cm.held["classroom-1.ac"] == T + 10 * MIN
@@ -90,7 +90,7 @@ def test_a_late_applied_command_still_gets_10_full_minutes():
     rooms, occ = {"classroom-1": room()}, {"classroom-1": "occupied"}
     cm.decide(rooms, devices("standby"), occ, T, COLD)                 # On sent at T
     cm.decide(rooms, devices("standby"), occ, T + 3 * MIN, COLD)       # not applied yet
-    cm.decide(rooms, devices("on", setpoint=21.0), occ, T + 4 * MIN, COLD)   # applied at T + 3 min
+    cm.decide(rooms, devices("on", setpoint=22.0), occ, T + 4 * MIN, COLD)   # applied at T + 3 min
     vacant = {"classroom-1": "unoccupied"}
     assert "ac" not in wanted(cm.decide(rooms, devices("on"), vacant, T + 10 * MIN, COLD))
     assert wanted(cm.decide(rooms, devices("on"), vacant, T + 13 * MIN, COLD))["ac"][0] == "standby"
@@ -98,7 +98,7 @@ def test_a_late_applied_command_still_gets_10_full_minutes():
 
 def test_silent_sensor_values_do_not_drive_rules():
     old = room(co2=1500, read_at=T - 10 * MIN)
-    d = wanted(ControlManager().decide({"classroom-1": old}, devices("on", setpoint=21.0),
+    d = wanted(ControlManager().decide({"classroom-1": old}, devices("on", setpoint=22.0),
                                        {"classroom-1": "occupied"}, T, COLD))
     assert "vent" not in d
 
@@ -106,14 +106,16 @@ def test_silent_sensor_values_do_not_drive_rules():
 def test_override_holds_an_actuator_no_rule_touches():
     inputs = ControlInputs(weather=COLD.weather,
                            overrides={"classroom-1.vent": Override("classroom-1.vent", "on", None, T + 30 * MIN)})
-    d = wanted(ControlManager().decide({"classroom-1": room(co2=800)}, devices("on", setpoint=21.0),
+    d = wanted(ControlManager().decide({"classroom-1": room(co2=800)}, devices("on", setpoint=22.0),
                                        {"classroom-1": "occupied"}, T, inputs))
     assert d["vent"] == ("on", None, "override")
 
 
-def test_narrow_comfort_band_keeps_the_setpoint_inside():
+def test_the_setpoint_is_the_middle_of_the_comfort_band():
     from app.twin.control import RoomLimits
-    assert ControlManager.comfort_setpoint(RoomLimits(20.0, 20.5), 5.0, None) == 20.5
+    assert ControlManager.comfort_setpoint(RoomLimits(20.0, 24.0)) == 22.0
+    assert ControlManager.comfort_setpoint(RoomLimits(21.0, 25.0)) == 23.0     # a band the Operator changed
+    assert ControlManager.comfort_setpoint(RoomLimits(20.0, 21.0)) == 20.5
 
 
 def test_setpoint_change_is_not_held_by_the_10_min_rule():
@@ -121,7 +123,7 @@ def test_setpoint_change_is_not_held_by_the_10_min_rule():
     occ = {"classroom-1": "occupied"}
     cm.decide({"classroom-1": room()}, devices("standby"), occ, T, COLD)
     d = wanted(cm.decide({"classroom-1": room()}, devices("on", setpoint=25.0), occ, T + MIN, COLD))
-    assert d["ac"] == ("on", 21.0, "occupied_comfort")
+    assert d["ac"] == ("on", 22.0, "occupied_comfort")
 
 
 def test_window_open_with_ac_on_for_5_min_switches_it_off_and_closing_switches_it_on():
@@ -130,11 +132,11 @@ def test_window_open_with_ac_on_for_5_min_switches_it_off_and_closing_switches_i
     opened = T - 20 * MIN
     for minutes in (1, 4):
         r = room(window="open", window_changed_at=opened + 15 * MIN)
-        assert "ac" not in wanted(cm.decide({"classroom-1": r}, devices("on", setpoint=21.0), occ,
+        assert "ac" not in wanted(cm.decide({"classroom-1": r}, devices("on", setpoint=22.0), occ,
                                             opened + 15 * MIN + minutes * MIN, COLD))
     r = room(window="open", window_changed_at=opened + 15 * MIN)
     now = opened + 20 * MIN
-    assert wanted(cm.decide({"classroom-1": r}, devices("on", setpoint=21.0), occ, now, COLD))["ac"][2] == \
+    assert wanted(cm.decide({"classroom-1": r}, devices("on", setpoint=22.0), occ, now, COLD))["ac"][2] == \
         "window_open_ac_off"
     # Off and the window still open: it stays off.
     for k in (1, 15):     # reported off one step later, window still open for a while
@@ -147,10 +149,10 @@ def test_window_open_with_ac_on_for_5_min_switches_it_off_and_closing_switches_i
 def test_ventilation_and_purifier_rules():
     cm = ControlManager()
     occ = {"classroom-1": "occupied"}
-    d = wanted(cm.decide({"classroom-1": room(co2=950, pm=16)}, devices("on", setpoint=21.0), occ, T, COLD))
+    d = wanted(cm.decide({"classroom-1": room(co2=950, pm=16)}, devices("on", setpoint=22.0), occ, T, COLD))
     assert d["vent"] == ("on", None, "co2_high") and d["purifier"] == ("on", None, "pm25_high")
     for k in range(11):
-        d = wanted(cm.decide({"classroom-1": room(co2=650, pm=8)}, devices("on", "on", "on", 21.0), occ,
+        d = wanted(cm.decide({"classroom-1": room(co2=650, pm=8)}, devices("on", "on", "on", 22.0), occ,
                              T + (k + 1) * MIN, COLD))
     assert d["vent"] == ("standby", None, "co2_low") and d["purifier"] == ("standby", None, "pm25_low")
 
@@ -172,7 +174,7 @@ def test_pending_command_is_not_repeated():
     cm = ControlManager()
 
     class P:
-        operating_state, setpoint_c = "on", 21.0
+        operating_state, setpoint_c = "on", 22.0
 
     d = cm.decide({"classroom-1": room()}, devices("standby"), {"classroom-1": "occupied"}, T, COLD,
                   {"classroom-1.ac": P()})
@@ -238,9 +240,9 @@ def test_window_sensor_and_connection_alerts():
 
 def test_purifier_follows_ur_ct_06_in_rule_based_control():
     occ, vacant = {"classroom-1": "occupied"}, {"classroom-1": "unoccupied"}
-    d = wanted(ControlManager().decide({"classroom-1": room(pm=16)}, devices("on", setpoint=21.0), occ, T, COLD))
+    d = wanted(ControlManager().decide({"classroom-1": room(pm=16)}, devices("on", setpoint=22.0), occ, T, COLD))
     assert d["purifier"] == ("on", None, "pm25_high")
-    d = wanted(ControlManager().decide({"classroom-1": room(pm=12)}, devices("on", setpoint=21.0), occ, T, COLD))
+    d = wanted(ControlManager().decide({"classroom-1": room(pm=12)}, devices("on", setpoint=22.0), occ, T, COLD))
     assert "purifier" not in d                    # the early start at 10 is Predictive control only
     d = wanted(ControlManager().decide({"classroom-1": room(pm=16)}, devices(), vacant, T, COLD))
     assert "purifier" not in d                    # already Standby in an empty Room: nothing to send

@@ -123,7 +123,7 @@ class ControlInputs:
 
     settings: ControlSettings = field(default_factory=ControlSettings)
     timetable: list[tuple[str, datetime, datetime]] = field(default_factory=list)   # room, start, end
-    weather: list[tuple[datetime, float]] = field(default_factory=list)             # time, outdoor C
+    weather: list[tuple[datetime, float]] = field(default_factory=list)   # time, outdoor C (IF-07; not used by the rules)
     overrides: dict[str, Override] = field(default_factory=dict)
     offices: dict[str, str] = field(default_factory=dict)      # pseudonym -> office (IF-07 office_assignment)
 
@@ -136,14 +136,6 @@ class ControlInputs:
     def next_class(self, room_id: str, now: datetime, within: timedelta) -> datetime | None:
         starts = [start for r, start, _ in self.timetable if r == room_id and now <= start <= now + within]
         return min(starts) if starts else None
-
-    def outdoor_c(self, now: datetime) -> float | None:
-        value = None
-        for at, temp in self.weather:
-            if at > now:
-                break
-            value = temp
-        return value
 
 
 class ControlManager:
@@ -204,18 +196,12 @@ class ControlManager:
         return last is not None and last[0] and now - last[1] <= SILENT_HOLD
 
     @staticmethod
-    def comfort_setpoint(limits: RoomLimits, outdoor_c: float | None, air_c: float | None) -> float:
-        """A Setpoint 1 C inside the Comfort Band: near its lower edge when heating is
-        needed, near its upper edge when cooling is, so the AC does no more than it must."""
-        low, high = limits.comfort_min_c, limits.comfort_max_c
-        reference = outdoor_c if outdoor_c is not None else air_c
-        if reference is None or reference < low:
-            value = low + 1.0
-        elif reference > high:
-            value = high - 1.0
-        else:
-            value = (low + high) / 2
-        return round(min(max(value, low), high), 1)     # a narrow band keeps the value inside it
+    def comfort_setpoint(limits: RoomLimits) -> float:
+        """The middle of the Comfort Band (22 C for 20-24 C), in every season. The Manual
+        Behaviour Model holds a fixed 22 C, so a saving of Rule-based or Predictive control
+        comes from when the devices run, not from a lower Setpoint
+        (docs/contracts/control-interpretations.md, item 1)."""
+        return round((limits.comfort_min_c + limits.comfort_max_c) / 2, 1)
 
     def _track(self, room_id: str, room: RoomState, actuators: dict[str, ActuatorStatus], now: datetime) -> None:
         co2, pm = fresh(room, "co2_ppm", now), fresh(room, "pm25_ugm3", now)
@@ -263,14 +249,13 @@ class ControlManager:
         inputs = inputs or ControlInputs()
         pending = pending or {}
         mode = inputs.settings.control_mode
-        outdoor = inputs.outdoor_c(now)
         wanted: list[Decision] = []
         for room_id, room in sorted(rooms.items()):
             self._track(room_id, room, actuators, now)
             if mode == "manual":
                 wanted += self._manual(room_id, actuators, now)
             else:
-                wanted += self._rules(room_id, room, actuators, occupancy, inputs, outdoor, now)
+                wanted += self._rules(room_id, room, actuators, occupancy, inputs, now)
         # An active override holds its Actuator even where no rule wants a change (UR-RC-03).
         covered = {d.actuator_id for d in wanted}
         for actuator_id, o in inputs.overrides.items():
@@ -312,7 +297,7 @@ class ControlManager:
         return out
 
     def _rules(self, room_id: str, room: RoomState, actuators: dict[str, ActuatorStatus],
-               occupancy: dict[str, str], inputs: ControlInputs, outdoor: float | None,
+               occupancy: dict[str, str], inputs: ControlInputs,
                now: datetime) -> list[Decision]:
         out = []
         occupied = self.occupied(room_id, room, occupancy, inputs, now)
@@ -327,7 +312,7 @@ class ControlManager:
         if ac is not None:
             soon = room_id.startswith("classroom") and inputs.class_soon(room_id, now)
             air = fresh(room, "temperature_c", now)
-            setpoint = self.comfort_setpoint(limits, outdoor, air)
+            setpoint = self.comfort_setpoint(limits)
             window_open = room.window_state == "open"
             if window_open and ac.operating_state == "on" and \
                     self.window_open_with_ac_for(room_id, now) >= WINDOW_AC_OFF_AFTER:

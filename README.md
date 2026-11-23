@@ -14,12 +14,13 @@ Son ölçüm (23 Kasım 2026; mock-w46 senaryosu, sensör gürültüsü ve 519 s
 
 | | Manuel | Kural tabanlı | Öngörülü |
 | --- | --- | --- | --- |
-| Enerji | 240,4 kWh (%0) | 106,1 kWh (%55,9 tasarruf) | 115,9 kWh (%51,8 tasarruf) |
-| Ofis konforu (bölüm başkanı dahil) | %100 | %90–95 | %94–99 |
-| Derslik konforu | %99–100 | %98,6–99,7 | %99,9–100 |
+| Enerji | 240,4 kWh (%0) | 125,5 kWh (%47,8 tasarruf) | 137,6 kWh (%42,8 tasarruf) |
+| Ofis konforu (bölüm başkanı dahil) | %100 | %90,4–95,5 | %94,5–99,5 |
+| Derslik konforu | %99–100 | %98,9–99,8 | %100 |
+| CO₂ / PM2.5, en kötü oda | %92,8 / %100 | %91,3 / %92,3 | %92,4 / %98,2 |
 | Ders başında oda bantta (UR-PF-06) | 15/15 | 15/15 | 15/15 |
 
-Kural tabanlı ve öngörülü mod URD ölçütlerinin hepsini karşılar (en az %10 tasarruf, her odada en az %80 konfor, CO₂ ve PM2.5 dolu dakikaların en az %90'ında sınırın altında); manuel mod tanım gereği tasarruf etmez. Öngörülü mod kural tabanlıdan %9 fazla enerji harcar: hocayı ısınmış odada karşılar, kural tabanlı ise odanın dolduğunu fark edince açar ve oda ısınana kadar ilk 20–30 dakika soğuk kalır. Bir hafta 600× hızda yaklaşık 18 dakika sürer (UR-PF-05: en çok 20 dk). Takılı sensör alarmı yalnız dolu odadaki takılmada açıldı.
+Üç modda da klima 22 °C'de çalışır (manuel takvimle aynı ayar), bu yüzden tasarruf yalnız cihazların ne zaman çalıştığından gelir. Kural tabanlı ve öngörülü mod URD ölçütlerinin hepsini karşılar (en az %10 tasarruf, her odada en az %80 konfor, CO₂ ve PM2.5 dolu dakikaların en az %90'ında sınırın altında); manuel mod tanım gereği tasarruf etmez. Öngörülü mod kural tabanlıdan %10 fazla enerji harcar: hocayı ısınmış odada karşılar, kural tabanlı ise odanın dolduğunu fark edince açar ve oda ısınana kadar ilk 20–30 dakika soğuk kalır. Bir hafta 600× hızda yaklaşık 18 dakika sürer (UR-PF-05: en çok 20 dk). Takılı sensör alarmı yalnız dolu odadaki takılmada açıldı.
 
 Bilinen açıklar:
 - 30 dakikalık sıcaklık ve CO₂ tahmini (UR-PM-04…06, Could) yok. "Ya-olursa" tahmini yalnız Derslik 1 içindir.

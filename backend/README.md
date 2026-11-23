@@ -90,7 +90,8 @@ curl localhost:8000/api/runs
   Speed-up 600; steps that arrive while one runs are skipped).
 - **ControlManager** (`app/twin/control.py`): every complete step it forms the
   wanted state of each Actuator from the control mode and the URD rules (AC on
-  with a Setpoint inside the Comfort Band while Occupied or 30 min before a class,
+  at the middle of the Comfort Band, 22 C as in the Manual baseline, while
+  Occupied or 30 min before a class,
   Standby when Unoccupied; window open 5 min with the AC on -> Standby, back On
   when it closes; ventilation 900/700 ppm; purifier 15/10 ug/m3), then applies
   the checks in SDD 2.4 order: override, Setpoint Range 18-26 C, 10 min between
