@@ -14,7 +14,7 @@ T = datetime.fromisoformat("2026-11-09T09:00:00+03:00")    # a Monday
 MIN = timedelta(minutes=1)
 DAY = timedelta(days=1)
 FUTURE = T + timedelta(days=365)
-WEATHER = [(T - timedelta(hours=1), 6.0)]                  # heating season: Setpoint 21 C
+WEATHER = [(T - timedelta(hours=1), 6.0)]                  # heating season; the Setpoint is 22 C all year
 
 
 def room(co2=600.0, pm=5.0, temp=21.0, read_at=FUTURE):
@@ -119,18 +119,18 @@ def test_predictive_starts_the_ac_at_the_latest_suitable_time_and_keeps_it_on():
     timetable = [("classroom-1", (T + 30 * MIN).astimezone(timezone.utc), (T + 120 * MIN).astimezone(timezone.utc))]
     vacant = {"classroom-1": "unoccupied"}
     cold = {"classroom-1": room(temp=17.0)}
-    # 4 C below 21 C: ceil(2.0 * 3.7) + 5 = 13 min to warm up, done by 09:20 when the students come
-    # in (10 min before the class): not yet at T, where Rule-based starts (30 min ahead)
-    assert "ac" not in wanted(cm.decide(cold, devices(), vacant, T, inputs(timetable=timetable)))
+    # 5 C below 22 C: ceil(2.0 * 4.7) + 5 = 15 min to warm up, done by 09:20 when the students come
+    # in (10 min before the class): not yet at 09:04, while Rule-based starts at T (30 min ahead)
+    assert "ac" not in wanted(cm.decide(cold, devices(), vacant, T + 4 * MIN, inputs(timetable=timetable)))
     assert wanted(ControlManager().decide(cold, devices(), vacant, T, inputs("rule_based", timetable)))["ac"][2] == \
         "class_precondition"
-    d = cm.decide(cold, devices(), vacant, T + 7 * MIN, inputs(timetable=timetable))
-    assert wanted(d)["ac"] == ("on", 21.0, "predictive_precondition")
-    assert d[0].reason == "Class at 09:30: AC on 13 min ahead to reach 21.0 C by 09:20"
-    on = devices("on", setpoint=21.0)
-    cm.decide(cold, on, vacant, T + 8 * MIN, inputs(timetable=timetable))     # applied at 09:07
+    d = cm.decide(cold, devices(), vacant, T + 5 * MIN, inputs(timetable=timetable))
+    assert wanted(d)["ac"] == ("on", 22.0, "predictive_precondition")
+    assert d[0].reason == "Class at 09:30: AC on 15 min ahead to reach 22.0 C by 09:20"
+    on = devices("on", setpoint=22.0)
+    cm.decide(cold, on, vacant, T + 6 * MIN, inputs(timetable=timetable))     # applied at 09:05
     # Warm already (no lead left), but pre-conditioning holds until the class starts
-    warm = {"classroom-1": room(temp=20.9)}
+    warm = {"classroom-1": room(temp=21.9)}
     assert "ac" not in wanted(cm.decide(warm, on, vacant, T + 28 * MIN, inputs(timetable=timetable)))
     assert wanted(cm.decide(warm, on, vacant, T + 31 * MIN, inputs(timetable=timetable)))["ac"] == \
         ("standby", None, "unoccupied_standby")
@@ -144,7 +144,7 @@ def test_predictive_without_a_warm_up_uses_the_fixed_lead():
 
 
 def test_a_classroom_already_at_the_setpoint_is_not_preconditioned():
-    d = ControlManager().decide({"classroom-1": room(temp=21.0)}, devices(), {"classroom-1": "unoccupied"}, T,
+    d = ControlManager().decide({"classroom-1": room(temp=22.0)}, devices(), {"classroom-1": "unoccupied"}, T,
                                 inputs(timetable=[("classroom-1", T + 10 * MIN, T + 110 * MIN)]))
     assert "ac" not in wanted(d)                                       # use case VI, 4B
 
@@ -154,7 +154,7 @@ def test_predictive_sets_the_setpoint_into_the_band_30_min_ahead():
     learn(cm, "classroom-1", 2.0)
     d = wanted(cm.decide({"classroom-1": room(temp=17.0)}, devices(setpoint=25.0), {"classroom-1": "unoccupied"}, T,
                          inputs(timetable=[("classroom-1", T + 28 * MIN, T + 110 * MIN)])))
-    assert d["ac"] == ("standby", 21.0, "class_setpoint")              # UR-CT-03; On follows at 09:05
+    assert d["ac"] == ("standby", 22.0, "class_setpoint")              # UR-CT-03; On follows at 09:03
 
 
 # ------------------------------------------------------------------ Faculty Offices
@@ -169,9 +169,9 @@ def test_a_professors_card_read_switches_the_office_ac_on_until_the_office_is_us
     rooms, vacant, occupied = {"office-1": room(co2=450, temp=17.0)}, {"office-1": "unoccupied"}, \
         {"office-1": "occupied"}
     d = cm.decide(rooms, devices(room_id="office-1"), vacant, T + MIN, pin)
-    assert wanted(d)["ac"] == ("on", 21.0, "card_arrival")
+    assert wanted(d)["ac"] == ("on", 22.0, "card_arrival")
     assert d[0].reason == "Professor's card read at 09:00: AC on before the office is occupied"
-    on = devices("on", setpoint=21.0, room_id="office-1")
+    on = devices("on", setpoint=22.0, room_id="office-1")
     cm.decide(rooms, on, occupied, T + 20 * MIN, pin)
     # Used and left again: Standby (UR-CT-02), the card read does not hold the AC any more
     assert wanted(cm.decide(rooms, on, vacant, T + 40 * MIN, pin))["ac"] == ("standby", None, "unoccupied_standby")
@@ -183,7 +183,7 @@ def test_a_card_read_holds_the_ac_for_60_min_at_most():
     cm.card_reads([{"role": "professor", "pseudonym": "p-1", "simulated_at": T}], pin)
     rooms, vacant = {"office-1": room(co2=450, temp=17.0)}, {"office-1": "unoccupied"}
     cm.decide(rooms, devices(room_id="office-1"), vacant, T + MIN, pin)
-    on = devices("on", setpoint=21.0, room_id="office-1")
+    on = devices("on", setpoint=22.0, room_id="office-1")
     cm.decide(rooms, on, vacant, T + 2 * MIN, pin)                             # applied at 09:01
     assert "ac" not in wanted(cm.decide(rooms, on, vacant, T + 59 * MIN, pin))
     assert wanted(cm.decide(rooms, on, vacant, T + 61 * MIN, pin))["ac"][2] == "unoccupied_standby"
@@ -196,10 +196,10 @@ def test_the_office_is_preconditioned_before_the_usual_arrival():
     learn(cm, "office-1", 2.0)
     tuesday = T + DAY
     rooms, vacant = {"office-1": room(co2=450, temp=17.0)}, {"office-1": "unoccupied"}
-    assert "ac" not in wanted(cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 14 * MIN, pin))
-    d = cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 13 * MIN, pin)
-    assert wanted(d)["ac"] == ("on", 21.0, "arrival_precondition")
-    assert d[0].reason == "Usual arrival at 09:00: AC on 13 min ahead to reach 21.0 C"
+    assert "ac" not in wanted(cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 16 * MIN, pin))
+    d = cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 15 * MIN, pin)
+    assert wanted(d)["ac"] == ("on", 22.0, "arrival_precondition")
+    assert d[0].reason == "Usual arrival at 09:00: AC on 15 min ahead to reach 22.0 C"
     # The card read today takes over from the usual time
     cm.card_reads([{"role": "professor", "pseudonym": "p-1", "simulated_at": tuesday - 2 * MIN}], pin)
     assert wanted(cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - MIN, pin))["ac"][2] == \
@@ -213,9 +213,9 @@ def test_pre_conditioning_for_the_usual_arrival_ends_20_min_after_it():
     learn(cm, "office-1", 2.0)
     tuesday = T + DAY
     rooms, vacant = {"office-1": room(co2=450, temp=17.0)}, {"office-1": "unoccupied"}
-    cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 13 * MIN, pin)       # 08:47: On
-    on = devices("on", setpoint=21.0, room_id="office-1")
-    cm.decide(rooms, on, vacant, tuesday - 12 * MIN, pin)                               # applied at 08:47
+    cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 15 * MIN, pin)       # 08:45: On
+    on = devices("on", setpoint=22.0, room_id="office-1")
+    cm.decide(rooms, on, vacant, tuesday - 14 * MIN, pin)                               # applied at 08:45
     assert "ac" not in wanted(cm.decide(rooms, on, vacant, tuesday + 20 * MIN, pin))
     # Nobody after 09:20 and no Card Read Event: Standby (the professor may not come today)
     assert wanted(cm.decide(rooms, on, vacant, tuesday + 21 * MIN, pin))["ac"] == ("standby", None, "unoccupied_standby")
@@ -240,7 +240,7 @@ def test_predictive_ventilates_when_the_co2_trend_reaches_900_ppm():
         for k in range(6):                                              # 600 ... 800 ppm, 40 ppm per minute
             at = T + k * MIN
             d = wanted(cm.decide({"classroom-1": room(co2=600 + 40 * k, read_at=at)},
-                                 devices("on", setpoint=21.0), occupied, at, inputs(mode)))
+                                 devices("on", setpoint=22.0), occupied, at, inputs(mode)))
             if "vent" in d and seen is None:
                 seen = k
                 assert d["vent"] == ("on", None, "co2_forecast")
@@ -249,7 +249,7 @@ def test_predictive_ventilates_when_the_co2_trend_reaches_900_ppm():
 
 def test_the_purifier_starts_early_only_in_predictive_control():
     occ = {"classroom-1": "occupied"}
-    ac_on = devices("on", setpoint=21.0)
+    ac_on = devices("on", setpoint=22.0)
     assert wanted(ControlManager().decide({"classroom-1": room(pm=12)}, ac_on, occ, T, inputs()))["purifier"] == \
         ("on", None, "pm25_near_limit")
     assert "purifier" not in wanted(ControlManager().decide({"classroom-1": room(pm=12)}, ac_on, occ, T,
