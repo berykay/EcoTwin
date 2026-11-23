@@ -44,7 +44,11 @@ from app.twin.store import TwinStore
 log = logging.getLogger(__name__)
 
 QUEUE_SIZE = 20_000     # about 150 steps of a 9-room floor
-MAX_ESTIMATE_AGE_STEPS = 10   # an occupancy estimate older than this is not used for control
+# An occupancy estimate older than this is not used for control. At Speed-up 600 one estimate
+# takes about 7 steps of wall time, so the newest finished one is now and then 11 steps old;
+# with a limit of 10 control fell back to the CO2 rule for that one step, took a just-occupied
+# office for empty and the 10 min rule then kept its AC off (control-interpretations.md, item 6).
+MAX_ESTIMATE_AGE_STEPS = 30
 # Start an estimate only every N steps. 1 = every step; a larger N frees CPU for the lockstep at
 # Speed-up 600 (UR-PF-05) at the cost of older estimates (UR-OC-01).
 OCCUPANCY_EVERY_STEPS = max(1, int(os.getenv("OCCUPANCY_EVERY_STEPS", "1")))
