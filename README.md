@@ -10,19 +10,18 @@ Kat: bölüm başkanı odası, 6 öğretim üyesi ofisi, 2 derslik. Her odada kl
 - **EcoTwin (backend):** mesajları doğrular ve saklar, her adımı onaylar, doluluğu tahmin eder, üç kontrol modundan biriyle komut üretir (her komutun gerekçesiyle), oda kullanıcısının süreli müdahalesini uygular, alarmları açar ve kapatır, ikiz ile baseline koşusunu karşılaştırır.
 - **Arayüz:** canlı kat planı, oda ayrıntısı, geçmiş, enerji, karşılaştırma raporu, alarmlar, ayarlar, koşu yönetimi; Türkçe ve İngilizce.
 
-Son ölçüm (21 Kasım 2026; mock-w46 senaryosu, sensör gürültüsü ve 519 sensör arızasıyla bir simüle hafta, aynı baseline koşusuna karşı):
+Son ölçüm (23 Kasım 2026; mock-w46 senaryosu, sensör gürültüsü ve 519 sensör arızasıyla bir simüle hafta, doluluk modeliyle; her ikiz koşusu aynı baseline koşusuna, 240,5 kWh, karşı):
 
-| | Baseline | Kural tabanlı | Öngörülü |
+| | Manuel | Kural tabanlı | Öngörülü |
 | --- | --- | --- | --- |
-| Enerji | 240,5 kWh | 76,6 kWh (%68,2 tasarruf) | 94,2 kWh (%60,8 tasarruf) |
-| Ofis konforu | %100 | %66–82 | %90–97 |
-| Derslik konforu | %99–100 | %98,5–99,5 | %99,8–100 |
+| Enerji | 240,4 kWh (%0) | 106,1 kWh (%55,9 tasarruf) | 115,9 kWh (%51,8 tasarruf) |
+| Ofis konforu (bölüm başkanı dahil) | %100 | %90–95 | %94–99 |
+| Derslik konforu | %99–100 | %98,6–99,7 | %99,9–100 |
 | Ders başında oda bantta (UR-PF-06) | 15/15 | 15/15 | 15/15 |
 
-Öngörülü mod kural tabanlıdan %23 fazla enerji harcar ama ofis konforunu karşılar: kural tabanlı mod hocayı gelişten sonraki ilk saat soğukta bırakır. Takılı sensör alarmı iki modda da yalnız dolu odadaki takılmada açıldı.
+Kural tabanlı ve öngörülü mod URD ölçütlerinin hepsini karşılar (en az %10 tasarruf, her odada en az %80 konfor, CO₂ ve PM2.5 dolu dakikaların en az %90'ında sınırın altında); manuel mod tanım gereği tasarruf etmez. Öngörülü mod kural tabanlıdan %9 fazla enerji harcar: hocayı ısınmış odada karşılar, kural tabanlı ise odanın dolduğunu fark edince açar ve oda ısınana kadar ilk 20–30 dakika soğuk kalır. Bir hafta 600× hızda yaklaşık 18 dakika sürer (UR-PF-05: en çok 20 dk). Takılı sensör alarmı yalnız dolu odadaki takılmada açıldı.
 
 Bilinen açıklar:
-- Doluluk modeli (`ml/artifacts/`) Git dışıdır; imaj modelsiz kurulursa backend yedek kuralla çalışır (derslik ders saatinde, diğer odalar CO₂ 700 ppm'in üstünde dolu sayılır). Bu durumda bölüm başkanı odasında tek kişi algılanmaz.
 - 30 dakikalık sıcaklık ve CO₂ tahmini (UR-PM-04…06, Could) yok. "Ya-olursa" tahmini yalnız Derslik 1 içindir.
 - Simülatörde URD'deki arıza türlerinden yalnız sensör arızaları var (anlık saçma değer, kopma, takılı sensör); klima arızası, mesaj kaybı, filtre tıkanması gibi türler ve klima sağlığı ölçümleri (UR-SM-23) yok.
 
@@ -50,7 +49,7 @@ docker compose up --build -d --wait
 
 Koşu başlatmak için arayüzde **Demo / Değerlendirme** sayfasına Operatör olarak girin ve senaryo (`mock-w46`), koşu türü (ikiz ya da baseline) ve hızı seçin; ya da `POST /api/runs`. Kontrol modu **Ayarlar** sayfasından seçilir. Demo şifreleri: Operatör `123`, ofisler `oda 1` … `oda 6`, bölüm başkanı `başkan`, derslikler `derslik 1`, `derslik 2`; izleyici şifresiz.
 
-Doluluk modeliyle çalıştırmak için imajı kurmadan önce modeli üretin (`ml/README.md`): `bash ml/make_dataset.sh 12` ve `python -m ml.training.train` → `ml/artifacts/`.
+Eğitilmiş doluluk modeli (`ml/artifacts/occupancy-xgb.json`) depoyla gelir; backend onsuz başlamaz. Modeli yeniden üretmek için `ml/README.md`: `bash ml/make_dataset.sh 12` ve `python -m ml.training.train`. `OCCUPANCY_ENABLED=0` ile backend tahminsiz başlar ve yedek kuralla çalışır (derslik ders saatinde, diğer odalar CO₂ 700 ppm'in üstünde dolu sayılır).
 
 `docker compose down` veriyi silmez, `down -v` veritabanını siler. Ayrıntı: [docs/SETUP.md](docs/SETUP.md), [docs/DEMO.md](docs/DEMO.md).
 
