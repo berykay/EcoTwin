@@ -12,8 +12,8 @@ COPY backend/alembic.ini .
 COPY backend/alembic ./alembic
 COPY backend/scripts ./scripts
 # ml/ sits next to app/ so `from ml.predictor import OccupancyPredictor` works as
-# in the repository. ml/artifacts/ is git-ignored: train the model first
-# (python -m ml.training.train) or the estimator stays disabled with a warning.
+# in the repository. ml/artifacts/occupancy-xgb.json is versioned in git; without
+# it the backend refuses to start (set OCCUPANCY_ENABLED=0 to run without it).
 COPY ml ./ml
 EXPOSE 8000
 # Apply pending migrations, then serve. Compose only starts this container once

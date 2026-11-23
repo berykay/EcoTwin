@@ -1,7 +1,9 @@
 """Train the occupancy model (nowcast + 60 min forecast) and write its URD report.
 
     bash ml/make_dataset.sh 12            # labelled weeks -> data/generated/measured/
-    python -m ml.training.train           # from the repo root
+    python -m ml.training.train           # from the repo root (full: 1500 trees, ~15-30 min on CPU)
+    python -m ml.training.train --fast    # 300 trees, half the rows: a few minutes on CPU
+    python -m ml.training.train --device cuda   # NVIDIA GPU (CUDA build of xgboost)
 
 One XGBoost regressor covers every horizon: `horizon` is a feature, horizon 0 is
 the current Headcount (UR-OC-01/02/07/08) and 1-60 the forecast (UR-OC-09).
@@ -29,6 +31,8 @@ FORECAST_SAMPLE = 0.15                   # share of rows kept for each horizon >
 PARAMS = dict(n_estimators=1500, learning_rate=0.05, max_depth=8, subsample=0.8,
               colsample_bytree=0.8, min_child_weight=5, tree_method="hist",
               early_stopping_rounds=50, n_jobs=-1)
+FAST_PARAMS = dict(n_estimators=300, learning_rate=0.15, max_depth=6, early_stopping_rounds=20)
+FAST_TRAIN_SAMPLE = 0.5                  # share of training rows kept with --fast
 
 
 def load_week(prefix):
@@ -73,15 +77,27 @@ def dataset(weeks, horizons, sample):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--weeks", type=int, default=12, help="weeks ml-s1..N; last 2 test, 2 before validation")
+    parser.add_argument("--fast", action="store_true",
+                        help="quick model: fewer, shallower trees on half the rows (slightly less accurate)")
+    parser.add_argument("--device", default="cpu", help="xgboost device: cpu or cuda (NVIDIA GPU)")
+    parser.add_argument("--sample", type=float, default=None,
+                        help="share of training rows to keep, 0-1 (default 1, or 0.5 with --fast)")
     args = parser.parse_args()
+    params = dict(PARAMS, device=args.device)
+    if args.fast:
+        params.update(FAST_PARAMS)
+    sample = args.sample if args.sample is not None else (FAST_TRAIN_SAMPLE if args.fast else 1.0)
     weeks = [f"ml-s{i}" for i in range(1, args.weeks + 1)]
     train_w, val_w, test_w = weeks[:-4], weeks[-4:-2], weeks[-2:]
 
     train = dataset(train_w, TRAIN_HORIZONS, FORECAST_SAMPLE)
     val = dataset(val_w, TRAIN_HORIZONS, FORECAST_SAMPLE)
-    print(f"train {len(train):,} rows ({train_w[0]}..{train_w[-1]}), validation {len(val):,} rows")
+    if sample < 1:
+        train = train.sample(frac=sample, random_state=0)
+    print(f"train {len(train):,} rows ({train_w[0]}..{train_w[-1]}), validation {len(val):,} rows, "
+          f"{params['n_estimators']} trees max, device {args.device}")
 
-    model = xgb.XGBRegressor(**PARAMS)
+    model = xgb.XGBRegressor(**params)
     model.fit(train[FEATURES], train["headcount_true"],
               eval_set=[(val[FEATURES], val["headcount_true"])], verbose=200)
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
@@ -101,6 +117,7 @@ def main():
         "timetable_only_baseline": urd.report(baseline, timetable),
     }
     meta = {"features": FEATURES, "best_iteration": int(model.best_iteration),
+            "params": {k: v for k, v in params.items() if k != "n_jobs"}, "train_sample": sample,
             "train_weeks": train_w, "validation_weeks": val_w, "test_weeks": test_w}
     (ARTIFACT_DIR / "occupancy-meta.json").write_text(json.dumps(meta, indent=2))
     (ARTIFACT_DIR / "urd-report.json").write_text(json.dumps(report, indent=2))

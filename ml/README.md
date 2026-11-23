@@ -9,7 +9,9 @@ Depo kökünden:
 ```bash
 pip install -r ml/requirements.txt -r simulator/requirements.txt -r data/generation/requirements.txt
 bash ml/make_dataset.sh 12                       # 12 etiketli hafta -> data/generated/measured/
-python -m ml.training.train                      # model + URD raporu -> ml/artifacts/
+python -m ml.training.train                      # model + URD raporu -> ml/artifacts/ (tam eğitim, CPU'da 15-30 dk)
+python -m ml.training.train --fast               # hızlı eğitim: 300 ağaç, satırların yarısı (birkaç dk)
+python -m ml.training.train --device cuda        # NVIDIA GPU ile (xgboost CUDA desteğiyle kurulmuş olmalı)
 python -m unittest discover -s ml/tests -t .
 ```
 
@@ -49,7 +51,7 @@ Girdiler README'deki hedef tablolarla aynı sütun adlarını kullanır:
 
 Bir çağrı 9 oda için yaklaşık 0,1 s sürer. Bu, 600× hızda simülasyon dakikası başına düşen süreye (UR-PF-05) denk gelir. Anlık tahmin her dakika gerekir (UR-OC-01: Data Age ≤ 60 s), 60 dk tahmini ise 5 dakikada bir yeterlidir (UR-OC-09: ≤ 300 s). Ara dakikalarda `predict(..., horizon=0)` çağrılabilir.
 
-Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator): girdileri veritabanından okur, her simülasyon adımında `predict` çağırır ve sonucu `occupancy_estimates` tablosuna yazar; `GET /api/occupancy` oradan okur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Pencere durumu `window_states` tablosundan gelir.
+Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator): girdileri veritabanından okur, her simülasyon adımında `predict` çağırır ve sonucu `occupancy_estimates` tablosuna yazar; `GET /api/occupancy` oradan okur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Eğitilmiş model (`occupancy-xgb.json`, `occupancy-meta.json`) git'te tutulur; model yoksa backend açılışta hata verip durur (`OCCUPANCY_ENABLED=0` ile tahminci olmadan çalıştırılabilir). Pencere durumu `window_states` tablosundan gelir.
 
 ## URD yorumları
 

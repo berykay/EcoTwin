@@ -461,13 +461,26 @@ class OccupancyLoop:
             self._stop.wait(0 if done else self.poll_seconds)
 
 
-def start_occupancy_loop() -> OccupancyLoop | None:
-    """Build and start the loop for the FastAPI lifespan; None when it cannot run."""
+def start_occupancy_loop() -> OccupancyLoop:
+    """Build and start the loop for the FastAPI lifespan.
+
+    Raises ``RuntimeError`` (and so aborts startup) when the predictor cannot be
+    built: a silently disabled estimator leaves ``/api/occupancy`` empty and the
+    frontend shows no predictions. Set ``OCCUPANCY_ENABLED=0`` to run without it.
+    """
     try:
         estimator = OccupancyEstimator(OccupancyRepository())
     except Exception as exc:  # missing ml package, missing model artifact, ...
-        logger.warning("Occupancy estimator disabled: %s", exc)
-        return None
+        model_path = OCCUPANCY_MODEL_PATH or "ml/artifacts/occupancy-xgb.json"
+        reason = str(exc).splitlines()[0] if str(exc) else type(exc).__name__   # no XGBoost stack trace
+        message = (
+            f"Occupancy estimator cannot start ({reason}). "
+            f"Expected model at {model_path}; the file is versioned in git (git pull), "
+            "or retrain with `bash ml/make_dataset.sh 12 && python -m ml.training.train`. "
+            "Set OCCUPANCY_ENABLED=0 to start the API without the estimator."
+        )
+        logger.critical(message)
+        raise RuntimeError(message) from exc
     loop = OccupancyLoop(estimator)
     loop.start()
     return loop

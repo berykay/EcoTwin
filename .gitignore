@@ -10,7 +10,10 @@ dist/
 
 # Yerelde üretilen veri ve ML çıktıları
 /data/generated/
-/ml/artifacts/
+# Eğitilmiş model paylaşılır (backend onsuz başlamaz); rapor/ara çıktılar paylaşılmaz
+/ml/artifacts/*
+!/ml/artifacts/occupancy-xgb.json
+!/ml/artifacts/occupancy-meta.json
 
 # Claude Code oturum notları (ekip belgesi değil)
 /docs/CLAUDE-HANDOFF.md

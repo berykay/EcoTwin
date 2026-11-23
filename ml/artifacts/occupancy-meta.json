@@ -1,0 +1,64 @@
+{
+  "features": [
+    "is_classroom",
+    "is_head_office",
+    "horizon",
+    "minute_of_day",
+    "weekday",
+    "temperature_c",
+    "relative_humidity_pct",
+    "co2_ppm",
+    "pm25_ugm3",
+    "window_open",
+    "ac_on",
+    "vent_on",
+    "purifier_on",
+    "co2_diff_1",
+    "co2_diff_5",
+    "co2_diff_10",
+    "co2_diff_15",
+    "co2_mean_15",
+    "temp_diff_10",
+    "rh_diff_10",
+    "in_session",
+    "expected_headcount",
+    "min_since_start",
+    "min_to_end",
+    "min_to_next_start",
+    "next_expected_headcount",
+    "student_reads",
+    "prof_reads_today",
+    "min_since_prof_read"
+  ],
+  "best_iteration": 1432,
+  "params": {
+    "n_estimators": 1500,
+    "learning_rate": 0.05,
+    "max_depth": 8,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "min_child_weight": 5,
+    "tree_method": "hist",
+    "early_stopping_rounds": 50,
+    "device": "cuda"
+  },
+  "train_sample": 1.0,
+  "train_weeks": [
+    "ml-s1",
+    "ml-s2",
+    "ml-s3",
+    "ml-s4",
+    "ml-s5",
+    "ml-s6",
+    "ml-s7",
+    "ml-s8"
+  ],
+  "validation_weeks": [
+    "ml-s9",
+    "ml-s10"
+  ],
+  "test_weeks": [
+    "ml-s11",
+    "ml-s12"
+  ]
+}
