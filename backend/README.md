@@ -86,8 +86,9 @@ curl localhost:8000/api/runs
   has, sends no Commands and acknowledges with 0 until a step is complete again.
 - **Occupancy:** every committed step is handed to the OccupancyEstimator, which
   runs in its own process (`OCCUPANCY_THREADS`, default 2) so it does not slow the
-  lockstep; control uses the newest finished estimate (one to a few steps old at
-  Speed-up 600; steps that arrive while one runs are skipped).
+  lockstep; control uses the newest finished estimate (up to about 11 steps old at
+  Speed-up 600, as one estimate takes about 7 steps; steps that arrive while one runs
+  are skipped). An estimate more than 30 steps old is not used.
 - **ControlManager** (`app/twin/control.py`): every complete step it forms the
   wanted state of each Actuator from the control mode and the URD rules (AC on
   with a Setpoint inside the Comfort Band while Occupied or 30 min before a class,

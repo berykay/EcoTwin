@@ -451,4 +451,6 @@ def test_an_old_occupancy_estimate_is_not_used():
     service = TwinService(bus, store, REPO / "data", occupancy_runner=Runner())
     service._activate(RUN, "mock-w46", 600)
     assert service._occupancy(service.active, 5) == {"classroom-1": "occupied"}
-    assert service._occupancy(service.active, 20) == {}
+    # An estimate a few steps behind the lockstep (Speed-up 600) still counts
+    assert service._occupancy(service.active, 30) == {"classroom-1": "occupied"}
+    assert service._occupancy(service.active, 31) == {}
