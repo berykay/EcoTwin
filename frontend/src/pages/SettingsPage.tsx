@@ -21,12 +21,14 @@ const DEFAULT_ROOMS: RoomLimits[] = FLOOR.rooms.map((room) => ({
   pm25_limit_ugm3: LIMITS.pm25UgM3.compliance,
 }))
 
-/** The same checks the backend makes; the server stays the authority. */
+/** The same checks the backend makes (backend/app/schemas/settings.py); the server stays the authority. */
 function valid(settings: Settings) {
   const { min, max } = LIMITS.setpointRangeC
-  return settings.override_minutes > 0 && settings.rooms.every((room) =>
-    room.comfort_min_c >= min && room.comfort_max_c <= max && room.comfort_min_c < room.comfort_max_c
-    && room.co2_limit_ppm > 0 && room.pm25_limit_ugm3 > 0)
+  return Number.isInteger(settings.override_minutes) && settings.override_minutes >= 1 && settings.override_minutes <= 1440
+    && settings.rooms.every((room) =>
+      room.comfort_min_c >= min && room.comfort_max_c <= max && room.comfort_min_c < room.comfort_max_c
+      && room.co2_limit_ppm > 400 && room.co2_limit_ppm <= 5000
+      && room.pm25_limit_ugm3 > 0 && room.pm25_limit_ugm3 <= 500)
 }
 
 /** UR-CT-09, UR-CT-10, UR-RC-03: control mode, limits per room and override duration (GET/PUT /api/settings). */
@@ -102,7 +104,7 @@ function SettingsForm({ initial, editable }: { initial: Settings | null; editabl
       </fieldset>
       <label className="field inline">
         <span>{t('settings.override')}</span>
-        <input type="number" min={1} value={settings?.override_minutes ?? ''} disabled={!editable}
+        <input type="number" min={1} max={1440} step={1} value={settings?.override_minutes ?? ''} disabled={!editable}
           onChange={(event) => settings && setSettings({ ...settings, override_minutes: Number(event.target.value) })} />
       </label>
       <h2 className="panel-title">{t('settings.rooms')}</h2>

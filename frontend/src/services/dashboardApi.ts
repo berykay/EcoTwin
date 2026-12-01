@@ -58,7 +58,7 @@ export const putSettings = (settings: Settings) => apiFetch<Settings>('/api/sett
 export const compareRuns = (twin: string, baseline: string, signal?: AbortSignal) =>
   apiFetch<RunComparison>(`/api/runs/compare${query({ twin, baseline })}`, { signal })
 
-/** The endpoint is planned but not in the backend yet. */
+/** The backend does not have the endpoint (an older backend) or there is nothing to return yet. */
 export function isMissingEndpoint(status: number) {
   return status === 404 || status === 405 || status === 501
 }

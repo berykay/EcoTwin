@@ -1,7 +1,7 @@
 # Arayüz veri tipleri
 
 - `floor.ts`: `GET /api/floor` ve oda geçmişi
-- `dashboard.ts`: öneriler, alarmlar, enerji, koşular, ikiz durumu ve planlanan uç noktalar
+- `dashboard.ts`: öneriler, alarmlar, enerji, koşular, karşılaştırma, ayarlar, müdahaleler, oturum ve ikiz durumu
 - `simulation.ts`: ya-olursa tahmini
 - `domain.ts`: roller ve oda türleri
 

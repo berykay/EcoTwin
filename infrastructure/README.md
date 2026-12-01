@@ -1,7 +1,7 @@
 # Altyapı ayarları
 
-`mosquitto/mosquitto.conf` yerel MQTT broker ayarlarını tutar. Servisleri birleştiren dosya proje kökündeki `compose.yaml` dosyasıdır.
+`mosquitto/mosquitto.conf` yerel MQTT broker ayarlarını tutar (MQTT 3.1.1, anonim, yalnız yerel kullanım için). Servisleri birleştiren dosya proje kökündeki `compose.yaml`'dır.
 
-PostgreSQL kayıtları `postgres_data` Docker volume'ünde yaşar. Bu klasör veri dosyaları veya SQL tabloları için değildir: tablo modelleri `backend/app/models/`, şema değişiklikleri `backend/migrations/`, örnek girdiler ise kökteki `data/` alanına aittir.
+PostgreSQL kayıtları `postgres_data` Docker volume'ünde yaşar. Tablo modelleri `backend/app/models/`, şema değişiklikleri (Alembic) `backend/alembic/versions/` altındadır; backend imajı açılışta `alembic upgrade head` çalıştırır. Senaryo girdileri kökteki `data/` klasöründedir.
 
-İlk iskeletin yerel bağlantı ayarları hazırdır. Uygulama tabloları, veri aktarım işleri ve kalıcı MQTT aboneliği henüz uygulanmadı.
+Portlar yalnız `127.0.0.1`'e açıktır. İnternete açmayın.

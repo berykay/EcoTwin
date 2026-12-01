@@ -382,7 +382,7 @@ export const en: Record<keyof typeof tr, string> = {
   'settings.saved': 'Settings saved; a running run uses them from its next step.',
   'settings.missing': 'The settings could not be read (backend unreachable); the URD defaults are shown and cannot be saved.',
   'settings.operatorOnly': 'Only the Operator can change settings (UR-CN-05).',
-  'settings.invalid': 'The comfort band must lie within 18–26 °C with low below high; the other limits must be positive.',
+  'settings.invalid': 'The comfort band must lie within 18–26 °C with low below high; the CO₂ limit must be above 400 and at most 5000 ppm, the PM2.5 limit above 0 and at most 500 µg/m³, and the override duration 1–1440 whole minutes.',
   'settings.saveFailed': 'Could not save (HTTP {status}).',
   'settings.limits': 'URD limits',
 

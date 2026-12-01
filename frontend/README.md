@@ -8,7 +8,7 @@ React ve Vite arayüzü, dijital ikizin kat panosudur: canlı kat, oda ayrıntı
 - Gösterilen değerler sensör okumalarıdır. Kişi tahmini yoksa (`headcount: null`) "Tahmin yok" yazılır, "Boş" değil. Veri eskiyse "son bilinen" etiketi çıkar; `degraded: true` iken UR-CN-07 uyarısı gösterilir.
 - Öneri metinleri `reason_code`'dan, alarm metinleri alarm türünden üretilir (TR/EN, UR-CN-08).
 - Bir değişiklik ancak simülatör onaylayınca (`confirmed: true`) "uygulandı" olarak gösterilir.
-- Planlanan uç noktalar (`/api/session`, `/api/settings`, `/api/runs/compare`, `/api/overrides`) 404/405/501 döndürürse ilgili ekran "henüz yok" der ve değer üretmez.
+- Bir uç nokta 404/405/501 döndürürse (örneğin henüz koşu yoksa) ilgili ekran bunu söyler ve değer üretmez.
 
 ## Yerel çalıştırma
 
@@ -34,4 +34,4 @@ npm run lint
 - `src/config/`: kat yerleşimi (`floor.ts`) ve URD limitleri (`limits.ts`).
 - `src/types/`, `src/services/`, `src/lib/`: API tipleri, HTTP erişimi (`lib/api.ts`), biçimlendirme ve etiket yardımcıları.
 
-Ek kütüphane yoktur; plan ve grafikler SVG ile çizilir. Açık/koyu tema, TR/EN arayüz ve `prefers-reduced-motion` desteklenir. Giriş şifresi `POST /api/session` ile sunucuda doğrulanır; bu uç nokta yokken seçilen rol "önizleme" olarak işaretlenir ve yalnız arayüzü değiştirir. Ekran → URD eşlemesi: `docs/FRONTEND-ROADMAP.md`.
+Ek kütüphane yoktur; plan ve grafikler SVG ile çizilir. Açık/koyu tema, TR/EN arayüz ve `prefers-reduced-motion` desteklenir. Giriş şifresi `POST /api/session` ile sunucuda doğrulanır; bu uç noktası olmayan eski bir backend'de (404/405/501) seçilen rol "önizleme" olarak işaretlenir ve yalnız arayüzü değiştirir; backend'e ulaşılamazsa giriş başarısız olur. Ekran → URD eşlemesi: `docs/FRONTEND-ROADMAP.md`.

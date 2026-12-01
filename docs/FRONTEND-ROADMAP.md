@@ -39,6 +39,6 @@ Bu belge, User Requirements Document'taki (URD) dashboard gereksinimlerini front
 
 ## Bilinen açıklar
 
-- **Kişi tahmini:** Gerçek koşuda `headcount` hep `null` geldi (`/api/twin/status`'ta `occupancy_step` de `null`); doluluk modeli bağlanınca kişi sütunu ve üstten görünümdeki koltuklar kendiliğinden dolar.
-- **Simülasyon kontrolleri:** Tohum, arıza senaryosu ve ofis sayısı simülatörde yok. İleri sarma seçilen süreyi anında atlar; o sürede ikiz devre dışıdır (cihazlar sabit mesai takvimiyle çalışır), atlanan dakikalar geçmiş ve enerji görünümlerinde yer almaz ve karşılaştırmaya girmez.
+- **Kişi tahmini:** Koşunun ilk ~30 simüle dakikasında ve ileri sarmanın hemen ardından tahmin yoktur ya da birkaç adım geridedir; arayüz bunu "Tahmin yok" diye gösterir. Model `OCCUPANCY_ENABLED=0` ile kapatılırsa `headcount` hep `null` gelir.
+- **Simülasyon kontrolleri:** Tohum, sensör arızaları ve ofis yerleşimi senaryo dosyalarındadır (`data/fixtures/mock-w46/`); arayüzden seçilmez. İleri sarma seçilen süreyi anında atlar; o sürede ikiz devre dışıdır (cihazlar sabit mesai takvimiyle çalışır), atlanan dakikalar geçmiş ve enerji görünümlerinde yer almaz ve karşılaştırmaya girmez.
 - **Senaryo listesi:** Senaryoları listeleyen bir uç olmadığı için bilinen senaryolar ve süreleri `config/scenarios.ts` içinde yazılı; yeni senaryo eklenince oraya da eklenir.

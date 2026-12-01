@@ -219,7 +219,12 @@ class ServerTests(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
-        shutil.copytree(DEFAULT_DATA_DIR / "fixtures" / "mock-w46", tmp / "fixtures" / "mock-w46")
+        # Copy file contents only: copytree also copies folder attributes, and a read-only source
+        # folder (OneDrive marks synced folders read-only on Windows) makes the cleanup fail.
+        fixture = tmp / "fixtures" / "mock-w46"
+        fixture.mkdir(parents=True)
+        for source in (DEFAULT_DATA_DIR / "fixtures" / "mock-w46").iterdir():
+            shutil.copyfile(source, fixture / source.name)
         self.data_dir = tmp
         self.bus = InMemoryBus()
         self.server = Server(self.bus, tmp, FAST, steps=3)

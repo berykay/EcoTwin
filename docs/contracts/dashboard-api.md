@@ -211,7 +211,7 @@ DELETE /api/overrides/{override_id}      → 204
 GET /api/overrides?room_id=&run_id=
 200 { "run_id": "...", "items": [ { "override_id": 42, "actuator_id": "office-3.ac", "room_id": "office-3",
       "user_id": "office-3", "operating_state": "on", "setpoint_c": 23.0, "starts_at": "...", "ends_at": "...",
-      "state": "active", "command_id": "6f1c...", "held_until": null, ended_by": null, "ended_at": null } ] }
+      "state": "active", "command_id": "6f1c...", "held_until": null, "ended_by": null, "ended_at": null } ] }
 ```
 
 - Yalnızca `occupant` ve yalnızca kendi odasının cihazı (başka oda `403`). `operating_state` ve `setpoint_c`'den en az biri gerekir; `setpoint_c` yalnız klimada geçerlidir ve 18–26 °C'ye kırpılır (UR-CT-08). Aynı cihazda süren bir override ya da çalışan ikiz koşusu yoksa `409`; bilinmeyen cihaz `404`.
@@ -229,7 +229,7 @@ GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
 ```
 
 - `control_mode`: `manual`, `rule_based`, `predictive`. Saklı bir değer yoksa URD varsayılanları döner (`rule_based`, 60 dk, 20–24 °C, 1000 ppm, 15 µg/m³). `rooms` katın bütün odalarını kat planı sırasıyla listeler.
-- PUT doğrulaması: konfor bandı Setpoint Range içinde (18 ≤ alt < üst ≤ 26 °C, UR-CT-08), CO₂ sınırı 400–5000 ppm, PM2.5 sınırı 0–500 µg/m³, `override_minutes` 1–1440, her oda en çok bir kez. Geçersiz gövde ya da bilinmeyen oda `422`. PUT'ta yer almayan oda değişmez. Cevap kaydedilen ayarlardır.
+- PUT doğrulaması: konfor bandı Setpoint Range içinde (18 ≤ alt < üst ≤ 26 °C, UR-CT-08), CO₂ sınırı 400 ppm’den büyük ve en çok 5000 ppm (400, dış hava düzeyidir), PM2.5 sınırı 0’dan büyük ve en çok 500 µg/m³, `override_minutes` 1–1440, her oda en çok bir kez. Geçersiz gövde ya da bilinmeyen oda `422`. PUT'ta yer almayan oda değişmez. Cevap kaydedilen ayarlardır.
 - Çalışan bir ikiz koşusu yeni ayarları bir sonraki adımdan itibaren kullanır. Her değişiklik kimin yaptığıyla ve önceki/sonraki haliyle `settings_changes` tablosuna yazılır (UR-CN-05). Her koşu başladığı andaki ayarları `runs.settings_snapshot`'ta saklar; karşılaştırma konforu bunlara göre ölçer.
 
 ### Diğer

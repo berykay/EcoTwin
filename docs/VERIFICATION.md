@@ -2,6 +2,46 @@
 
 Projede yapılan doğrulamaların kaydı; en yenisi üstte. Testlerin nasıl çalıştırılacağı kök README'deki "Testler" bölümündedir.
 
+## 30 Kasım 2026: gözden geçirme, broker kesintisi
+
+`main` (`dfb0c57`, PR #25 dahil) temiz bir klonda, Windows 11, Docker Desktop 29.9.2, Python 3.12 (yerel testler) ve Python 3.11 (Docker imajları) ile.
+
+**Birim testleri:**
+
+| Paket | Sonuç |
+| --- | --- |
+| Backend | 200 test geçti (veritabanı testleri Docker'daki PostgreSQL ile) |
+| Simülatör | 134 test geçti, gerçek broker testi dahil (`MQTT_TEST_HOST=127.0.0.1`) |
+| Veri üretimi (`data/generation`) | 7 test geçti |
+| ML (`ml/tests`) | 4 test geçti |
+| Frontend | `npm run build` ve `npm run lint` hatasız |
+| Şema | `alembic history` 0001→0007 tek zincir; `alembic check` modellerle veritabanı arasında fark bulmadı |
+
+Bu turda düzeltilenler:
+
+- `simulator/tests/test_twin_run.py`: proje OneDrive klasöründeyken dört test geçici klasörü silemeyip hata veriyordu (OneDrive klasörleri salt okunur işaretler, `copytree` bunu kopyaya taşıyordu). Test artık yalnız dosya içeriklerini kopyalar.
+- `ml/preprocessing/features.py`: pandas'ın kaldıracağı `Series.dt.weekday` yerine `dt.day_of_week` (aynı değerler).
+- Ayarlar sayfası: arayüzün kendi denetimi backend'inkinden gevşekti (CO₂ sınırı için yalnız "> 0"); artık backend ile aynı (CO₂ 400 ppm'den büyük ve en çok 5000, PM2.5 en çok 500, müdahale süresi tam sayı ve 1–1440 dk).
+- `simulator/tests/test_lockstep.py`: `test_step_lasts_at_least_its_minimum_time` Windows'ta arada bir 0,188 s ölçüp düşüyordu. Python 3.12'de Windows'ta `time.monotonic()` 15,6 ms'de bir ilerler, `time.sleep()` ise hassastır; ölçülen süre gerçek adımdan bir saat tıkı kısa çıkabiliyor. Test artık bir tık pay bırakır (lockstep kodu değişmedi).
+- Migration dosyası `007_run_paused.py` → `0007_run_paused.py` (revizyon kimliği değişmedi).
+- Belgeler koda göre güncellendi: kök README veritabanı tablosu, backend ve migration README'leri, DEMO, TEAM-GUIDE, sözleşme taslakları, `data/` ve `infrastructure/` README'leri, frontend README'leri, dashboard sözleşmesindeki örnek JSON ve ayar sınırları.
+
+**Docker'da uçtan uca:**
+
+- `docker compose config --quiet` geçerli; `docker compose up --build -d --wait` çıkış kodu 0, altı servis çalışıyor, `/api/health/ready` HTTP 200 (`database: ok`, `mqtt: ok`).
+- `scripts/verify_demo.py` geçti.
+- Arayüzün tarayıcı kontrollerinin API karşılıkları, 44/44: Operatör, oda kullanıcısı (büyük/küçük harf ve boşluk duyarsız şifre) ve izleyici girişi; yanlış şifre 401; ayarlar okuma açık, oda kullanıcısı 403, belirteçsiz 401, Operatör kaydı, ters konfor bandı 422; bilinmeyen senaryo 404; baseline koşusu bitti; ikinci ikiz koşusu 409; duraklatma (simüle saat durur, kat `live` ve `paused`), duraklatılmışken ileri sarma 409, sürdürme, bir saat ileri sarma; başka odaya müdahale 403, kendi odasına müdahale 201 ve ayar değerinin 26 °C'ye kırpılması, aynı cihaza ikinci müdahale 409, Operatör müdahalesi 403, iptal edilen müdahalenin `ended_by` ile kayıtta kalması; bütün okuma uçları 200; önerilerde `reason_code`; doluluk modeli çalışıyor; koşu sürerken karşılaştırma 409.
+- Headless Chrome ile dokuz sayfa (`#/kat`, `#/oda/office-3`, `#/gecmis`, `#/enerji`, `#/karsilastirma`, `#/alarmlar`, `#/ayarlar`, `#/demo`, `#/simulasyon`) açıldı; konsolda hata yok.
+- **Broker kesintisi ve toparlanma (SDD TS-04'ün ikinci yarısı; 21 Kasım'da açık kalmıştı):** 60× ikiz koşusu sırasında broker durduruldu: `/api/health/ready` 503, EcoTwin Degraded, kat `live: false`, adım ilerlemedi, bağlantı alarmı açıldı. Broker başlatılınca koşu kaldığı adımdan sürdü, Degraded bitti, hazırlık 200 oldu ve bağlantı alarmı 5 simüle dakika sonra kapandı (UR-AL-05). 13/13 kontrol geçti.
+
+**Haftalık koşu** (mock-w46, öngörülü mod, doluluk modeliyle, aynı senaryonun yeni baseline koşusuna karşı; baseline 240,5 kWh): `twin-mock-w46-20261130-120851` 137,1 kWh (%43,0 tasarruf); ofis konforu %94,5–99,5, derslik %100; CO₂ en kötü %92,4 (Derslik 2), PM2.5 en kötü %98,3; alarmlar: 21 pencere, 15 sessiz sensör, 6 konfor, 1 takılı sensör. Koşuda test için bir saat ileri sarıldı; 59 adım karşılaştırma dışında kaldı. Sonuç README'deki 23 Kasım ölçümüyle (137,6 kWh, %42,8) örtüşür.
+
+Bu koşu sırasında bilgisayar yaklaşık 47 dakika uykuya geçti; lockstep sayesinde koşu bozulmadı (Degraded olmadı, mesaj kaybı yok), ama toplam süre UR-PF-05 ölçümü sayılmaz. Uyku dışındaki adım hızı saniyede 9,9 adımdı: bir hafta (10.080 adım) yaklaşık 17 dakika (UR-PF-05: en çok 20 dk).
+
+**21 Kasım'daki açık maddelerin durumu:** doluluk modeli artık depoda ve Docker imajında (backend onsuz başlamaz); manuel ve kural tabanlı mod arızalı senaryoyla 23 Kasım'da koşuldu (sonuçlar kök README'de); broker kesintisi yukarıda sınandı.
+
+**Doğrulanmayan:** Tarayıcıda tıklamalı etkileşimler (giriş penceresi, düğmeler) bu turda elle denenmedi; aynı işlemler API üzerinden sınandı. Backend testlerinde Starlette'in `httpx` kullanımına ilişkin deprecation uyarısı sürüyor (testleri etkilemiyor).
+
 ## 21 Kasım 2026: tam kat, arızalı senaryo
 
 **Birim testleri** (`main`, açık PR'lar hariç):
