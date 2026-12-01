@@ -106,7 +106,7 @@ def target_features(base, horizon, timetable, card_reads, office_assignment):
     df["is_classroom"] = (kind == "classroom").astype(float)
     df["is_head_office"] = (kind == "head-office").astype(float)
     df["minute_of_day"] = df["target_at"].dt.hour * 60 + df["target_at"].dt.minute
-    df["weekday"] = df["target_at"].dt.weekday
+    df["weekday"] = df["target_at"].dt.day_of_week     # Monday = 0; .dt.weekday is deprecated in pandas 3
     df["_row"] = np.arange(len(df))
     df = df.sort_values("target_at")
 

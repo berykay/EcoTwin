@@ -146,7 +146,10 @@ class LockstepTests(unittest.TestCase):
     def test_step_lasts_at_least_its_minimum_time(self):
         started = time.monotonic()
         Harness().step(1, min_step_s=0.2)
-        self.assertGreaterEqual(time.monotonic() - started, 0.2)
+        # time.monotonic() ticks every ~15.6 ms on Windows before Python 3.13 while time.sleep()
+        # is precise, so the measured step can come out one tick short of the real one.
+        tick = time.get_clock_info("monotonic").resolution
+        self.assertGreaterEqual(time.monotonic() - started, 0.2 - tick)
 
     def test_messages_of_another_run_are_ignored(self):
         h = Harness(twin=False)

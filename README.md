@@ -60,8 +60,8 @@ Eğitilmiş doluluk modeli (`ml/artifacts/occupancy-xgb.json`) depoyla gelir; ba
 
 | Bölüm | Komut |
 | --- | --- |
-| Backend | `backend` içinde (venv, `requirements-test.txt`) `python -m pytest -q`; veritabanı testleri `docker compose` veritabanını kullanır, yoksa atlanır |
-| Simülatör | `simulator` içinde `python -m unittest discover -s tests` (Python 3.10 uyumlu) |
+| Backend | `backend` içinde (venv; `pip install -r requirements.txt -r ../ml/requirements.txt -r requirements-test.txt`) `python -m pytest -q`; veritabanı testleri `docker compose` veritabanını kullanır, yoksa atlanır |
+| Simülatör | `simulator` içinde `python -m unittest discover -s tests` (Python 3.10 uyumlu); gerçek broker testi için ayrıca `MQTT_TEST_HOST=127.0.0.1` |
 | Veri üretimi | `data/generation` içinde `python -m unittest discover -s tests` |
 | ML | depo kökünden `python -m unittest discover -s ml/tests -t .` |
 | Arayüz | `frontend` içinde `npm run build` ve `npm run lint` |
@@ -159,7 +159,7 @@ Ayrıntı: [docs/contracts/dashboard-api.md](docs/contracts/dashboard-api.md).
 
 Tablolar `backend/app/models/` içinde SQLAlchemy modeli olarak tanımlıdır; şema Alembic ile yönetilir (`backend/alembic/versions/`). `docker compose up` migration'ları otomatik uygular; yerelde `alembic upgrade head` çalıştırın. Ayrıntı: [backend/migrations/README.md](backend/migrations/README.md).
 
-**Şu an:** demo için `demo_telemetry` (tek oda; geçici) ve aşağıdaki ürün tabloları (revizyon `0002`, henüz boş).
+**Şu an** (revizyon `0007`): eski tek odalı demo için `demo_telemetry` ve aşağıdaki ürün tabloları. Koşular bu tablolara yazar.
 
 | Tablo | Temel alanlar | URD |
 | --- | --- | --- |
@@ -172,16 +172,17 @@ Tablolar `backend/app/models/` içinde SQLAlchemy modeli olarak tanımlıdır; �
 | `settings_changes` | user_id, changed_at, before, after (JSONB) | UR-CN-05 |
 | `scenarios` | id, seed, config (JSONB: attendance_rate, office_assignment — IF-07'de EcoTwin'e verilenler; doluluk ve arıza senaryosu yalnız Simülatör'de), weather_profile | 1.3.1, SDD IF-07 |
 | `timetable` | scenario_id, room_id, course, starts_at, ends_at, enrolment | UR-DA-05 |
-| `runs` | id, scenario_id, seed, mode (twin/baseline), state (requested/running/finished/rejected/failed), speed_up, settings_snapshot, requested_at, started_at, ended_at | UR-CN-04 |
-| `run_requests` | id (request_id), run_id, action (start/stop), status, reason, requested_at, answered_at | SDD IF-06 |
+| `runs` | id, scenario_id, seed, mode (twin/baseline), state (requested/running/finished/rejected/failed), speed_up, paused, settings_snapshot, requested_at, started_at, ended_at | UR-CN-04 |
+| `run_requests` | id (request_id), run_id, action (start/stop; duraklatma, sürdürme ve ileri sarma kaydedilmez), status, reason, requested_at, answered_at | SDD IF-06 |
 | `telemetry` | run_id, message_id, step, sensor_id, quantity, value, simulated_at, received_at, valid, rejected_reason | UR-DA-01, 06, 08 |
 | `actuator_states` | run_id, message_id, step, actuator_id, state (on/standby), setpoint_c, last_command_id, simulated_at | UR-DA-02 |
 | `energy_readings` | run_id, message_id, step, actuator_id, energy_wh (adım başına), simulated_at | UR-DA-03 |
+| `window_states` | run_id, message_id, step, room_id, state (open/closed; yalnız değişince), simulated_at | IF-03, UR-WN-02…04 |
 | `card_read_events` | run_id, message_id, step, role, pseudonym, attributed_room_id, simulated_at (isim/kart no yok) | UR-CN-03, UR-OC-05, 06 |
 | `occupancy_estimates` | run_id, room_id, step, headcount, state, forecast_headcounts (60 dakikalık dizi), low_confidence, made_at | UR-OC-01, 09 |
-| `commands` | id (command_id), seq (artan, öneri imleci), run_id, message_id, step, actuator_id, state, setpoint_c, source (twin/override/schedule), reason, published_at, confirmed_at | UR-SM-06, UR-RC-01 |
-| `overrides` | run_id, actuator_id, user_id, state, setpoint_c, starts_at, ends_at | UR-RC-03..05 |
-| `alerts` | run_id, kind, severity, room_id / sensor_id / actuator_id (en az biri), raised_at, cleared_at | UR-AL-*, UR-DA-07 |
+| `commands` | id (command_id), seq (artan, öneri imleci), run_id, message_id, step, actuator_id, state, setpoint_c, source (twin/override/schedule), reason, reason_code, published_at, confirmed_at | UR-SM-06, UR-RC-01 |
+| `overrides` | run_id, actuator_id, user_id, state, setpoint_c, starts_at, ends_at, ended_by (erken iptal edenin kimliği) | UR-RC-03..05 |
+| `alerts` | run_id, kind (comfort/co2/pm25/window/sensor/anomaly/connection), severity, room_id / sensor_id / actuator_id (bağlantı alarmı dışında en az biri), message, raised_at, cleared_at | UR-AL-*, UR-DA-07 |
 | `run_metrics` | run_id, room_id, period_kind (day/week), period_start, energy_kwh, occupied_minutes, comfort_compliance, air_quality_compliance | UR-PM-01..03, UR-UX-06 |
 
 Notlar:

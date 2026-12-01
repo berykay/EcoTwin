@@ -1,20 +1,27 @@
 # EcoTwin Backend
 
-FastAPI demo service for one room. It consumes QoS 1 telemetry from
-`ecotwin/demo/telemetry`, stores validated observations in PostgreSQL, exposes
-the latest run and its last 60 observations, and publishes QoS 1 ventilation
-commands to `ecotwin/demo/commands/demo-room`.
+EcoTwin itself: a FastAPI service that follows the Simulator's twin runs over
+MQTT (simulator-v1), stores the floor data in PostgreSQL, estimates occupancy,
+runs the ControlManager, raises Alerts, compares twin and baseline runs and
+serves the dashboard API (`docs/contracts/dashboard-api.md`). The older
+single-room demo (`/api/demo/*`, demo-v1) is still served for
+`scripts/verify_demo.py`.
 
 ## Run locally on Windows
 
+From the repository root (the backend imports `ml/` from there):
+
 ```powershell
-cd C:\Users\Berkay\Desktop\EcoTwin\backend
+cd backend
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt -r ..\ml\requirements.txt -r requirements-test.txt
 alembic upgrade head
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+Tests: `python -m pytest -q`; the database tests use the compose PostgreSQL on
+`localhost:5433` and are skipped when it is not running.
 
 Configure `DATABASE_URL`, `MQTT_HOST`, and `MQTT_PORT`. Optional bounded
 timeouts are `DB_CONNECT_TIMEOUT` (seconds), `DB_STATEMENT_TIMEOUT_MS`,
@@ -32,8 +39,8 @@ background.
   History contains up to 60 rows from the most recently inserted run, ordered
   oldest to newest. `stale` is true when no row exists or the latest database
   receive time is more than 10 seconds old.
-- `POST /api/demo/ventilation` accepts `{"enabled": true|false}` and returns
-  HTTP 202 after the broker acknowledges a non-retained QoS 1 publish. It does
+- `POST /api/demo/ventilation` needs an Operator session (`POST /api/session`),
+  accepts `{"enabled": true|false}` and returns HTTP 202 after the broker acknowledges a non-retained QoS 1 publish. It does
   not report hardware application; that is acknowledged when a later telemetry
   message includes the returned `command_id` as `last_command_id`.
 
@@ -97,7 +104,7 @@ curl localhost:8000/api/runs
   when it closes; ventilation 900/700 ppm; purifier 15/10 ug/m3), then applies
   the checks in SDD 2.4 order: override, Setpoint Range 18-26 C, 10 min between
   AC Operating State changes. Manual baseline: weekdays 08-18 everything On, AC 22 C.
-  Before the first occupancy estimate (or when the newest one is more than 10
+  Before the first occupancy estimate (or when the newest one is more than 30
   steps old) a Classroom counts as Occupied during a class, any other Room while
   its CO2 is above 700 ppm; while that CO2 Sensor is silent the Room keeps its last
   state for up to 2 h. Readings older than 180 s (a silent Sensor) drive no rule or
@@ -136,23 +143,26 @@ curl localhost:8000/api/runs
 
 `app/services/occupancy.py` is the SDD's OccupancyEstimator (Table 6, Table 8,
 Figure 18) with the database standing in for the TwinStateManager. During a
-twin run the TwinService calls it on every committed step (see above). The
-older background thread (`OCCUPANCY_LOOP=1`, off by default) follows every run
-in state `running` instead: when `telemetry` holds a newer `step`, it reads the last 45 simulated minutes
-of `telemetry` (+ `sensors`), `actuator_states` (+ `actuators`),
-`window_states`, the run's `card_read_events`, the scenario's `timetable` and
-`scenarios.config["office_assignment"]`, calls `ml.predictor.OccupancyPredictor`
-and writes one `occupancy_estimates` row per Room (Headcount, Occupancy State,
-60 min forecast). The ControlManager and the API read that table; nothing is
-pushed to it in process yet.
+twin run the TwinService calls it on every committed step (see above): it reads
+the last 45 simulated minutes of `telemetry` (+ `sensors`), `actuator_states`
+(+ `actuators`), `window_states`, the run's `card_read_events`, the scenario's
+`timetable` and `scenarios.config["office_assignment"]`, calls
+`ml.predictor.OccupancyPredictor` and writes one `occupancy_estimates` row per
+Room (Headcount, Occupancy State, 60 min forecast). The ControlManager gets the
+newest finished estimate in process; the API reads the table. The older
+background thread (`OCCUPANCY_LOOP=1`, off by default) does the same for every
+run in state `running`, without a twin run (for example with
+`scripts/seed_occupancy_fixture.py`).
 
 - `GET /api/occupancy?run_id=` returns the newest estimate of every Room of a
   run (`run_id` defaults to the most recently started running run); 404 when
   there is no running run or no estimate yet.
-- The model artifact `ml/artifacts/occupancy-xgb.json` is git-ignored: train it
-  (`python -m ml.training.train`, see [../ml/README.md](../ml/README.md)) or
-  the estimator logs a warning at start-up and stays off. Local development
-  also needs `pip install -r ../ml/requirements.txt`.
+- The trained model (`ml/artifacts/occupancy-xgb.json` and
+  `occupancy-meta.json`) is versioned in git and copied into the Docker image.
+  Without it (or without the `ml` packages) the backend refuses to start with a
+  clear error; `OCCUPANCY_ENABLED=0` starts it without the estimator, and
+  control then uses the fallback rule above. To retrain it see
+  [../ml/README.md](../ml/README.md).
 - Settings: `OCCUPANCY_ENABLED` (default 1), `OCCUPANCY_POLL_SECONDS` (1),
   `OCCUPANCY_HISTORY_MINUTES` (45, minimum 30), `OCCUPANCY_BACKLOG_STEPS` (5:
   further behind than this the estimator skips to the newest step),

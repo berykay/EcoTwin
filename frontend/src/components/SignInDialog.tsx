@@ -9,8 +9,8 @@ import type { UserRole } from '../types/domain'
 
 // Sign-in in the look of the prototype: first who you are, then the room and
 // the password. The password goes to POST /api/session and is checked there
-// (UR-CN-05); the page holds no passwords. Until that endpoint exists the
-// chosen role is only a preview and is marked as such.
+// (UR-CN-05); the page holds no passwords. Against a backend without that
+// endpoint (404/405/501) the chosen role is only a preview and is marked as such.
 
 type Choice = 'operator' | 'office' | 'classroom' | 'viewer'
 

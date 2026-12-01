@@ -1,25 +1,15 @@
-# Veri ve mesaj sözleşmeleri (taslak)
+# Veri ve mesaj sözleşmeleri
 
-Bu notlar ekip görüşmesi için başlangıç önerileridir; kesinleşmiş API, MQTT veya veritabanı sözleşmesi değildir. Bu genel taslaklar için ürün doğrulaması, migration ve JSON Schema henüz yoktur; alttaki demo v1 ayrı, dar bir uygulamadır. Alan adları, kimlik üretimi, saklama ve hata davranışı uygulamadan önce ilgili ekiplerce kararlaştırılmalıdır.
+Simülatör, EcoTwin (backend) ve arayüz arasındaki sözleşmeler. Aşağıdakiler uygulanmıştır ve testlerle sınanır; bir sözleşme değişmeden önce ilgili ekipler anlaşmalıdır.
 
-- [Telemetri taslağı](telemetry.md)
-- [Komutlar ve zaman alanları](commands.md)
-- [Senaryo ve eşleştirme](scenarios.md)
+| Sözleşme | Ne tanımlar | Uygulama |
+| --- | --- | --- |
+| [Simülatör sözleşmesi v1](simulator-v1.md) | SDD'ye göre simülatör ile EcoTwin arasındaki MQTT topic'leri, mesajlar (IF-01…IF-06), lockstep kuralları, Evaluation Log biçimi (IF-12) ve senaryo dosyaları (IF-07) | `simulator/messaging/`, `backend/app/twin/` |
+| [Dashboard API sözleşmesi](dashboard-api.md) | Arayüzün okuduğu ve yazdığı REST uç noktaları (IF-09), örnek cevaplarla | `backend/app/main.py`, `frontend/src/services/` |
+| [URD yorumları](control-interpretations.md) | Kontrol ve alarm kodunun URD'nin açıkça söylemediği yerlerde ne yaptığı (ayar değeri, ön koşullandırma, pencere, 10 dk kuralı, tahmin yokken doluluk…) ve gerekçesi | `backend/app/twin/control.py`, `predictive.py`, `alerts.py` |
+| [Ya-olursa tahmini v1](simulation-v1.md) | Derslik 1 için kısa "ne olur" tahmini (IF-11) | `backend/app/services/twin_model.py` |
+| [Tek oda demo v1](demo-v1.md) | İlk iskeletin tek odalı demosu; `scripts/verify_demo.py` bunu kullanır | `simulator/scenarios/demo_v1.py`, `backend/app/services/demo.py` |
 
-Gerçek occupancy/kişi sayısı yalnız ayrı bir değerlendirme etiketi olabilir; telemetri tahminleyicisinin veya kontrol girdisinin parçası olmamalıdır.
+Gerçek kişi sayısı yalnız Evaluation Log'da bulunan bir değerlendirme etiketidir; doluluk tahmininin veya kontrolün girdisi değildir.
 
-## Çalışan örneğin dar sözleşmesi
-
-[Tek oda demo v1](demo-v1.md) yalnız örnek uygulamanın kullandığı API ve MQTT biçimini sabitler. Yukarıdaki genel ürün taslakları ayrı kalır.
-
-## Tam kat simülatörü
-
-[Simülatör sözleşmesi v1](simulator-v1.md), SDD'ye göre simülatör ile EcoTwin arasındaki MQTT topic'lerini, mesajları, lockstep kurallarını, Evaluation Log biçimini ve senaryo dosyalarını tanımlar. Backend tarafındaki karşılığı `backend/app/twin/` altındadır.
-
-## Arayüz API'si
-
-[Dashboard API sözleşmesi](dashboard-api.md), arayüzün okuduğu ve yazdığı REST uç noktalarını (IF-09) örnek cevaplarla tanımlar: uygulananlar ve biçimi sabitlenmiş planlananlar.
-
-## Kontrol ve alarm yorumları
-
-[URD yorumları](control-interpretations.md), kontrol ve alarm kodunun URD'nin açıkça söylemediği yerlerde ne yaptığını (ayar değeri, ön koşullandırma, pencere, 10 dk kuralı, tahmin yokken doluluk…) gerekçesiyle listeler. Değiştirmek isteyen önce buraya bakmalı.
+İlk iskeletteki tartışma taslakları ([telemetri](telemetry.md), [komutlar ve zaman](commands.md), [senaryolar](scenarios.md)) yukarıdaki sözleşmelerle yerini aldı; dosyalar yalnız ilgili bölümlere yönlendirir.

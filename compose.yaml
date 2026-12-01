@@ -81,7 +81,7 @@ services:
       broker:
         condition: service_healthy
 
-  # Single-room demo (demo-v1) for the current frontend pages, until they read the full floor.
+  # Older single-room demo (demo-v1): /api/demo/* and scripts/verify_demo.py. The dashboard reads the full floor.
   demo-simulator:
     build: ./simulator
     environment:

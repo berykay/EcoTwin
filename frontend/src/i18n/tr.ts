@@ -381,7 +381,7 @@ export const tr = {
   'settings.saved': 'Ayarlar kaydedildi; çalışan koşu bir sonraki adımdan itibaren bunları kullanır.',
   'settings.missing': 'Ayarlar okunamadı (backend’e ulaşılamıyor); URD varsayılanları gösteriliyor ve kaydedilemez.',
   'settings.operatorOnly': 'Ayarları yalnız Operatör değiştirebilir (UR-CN-05).',
-  'settings.invalid': 'Konfor bandı 18–26 °C içinde olmalı ve alt sınır üst sınırdan küçük olmalı; diğer sınırlar pozitif olmalı.',
+  'settings.invalid': 'Konfor bandı 18–26 °C içinde olmalı ve alt sınır üst sınırdan küçük olmalı; CO₂ sınırı 400 ppm’den büyük ve en çok 5000 ppm, PM2.5 sınırı 0’dan büyük ve en çok 500 µg/m³, müdahale süresi 1–1440 dakika (tam sayı) olmalı.',
   'settings.saveFailed': 'Kaydedilemedi (HTTP {status}).',
   'settings.limits': 'URD limitleri',
 

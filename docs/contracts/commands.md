@@ -1,5 +1,10 @@
-# Komut ve zaman alanları — taslak
+# Komut ve zaman alanları (eski taslak)
 
-Komut mesajı biçimi veya simülasyon saatinin davranışı henüz uygulanmadı. Ekiplerin değerlendirmesi için olası ortak bağlam alanları `schema_version`, `scenario_id`, `run_id` ve `room_id`'dir. Simülatör kaynaklı olaylarda `simulated_at` saat dilimi içermeli; backend'in aldığı zamanı temsil eden `received_at` backend tarafından atanmalıdır.
+Bu dosya ilk iskeletteki tartışma taslağıydı. Komutlar ve simülasyon saati artık [simulator-v1.md](simulator-v1.md) ile tanımlı ve uygulanıyor:
 
-Henüz kararlaştırılması gerekenler: komut kimliği ve hedef cihaz, durum/sonuç mesajı, tekrar ve sıralama, MQTT topic/QoS, simülasyon zamanı ile duvar saati arasındaki hız/ilerleme ilişkisi ve eski mesajların ele alınması. Bu dosya bir API ya da MQTT sözleşmesi tanımlamaz; örnek payload veya çalışan doğrulama yoktur.
+- Simüle zaman, adım ve hız (Speed-up): Bölüm 2.
+- Komut mesajı (`command_id`, hedef cihaz, durum ve ayar değeri): Bölüm 5, "IF-05 Komut"; cihaz onayı "IF-02 Cihazlar"daki `last_command_id` ile gelir.
+- Clock ve ack, adım adım ilerleme (lockstep): Bölüm 5 "IF-04" ve Bölüm 6.
+- Koşu başlatma, durdurma, duraklatma ve ileri sarma: Bölüm 5, "IF-06".
+
+Backend tarafı: `backend/app/twin/control.py` (karar), `service.py` (CommandDispatcher ve lockstep), `commands` tablosu. Komutların gerekçeleri ve URD yorumları: [control-interpretations.md](control-interpretations.md).

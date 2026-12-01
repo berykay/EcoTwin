@@ -1,12 +1,14 @@
 # İlk iskelet: kapsam ve kararlar
 
+> Bu belge projenin ilk iskeletinin (Ekim 2026) teknoloji kararlarını ve o günkü kapsamını kaydeder. "Henüz yok" ya da "sonraya bırakıldı" denen işlerin çoğu sonra yapıldı: ürün tabloları (Alembic), tam kat simülatörü, kontrol modları, doluluk tahmini, giriş ve roller, TR/EN arayüz, geçmiş ve baseline karşılaştırması. Güncel durum, servisler ve sonuçlar kök [README](../README.md)'dedir.
+
 ## Teknolojiler
 
 - React + TypeScript + Vite: tarayıcıdaki dashboard için küçük başlangıç.
 - Python + FastAPI: API ve sonraki hesaplama modelleri için Python çalışma alanı.
 - PostgreSQL 17: oda, senaryo ve zaman damgalı ölçümler için tek veritabanı. Ürün tabloları henüz yok; tek oda örneği için idempotent SQL ile demo tablosu hazırlanır.
 - MQTT + Eclipse Mosquitto 2: simülatör ve backend arasındaki gelecekteki çift yönlü mesajlaşma sınırı.
-- Docker Compose: beş servisi birlikte yerelde başlatma.
+- Docker Compose: servisleri birlikte yerelde başlatma (bugün altı servis: database, broker, backend, frontend, simulator, demo-simulator).
 
 Frontend Node 22, backend ve simülatör Python 3.11 kullanır. npm kilit dosyası frontend bağımlılıklarını sabitler. Docker imaj etiketleri güvenlik güncellemeleri alabilir; birebir imaj tekrarı gerekiyorsa ileride doğrulanan digest'ler sabitlenmelidir.
 

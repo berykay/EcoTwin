@@ -1,22 +1,12 @@
-# Telemetri sözleşmesi — taslak
+# Telemetri sözleşmesi (eski taslak)
 
-Henüz uygulanmış MQTT mesajı veya ölçüm doğrulaması yoktur. Aşağıdaki alanlar tartışma önerisidir: `schema_version`, `scenario_id`, `run_id`, `room_id`, timezone içeren simülasyon zamanı (`simulated_at`), kaynak cihaz/sensör kimliği ve değer-birim çiftleri. Backend'in atadığı gerçek alım zamanı `received_at`, simülatörün simülasyon zamanı ile ayrı tutulabilir.
+Bu dosya ilk iskeletteki tartışma taslağıydı. Telemetri artık [simulator-v1.md](simulator-v1.md) ile tanımlı ve uygulanıyor:
 
-Yalnız biçimi göstermek için örnek (sözleşme değildir):
+- Mesaj biçimi, alanlar ve birimler: Bölüm 5, "IF-01 Telemetri".
+- Topic'ler ve QoS: Bölüm 4.
+- Tekrar eden mesajlar (`run_id`, `message_id`), sıra ve makul aralık dışı değerler (`valid = false`): Bölüm 3.
+- Backend tarafı: `backend/app/twin/messages.py` (doğrulama), `ingest.py` (alma), `telemetry` tablosu.
 
-```json
-{
-  "schema_version": "draft",
-  "scenario_id": "example-only",
-  "run_id": "example-only",
-  "room_id": "example-only",
-  "simulated_at": "2030-01-01T09:00:00Z",
-  "device_id": "example-only",
-  "sensor_id": "example-only",
-  "values": {
-    "temperature": { "value": 21.5, "unit": "°C" }
-  }
-}
-```
+`received_at`'i backend atar; simülatörden gelen değere güvenilmez. Gerçek kişi sayısı telemetride yoktur, yalnız Evaluation Log'dadır (Bölüm 8).
 
-`received_at` backend tarafından atanırsa istemciden gelen değer güvenilir kabul edilmemelidir. Zorunlu alanlar, birimler, topic yapısı, mesaj başına tek/çoklu ölçüm ve hata/tekrar davranışı açık karardır. Gerçek kişi sayısı telemetri tahmin girdisi değildir; değerlendirme etiketi ayrı tutulur.
+Tek odalı eski demonun dar telemetri biçimi: [demo-v1.md](demo-v1.md).

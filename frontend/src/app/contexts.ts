@@ -7,7 +7,7 @@ export type SessionInfo = {
   role: UserRole
   /** The occupant's own room; null for the other roles. */
   roomId: string | null
-  /** Bearer token from POST /api/session; null while that endpoint is missing (role is a preview). */
+  /** Bearer token from POST /api/session; null for the Viewer and for a preview role (no such endpoint). */
   token: string | null
   expiresAt: string | null
 }
