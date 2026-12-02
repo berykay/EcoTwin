@@ -11,19 +11,15 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.twin.messages import FloorMessage
 
 if TYPE_CHECKING:
-    from app.twin.control import ControlInputs
+    from app.twin.floor_state import StepUpdate
 
 log = logging.getLogger(__name__)
-
-# UR-OC-06: a student's Card Read Event goes to the Classroom of the next class to start; a
-# read this long after a Class Start Time still belongs to that class (latecomers).
-CLASS_GRACE = timedelta(minutes=5)
 
 # Plausible Range of each quantity (UR-DA-06). The URD defines the term but no
 # numbers; these are the values that can occur indoors on the floor.
@@ -88,9 +84,6 @@ class DataAcquisition:
         self.rooms: dict[str, RoomState] = {}
         self.actuators: dict[str, ActuatorStatus] = {}
         self.sensor_at: dict[str, Any] = {}      # newest sample of each Sensor (UR-DA-07)
-        self.inputs: ControlInputs | None = None  # Timetable and Office Assignment (set by the service)
-        self.class_reads: dict[tuple[str, datetime], int] = {}   # (room, start) -> student reads attributed
-        self.building_entries: tuple[Any, int] | None = None     # (day, Card Read Events since 00:00)
         # Identifiers in the reference tables; rows naming anything else would break the
         # step's transaction on a foreign key, so they are dropped here and logged once.
         self.known: dict[str, set[str]] | None = None
@@ -102,48 +95,33 @@ class DataAcquisition:
         self.sensor_at.clear()
         self.known = known
         self.unknown.clear()
-        self.class_reads.clear()
-        self.building_entries = None
 
-    # -- Card Read Events (UR-OC-05, UR-OC-06, use case IV)
+    # -- TwinStateManager -> OccupancyEstimator (SDD Table 8, every step)
 
-    def attribute(self, role: str | None, pseudonym: str | None, at: datetime) -> str | None:
-        """The Room a Card Read Event is attributed to.
-
-        A professor's read goes to that professor's Faculty Office (UR-OC-05). A student's
-        read goes to the Classroom of the next class to start (UR-OC-06); when several
-        classes start at that same time the reads are shared between them in proportion
-        to their Expected Headcount, each read going to the class furthest below its share.
-        None when nothing in the Timetable or the Office Assignment fits."""
-        inputs = self.inputs
-        if inputs is None:
+    def step_update(self, run_id: str, scenario_id: str, buffer: StepBuffer, settings_version: int,
+                    contiguous: bool, fresh_for: timedelta) -> StepUpdate | None:
+        """The Room state at the end of a step and its Card Read Events, for the OccupancyEstimator.
+        A Room Quantity older than ``fresh_for`` (a silent Sensor, UR-DA-07) is left out; the
+        estimator then carries the last value and marks the estimate low confidence."""
+        from app.twin.floor_state import RoomSample, StepUpdate
+        now = buffer.clock_at
+        if now is None:
             return None
-        if role == "professor":
-            return inputs.offices.get(pseudonym or "") or None
-        if role != "student":
-            return None
-        upcoming = [(start, room) for room, start, _ in inputs.timetable if start + CLASS_GRACE > at]
-        if not upcoming:
-            return None
-        first = min(start for start, _ in upcoming)
-        candidates = sorted(room for start, room in upcoming if start == first)
-        if len(candidates) > 1:
-            def shortfall(room: str) -> float:
-                expected = max(1, inputs.expected_headcount(room, first))
-                return self.class_reads.get((room, first), 0) / expected
-            candidates.sort(key=shortfall)
-        room = candidates[0]
-        self.class_reads[(room, first)] = self.class_reads.get((room, first), 0) + 1
-        return room
+        rooms = []
+        for room_id, room in sorted(self.rooms.items()):
+            quantities = {q: v for q, v in room.quantities.items()
+                          if room.quantity_at.get(q) is not None and now - room.quantity_at[q] <= fresh_for}
 
-    def _count_entry(self, at: datetime) -> int:
-        """Building-level count of the day (use case IV): entries only, since the readers log
-        no exits, so it is an upper bound of who is in the building."""
-        day = at.date()
-        if self.building_entries is None or self.building_entries[0] != day:
-            self.building_entries = (day, 0)
-        self.building_entries = (day, self.building_entries[1] + 1)
-        return self.building_entries[1]
+            def on(kind: str) -> bool:
+                a = self.actuators.get(f"{room_id}.{kind}")
+                return a is not None and a.operating_state == "on"
+
+            rooms.append(RoomSample(room_id, quantities, on("ac"), on("vent"), on("purifier"),
+                                    room.window_state == "open"))
+        reads = tuple({"message_id": r["message_id"], "simulated_at": r["simulated_at"], "role": r["role"],
+                       "pseudonym": r["pseudonym"]} for r in buffer.rows["card_read_events"])
+        return StepUpdate(run_id, scenario_id, buffer.step, now, tuple(rooms), reads, settings_version,
+                          contiguous=contiguous)
 
     def _is_known(self, kind: str, value: str) -> bool:
         if self.known is None or value in self.known[kind]:
@@ -195,12 +173,9 @@ class DataAcquisition:
         elif msg.kind == "window":
             self._window(rows, base, msg.room_id, msg.window_state, msg.simulated_at)
         elif msg.kind == "card":
-            attributed = self.attribute(msg.role, msg.pseudonym, msg.simulated_at)
-            if attributed is not None and not self._is_known("rooms", attributed):
-                attributed = None
-            self._count_entry(msg.simulated_at)
+            # attributed_room_id is filled in by the OccupancyEstimator (UR-OC-05/06, SDD 2.4)
             rows["card_read_events"].append({**base, "role": msg.role, "pseudonym": msg.pseudonym,
-                                             "attributed_room_id": attributed})
+                                             "attributed_room_id": None})
         return True
 
     def _window(self, rows, base, room_id, state, at) -> None:

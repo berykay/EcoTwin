@@ -1,20 +1,28 @@
 """OccupancyEstimator backed by the database (SDD Table 6, Table 8, Figure 18).
 
 In the SDD the OccupancyEstimator receives, every Simulation Step, the Room
-state, the Card Read Events, the Timetable and the Office Assignment from the
-TwinStateManager, and sends the Headcount, the Occupancy State and the
-predicted Headcount for the next 60 min back to the TwinStateManager and to the
-ControlManager. Until those two components exist, the database is the
-TwinStateManager:
+state, the Card Read Events, the Timetable, the Attendance Rate, the room
+capacities and the Office Assignment from the TwinStateManager, and sends the
+Headcount, the Occupancy State and the predicted Headcount for the next 60 min
+back to the TwinStateManager and to the ControlManager. The TwinStateManager is
+split in the code: the in-memory Room state lives in ``app.twin.ingest`` and the
+records in the tables, so
 
-- inputs are read from ``telemetry`` (joined with ``sensors``), ``actuator_states``
-  (joined with ``actuators``), ``window_states``, ``card_read_events``,
-  ``timetable`` and ``scenarios.config["office_assignment"]``;
-- outputs are written to ``occupancy_estimates`` (one row per Room and step),
-  where the ControlManager and ``GET /api/occupancy`` read them.
+- every step the lockstep hands over a ``StepUpdate`` (``app.twin.floor_state``)
+  with the Room state and the Card Read Events; the Scenario inputs (``timetable``,
+  ``scenarios.config``, ``rooms``) are read once per run; the tables are read for
+  the history only on first sight of a run and after a long gap;
+- outputs go to ``occupancy_estimates`` (one row per Room and step, with the CO2
+  mass-balance Headcount) and the attribution of each Card Read Event to
+  ``card_read_events.attributed_room_id`` (UR-OC-05/06, SDD 2.4 'estimate
+  occupancy'); the ControlManager gets the Occupancy State in memory and
+  ``GET /api/occupancy`` reads the tables.
 
-The model itself is ``ml.predictor.OccupancyPredictor``; this module only moves
-data between the tables and the predictor.
+The model itself is ``ml.predictor.OccupancyPredictor``: it combines the CO2
+trend, the Timetable and the attributed Card Read Events into the Headcount
+(the 'combined with' of SDD 2.4), and holds the mass-balance Headcount beside it
+(``ml.mass_balance``). This module moves data between the lockstep, the tables
+and the predictor.
 
     repository = OccupancyRepository()                   # SQLAlchemy sessions
     estimator = OccupancyEstimator(repository)           # loads ml/artifacts/occupancy-xgb.json
@@ -27,6 +35,7 @@ and is started from the FastAPI lifespan.
 from __future__ import annotations
 
 import logging
+import math
 import sys
 import threading
 from dataclasses import dataclass, field
@@ -36,7 +45,7 @@ from typing import Any, Callable, Iterable
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -81,6 +90,7 @@ CARD_READ_COLUMNS = ["simulated_at", "role", "pseudonym"]
 FORECAST_MINUTES = 60
 MIN_HISTORY_MINUTES = 30          # 15 min of lag features + 15 min for the Occupancy State
 CARD_READ_HOURS = 24              # the features use today's reads and those of the next class
+CLASS_GRACE = timedelta(minutes=5)   # UR-OC-06: a read this long after a Class Start Time still belongs to it
 STALE_AFTER = timedelta(seconds=180)   # UR-DA-07: a CO2 value older than this is not the present
 DEFAULT_ATTENDANCE_RATE = 0.8
 
@@ -405,6 +415,28 @@ class OccupancyRepository:
                 for e in s.execute(stmt).scalars()
             ]
 
+    def attribute_card_reads(self, run_id: str, attributed: dict[str, str | None]) -> None:
+        """Record where the OccupancyEstimator attributed the step's Card Read Events
+        ({message_id: room_id}); the flow OccupancyEstimator -> TwinStateManager of SDD Table 8."""
+        rows = [(m, r) for m, r in attributed.items() if r is not None]
+        if not rows:
+            return
+        with self._session() as s:
+            for message_id, room_id in rows:
+                s.execute(update(CardReadEvent).where(CardReadEvent.run_id == run_id,
+                                                      CardReadEvent.message_id == message_id)
+                          .values(attributed_room_id=room_id))
+            s.commit()
+
+    def card_reads_of_day(self, run_id: str, at: datetime) -> list[tuple[Any, str | None, Any]]:
+        """(simulated_at, attributed_room_id, message_id) of the day's reads up to ``at``, oldest first."""
+        day_start = at.replace(hour=0, minute=0, second=0, microsecond=0)
+        with self._session() as s:
+            return [(r.simulated_at, r.attributed_room_id, r.message_id) for r in s.execute(
+                select(CardReadEvent.simulated_at, CardReadEvent.attributed_room_id, CardReadEvent.message_id)
+                .where(CardReadEvent.run_id == run_id, CardReadEvent.simulated_at >= day_start,
+                       CardReadEvent.simulated_at <= at).order_by(CardReadEvent.simulated_at))]
+
     def building_entries(self, run_id: str, at: datetime) -> int:
         """Card Read Events of the run on the day of ``at`` (use case IV: the building-level count;
         entries only, so an upper bound of who is in the building)."""
@@ -497,6 +529,63 @@ class FloorHistory:
                           scenario.capacity, scenario.volumes, self.stale_rooms(now))
 
 
+class CardReadAttribution:
+    """Where each Card Read Event goes (SDD 2.4 'estimate occupancy', Table 6).
+
+    A professor's read goes to that professor's Faculty Office (UR-OC-05). A student's
+    read goes to the Classroom of the class with the earliest Class Start Time after the
+    read on that day (UR-OC-06); when several classes start then, the reads are shared
+    between them in proportion to their Expected Headcount (each read to the class
+    furthest below its share); when no class follows that day the read counts only in
+    the building total (``OccupancyRepository.building_entries``)."""
+
+    def __init__(self, scenario: ScenarioInputs):
+        self.scenario = scenario
+        self.class_reads: dict[tuple[str, pd.Timestamp], int] = {}
+
+    def _expected(self, enrolment) -> int:
+        return max(1, int(math.floor(float(enrolment) * self.scenario.attendance_rate + 0.5)))
+
+    def attribute(self, role: str | None, pseudonym: str | None, at) -> str | None:
+        if role == "professor":
+            return self.scenario.office_assignment.get(pseudonym or "") or None
+        if role != "student" or self.scenario.timetable.empty:
+            return None
+        at = pd.Timestamp(at)
+        tt = self.scenario.timetable
+        starts = pd.to_datetime(tt["starts_at"])
+        if at.tzinfo is not None and starts.dt.tz is None:
+            at = at.tz_localize(None)
+        elif at.tzinfo is None and starts.dt.tz is not None:
+            at = at.tz_localize(starts.dt.tz)
+        same_day = starts.dt.tz_convert(at.tz).dt.date == at.date() if starts.dt.tz is not None else starts.dt.date == at.date()
+        upcoming = tt[same_day & (starts + CLASS_GRACE > at)]
+        if upcoming.empty:
+            return None
+        first = pd.to_datetime(upcoming["starts_at"]).min()
+        candidates = upcoming[pd.to_datetime(upcoming["starts_at"]) == first]
+        shares = sorted(((self.class_reads.get((r.room_id, first), 0) / self._expected(r.enrolment), r.room_id)
+                         for r in candidates.itertuples()))
+        room = shares[0][1]
+        self.class_reads[(room, first)] = self.class_reads.get((room, first), 0) + 1
+        return room
+
+    def restore(self, reads: Iterable[tuple[Any, str | None, Any]]) -> None:
+        """Rebuild the shares from (simulated_at, attributed_room_id, enrolment-free) rows of the day."""
+        for at, room, _ in reads:
+            if room is None:
+                continue
+            at = pd.Timestamp(at)
+            tt = self.scenario.timetable
+            if tt.empty:
+                continue
+            starts = pd.to_datetime(tt[tt["room_id"] == room]["starts_at"])
+            after = starts[starts + CLASS_GRACE > at]
+            if not after.empty:
+                first = after.min()
+                self.class_reads[(room, first)] = self.class_reads.get((room, first), 0) + 1
+
+
 def carry_forecast(previous: tuple[datetime, list[int]] | None, now: datetime, headcount: int) -> list[int]:
     """The last 60 min forecast shifted to ``now``: value i is still i + 1 min after ``now``.
     Minutes beyond the old horizon repeat its last value; without a previous forecast the
@@ -529,6 +618,7 @@ class OccupancyEstimator:
         self._next_step: dict[str, int] = {}
         self._scenarios: dict[str, ScenarioInputs] = {}
         self._history: dict[str, FloorHistory] = {}
+        self._attribution: dict[str, CardReadAttribution] = {}
         self._settings_version: dict[str, int] = {}
 
     # -- shared
@@ -584,12 +674,12 @@ class OccupancyEstimator:
         """Predict every Room at the step of ``update`` from the in-memory history."""
         history = self._history.get(update.run_id)
         gap = update.step - history.last_step if history is not None and history.last_step is not None else 1
-        if history is None or not update.contiguous or not 0 < gap <= self.backlog_steps + 1:
+        backfilled = history is None or not update.contiguous or not 0 < gap <= self.backlog_steps + 1
+        if backfilled:
             # First sight of the run, a restart or a run that went on without us: the tables
             # hold the past. A gap of a few steps is bridged by the 1 min feature grid.
             history = self._history[update.run_id] = FloorHistory(self.repository.history_minutes, self.repository.tz)
-            backfilled = self.repository.load_inputs(update.run_id, update.scenario_id, update.step)
-            history.backfill(backfilled)
+            history.backfill(self.repository.load_inputs(update.run_id, update.scenario_id, update.step))
             for other in [r for r in self._history if r != update.run_id]:
                 del self._history[other]            # one Twin Run at a time (IF-06)
         else:
@@ -597,9 +687,29 @@ class OccupancyEstimator:
         refresh = self._settings_version.get(update.scenario_id) != update.settings_version
         self._settings_version[update.scenario_id] = update.settings_version
         scenario = self._scenario(update.scenario_id, refresh=refresh)
+        self._attribute(update, scenario, fresh=backfilled)
         forecast = update.forecast if update.forecast is not None else (
             update.step % self.forecast_every == 0 or not history.last_forecast)
         return self._run(history.inputs(update, scenario), forecast, history)
+
+    def _attribute(self, update: StepUpdate, scenario: ScenarioInputs, fresh: bool) -> None:
+        """UR-OC-05/06 for the step's Card Read Events; the shares of the day are rebuilt from the
+        tables on first sight of the run (a restart keeps the proportion between classes)."""
+        attribution = self._attribution.get(update.run_id)
+        if attribution is None or fresh or attribution.scenario is not scenario:
+            attribution = self._attribution[update.run_id] = CardReadAttribution(scenario)
+            try:
+                attribution.restore(self.repository.card_reads_of_day(update.run_id, update.simulated_at))
+            except Exception:
+                logger.exception("occupancy: could not restore the Card Read shares of run %s", update.run_id)
+        if not update.card_reads:
+            return
+        attributed = {r["message_id"]: attribution.attribute(r.get("role"), r.get("pseudonym"), r["simulated_at"])
+                      for r in update.card_reads if r.get("message_id")}
+        try:
+            self.repository.attribute_card_reads(update.run_id, attributed)
+        except Exception:
+            logger.exception("occupancy: could not record the Card Read attribution of step %s", update.step)
 
     # -- from the tables (seed script, OccupancyLoop)
 

@@ -35,7 +35,7 @@ class StepUpdate:
     step: int
     simulated_at: datetime              # end of the step (the clock)
     rooms: tuple[RoomSample, ...]
-    card_reads: tuple[dict[str, Any], ...] = ()    # simulated_at, role, pseudonym of this step
+    card_reads: tuple[dict[str, Any], ...] = ()    # message_id, simulated_at, role, pseudonym of this step
     settings_version: int = 0           # bumped when the Operator's inputs were reloaded
     forecast: bool | None = None        # None: the estimator decides (every N steps)
     contiguous: bool = True             # False after a restart or a skipped step: backfill first

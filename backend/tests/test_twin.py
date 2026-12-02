@@ -482,33 +482,10 @@ def test_the_estimator_gets_the_floor_state_of_the_step_from_memory():
     [room] = first.rooms
     assert room.room_id == "office-1" and room.quantities["co2_ppm"] == 800 and room.ac_on and room.window_open
     assert first.card_reads[0]["role"] == "professor" and first.card_reads[0]["pseudonym"] == "p-9"
+    assert first.card_reads[0]["message_id"]                     # the estimator writes the attribution back
     assert second.card_reads == ()
     assert service.active.estimate.low_confidence == {"office-1"}
     assert service.active.occupancy == {"office-1": "occupied"}
-
-
-def test_card_reads_are_attributed_to_the_office_or_the_next_class():
-    """UR-OC-05: a professor's read -> his or her office. UR-OC-06: a student's read -> the
-    Classroom of the next class to start; two classes starting together share the reads in
-    proportion to their Expected Headcount."""
-    from datetime import timedelta
-    service, _, store = make_service()
-    start = T0 + timedelta(minutes=30)
-    store.control_inputs = lambda scenario_id: ControlInputs(
-        ControlSettings("rule_based"),
-        timetable=[("classroom-1", start, start + timedelta(minutes=110)),
-                   ("classroom-2", start, start + timedelta(minutes=110))],
-        enrolments={("classroom-1", start): 30, ("classroom-2", start): 10},
-        attendance_rate=0.8, offices={"p-9": "office-1"})
-    service._load_inputs(service.active)
-    cards = [CardRead(12, "professor", "p-9")] + [CardRead(13 + i, "student", f"s-{i}") for i in range(8)]
-    feed(service, step_messages(0, MessageIds(), [room_frame("office-1")], cards))
-    [(_, rows, _)] = store.steps
-    attributed = [r["attributed_room_id"] for r in rows["card_read_events"]]
-    assert attributed[0] == "office-1"
-    students = attributed[1:]
-    assert students.count("classroom-1") == 6 and students.count("classroom-2") == 2   # 24 : 8 expected
-    assert service.acquisition.building_entries[1] == 9
 
 
 def test_without_an_estimate_an_office_stays_occupied_for_15_min_after_its_co2_drops():

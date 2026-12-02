@@ -38,7 +38,7 @@ from app.twin import messages
 from app.twin.alerts import AlertManager
 from app.twin.control import (FRESH_FOR, SETPOINT_RANGE_C, STEP, CommandDispatcher, ControlInputs,
                               ControlManager, Override)
-from app.twin.floor_state import EstimateResult, RoomSample, StepUpdate
+from app.twin.floor_state import EstimateResult, StepUpdate
 from app.twin.ingest import DataAcquisition, StepBuffer
 from app.twin.messages import MessageError
 from app.twin.store import TwinStore
@@ -609,7 +609,6 @@ class TwinService:
             run.settings_version += 1
         except Exception:
             log.exception("twin: could not read settings and Timetable; using defaults")
-        self.acquisition.inputs = run.inputs
 
     def _deactivate(self, reason: str) -> None:
         if self.active:
@@ -749,23 +748,12 @@ class TwinService:
             self.alerts.active.pop(key, None)
 
     def _step_update(self, run: ActiveRun, buffer: StepBuffer) -> StepUpdate | None:
-        """The floor state at the end of the step for the OccupancyEstimator (SDD Table 8)."""
-        now = buffer.clock_at
-        if now is None:
-            return None
-        rooms = []
-        for room_id, room in sorted(self.acquisition.rooms.items()):
-            quantities = {q: v for q, v in room.quantities.items()
-                          if room.quantity_at.get(q) is not None and now - room.quantity_at[q] <= FRESH_FOR}
-            on = lambda kind: (a := self.acquisition.actuators.get(f"{room_id}.{kind}")) is not None and a.operating_state == "on"
-            rooms.append(RoomSample(room_id, quantities, on("ac"), on("vent"), on("purifier"),
-                                    room.window_state == "open"))
-        reads = tuple({"simulated_at": r["simulated_at"], "role": r["role"], "pseudonym": r["pseudonym"]}
-                      for r in buffer.rows["card_read_events"])
+        """Step k complete: the TwinStateManager's floor state goes to the OccupancyEstimator
+        (SDD Table 8; the in-memory Room state lives in DataAcquisition)."""
         contiguous = run.last_submitted is not None and buffer.step == run.last_submitted + 1
         run.last_submitted = buffer.step
-        return StepUpdate(run.run_id, run.scenario_id, buffer.step, now, tuple(rooms), reads,
-                          run.settings_version, contiguous=contiguous)
+        return self.acquisition.step_update(run.run_id, run.scenario_id, buffer, run.settings_version,
+                                            contiguous, FRESH_FOR)
 
     def _occupancy(self, run: ActiveRun, step: int, buffer: StepBuffer | None = None) -> dict[str, str]:
         """Start the estimate of this step and return the newest finished one."""

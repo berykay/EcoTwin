@@ -37,7 +37,6 @@ docs/contracts/control-interpretations.md, items 10-13):
 from __future__ import annotations
 
 import logging
-import math
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
@@ -128,18 +127,12 @@ class ControlInputs:
     weather: list[tuple[datetime, float]] = field(default_factory=list)   # time, outdoor C (IF-07; not used by the rules)
     overrides: dict[str, Override] = field(default_factory=dict)
     offices: dict[str, str] = field(default_factory=dict)      # pseudonym -> office (IF-07 office_assignment)
-    enrolments: dict[tuple[str, datetime], int] = field(default_factory=dict)       # (room, start) -> Enrolment
-    attendance_rate: float = 0.8              # IF-07; Expected Headcount = round(Enrolment x rate)
 
     def in_class(self, room_id: str, now: datetime) -> bool:
         return any(r == room_id and start <= now < end for r, start, end in self.timetable)
 
     def class_soon(self, room_id: str, now: datetime) -> bool:
         return any(r == room_id and now <= start <= now + PRECONDITION for r, start, _ in self.timetable)
-
-    def expected_headcount(self, room_id: str, start: datetime) -> int:
-        """URD: the Enrolment of the class times the Attendance Rate, rounded to the nearest person."""
-        return int(math.floor(self.enrolments.get((room_id, start), 0) * self.attendance_rate + 0.5))
 
     def next_class(self, room_id: str, now: datetime, within: timedelta) -> datetime | None:
         starts = [start for r, start, _ in self.timetable if r == room_id and now <= start <= now + within]

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services import occupancy as occ
 from app.services.occupancy import (
+    CardReadAttribution,
     FloorHistory,
     OccupancyEstimator,
     OccupancyLoop,
@@ -182,6 +183,12 @@ class FakeRepository:
 
     def building_entries(self, run_id, at):
         return int((CARDS["simulated_at"] <= at).sum())
+
+    def attribute_card_reads(self, run_id, attributed):
+        self.attributed = {**getattr(self, "attributed", {}), **attributed}
+
+    def card_reads_of_day(self, run_id, at):
+        return [(T0 + pd.Timedelta(minutes=1), "classroom-1", "m-old")]     # one read of the day, already attributed
 
     def latest_estimates(self, run_id):
         latest = {}
@@ -371,6 +378,32 @@ def test_estimate_update_holds_a_co2_headcount_for_a_classroom_in_session(predic
     assert classroom["co2_headcount"] is not None and classroom["co2_headcount"] >= 0
     assert next(r for r in rows if r["room_id"] == "office-1")["co2_headcount"] is None
     assert repo.estimates[-2]["co2_headcount"] == classroom["co2_headcount"]
+
+
+def test_estimate_update_attributes_the_steps_card_reads(predictor):
+    """UR-OC-05/06 happen in the OccupancyEstimator (SDD 2.4) and go back to the tables."""
+    repo = FakeRepository(minutes=60)
+    estimator = OccupancyEstimator(repo, predictor)
+    reads = ({"message_id": "m-1", "simulated_at": T0 + pd.Timedelta(minutes=59), "role": "professor", "pseudonym": "p1"},
+             {"message_id": "m-2", "simulated_at": T0 + pd.Timedelta(minutes=59), "role": "student", "pseudonym": "s9"})
+    estimator.estimate_update(_update(59, card_reads=reads))
+    assert repo.attributed == {"m-1": "office-1", "m-2": "classroom-1"}      # class at 10:20 is next
+    late = ({"message_id": "m-3", "simulated_at": T0 + pd.Timedelta(hours=12), "role": "student", "pseudonym": "s1"},)
+    estimator.estimate_update(_update(60, card_reads=late))
+    assert repo.attributed["m-3"] is None                                  # no class left that day: building total only
+
+
+def test_card_reads_shared_between_classes_that_start_together():
+    start = T0 + pd.Timedelta(minutes=30)
+    tt = pd.DataFrame({"room_id": ["classroom-1", "classroom-2"], "starts_at": [start, start],
+                       "ends_at": [start + pd.Timedelta(minutes=110)] * 2, "enrolment": [30, 10]})
+    attribution = CardReadAttribution(ScenarioInputs(tt, {"p1": "office-1"}, 0.8, {}, {}))
+    rooms = [attribution.attribute("student", f"s{i}", T0 + pd.Timedelta(minutes=i)) for i in range(8)]
+    assert rooms.count("classroom-1") == 6 and rooms.count("classroom-2") == 2      # 24 : 8 expected
+    assert attribution.attribute("student", "late", start + pd.Timedelta(minutes=4)) == "classroom-1"  # 5 min grace
+    assert attribution.attribute("student", "later", start + pd.Timedelta(minutes=6)) is None
+    assert attribution.attribute("professor", "p1", T0) == "office-1"
+    assert attribution.attribute("professor", "p2", T0) is None
 
 
 def test_loop_runs_until_stopped(predictor):
