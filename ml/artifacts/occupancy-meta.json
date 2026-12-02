@@ -30,7 +30,7 @@
     "prof_reads_today",
     "min_since_prof_read"
   ],
-  "best_iteration": 1432,
+  "best_iteration": 1226,
   "params": {
     "n_estimators": 1500,
     "learning_rate": 0.05,
@@ -40,7 +40,7 @@
     "min_child_weight": 5,
     "tree_method": "hist",
     "early_stopping_rounds": 50,
-    "device": "cuda"
+    "device": "cpu"
   },
   "train_sample": 1.0,
   "train_weeks": [

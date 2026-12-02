@@ -5,7 +5,7 @@
 The content follows the scenario generator of the browser prototype
 (prototype/index.html): professors arrive 08:15-09:45 and leave 16:30-18:20,
 most take a lunch break, some get short visits; classes follow a fixed
-timetable of 15 classes with 68-90 % attendance; windows are opened now and
+timetable of 15 classes with 50-100 % attendance; windows are opened now and
 then; the weather is a synthetic Ankara week in November. Sensor malfunctions
 (faults.yaml) come from a Poisson process per sensor: a spike every few hours,
 a dropout about once a week, a stuck sensor about once in two weeks. The same
@@ -146,8 +146,11 @@ def office_day(b, day, room, professor):
 def class_day(b, day, room, start, end, enrolment):
     """One class: students, the lecturer and window openings."""
     rng = b.rng
-    probability = 0.68 + 0.22 * rng.random()
-    present = min(39, sum(rng.random() < probability for _ in range(enrolment)))
+    # Attendance varies widely between classes (50-100 %), so the occupancy model learns to
+    # read the CO2 rise and the Card Read Events rather than the Expected Headcount alone:
+    # trained on 68-90 % it missed a full class and a half-empty one by 5 persons (UR-OC-02).
+    probability = 0.5 + 0.5 * rng.random()
+    present = min(40, sum(rng.random() < probability for _ in range(enrolment)))
     for _ in range(present):
         arrive = start - 12 + rng.random() * 16
         b.stay(day, room, arrive, end + rng.random() * 4)

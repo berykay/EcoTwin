@@ -15,7 +15,7 @@ python -m ml.training.train --device cuda        # NVIDIA GPU ile (xgboost CUDA 
 python -m unittest discover -s ml/tests -t .
 ```
 
-`make_dataset.sh` her hafta için farklı seed ile senaryo üretir, Baseline Run'ı çalıştırır ve sensör gürültüsü ekler (`data/generation/`). Hepsi Git dışındadır.
+`make_dataset.sh` her hafta için farklı seed ile senaryo üretir, Baseline Run'ı çalıştırır ve sensör gürültüsü ekler (`data/generation/`). Hepsi Git dışındadır. Üretilen derslerde katılım %50–100 arasında değişir (2 Aralık'a kadar %68–90'dı): dar aralıkla eğitilen model Expected Headcount'a yapışıyor, mock-w46'daki tam dolu ve yarı boş dersleri 5 kişi şaşırıyordu (docs/VERIFICATION.md, 2 Aralık).
 
 ## Dosyalar
 
