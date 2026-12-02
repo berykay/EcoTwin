@@ -85,7 +85,7 @@ class DashboardViews:
                              "ac_state": None, "ac_setpoint_c": None, "vent_state": None, "purifier_state": None,
                              "energy_wh": None, "headcount": None, "occupancy_state": None,
                              "occupancy_low_confidence": None, "occupancy_at": None,
-                             "co2_headcount": None})
+                             "co2_headcount": None, "quantity_age_s": {}, "stale_quantities": []})
             if last.step is None:
                 return {**run, "step": None, "simulated_at": None, "rooms": list(rooms.values())}
             since = last.step - LATEST_WINDOW_STEPS
@@ -99,6 +99,7 @@ class DashboardViews:
                 if room is None:
                     continue
                 room[r.quantity] = r.value
+                room["quantity_age_s"][r.quantity] = (last.at - r.simulated_at).total_seconds()
                 if room["simulated_at"] is None or r.simulated_at > datetime.fromisoformat(room["simulated_at"]):
                     room["step"], room["simulated_at"] = r.step, _iso(r.simulated_at)
             for r in s.execute(text(
@@ -135,7 +136,10 @@ class DashboardViews:
                 if room["simulated_at"] is not None:
                     age = (last.at - datetime.fromisoformat(room["simulated_at"])).total_seconds()
                     room["data_age_s"] = age
-                    room["stale"] = age > STALE_AFTER_S
+                    # Data Age is kept per value (SDD Table 6, TwinStateManager): one silent Sensor
+                    # makes its own quantities stale, not the Room's newest reading (use case I, 4B).
+                    room["stale_quantities"] = sorted(q for q, a in room["quantity_age_s"].items() if a > STALE_AFTER_S)
+                    room["stale"] = age > STALE_AFTER_S or bool(room["stale_quantities"])
             return {**run, "step": last.step, "simulated_at": _iso(last.at), "rooms": list(rooms.values())}
 
     # ---------------------------------------------------------------- history

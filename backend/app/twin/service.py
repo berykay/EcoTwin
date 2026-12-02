@@ -84,9 +84,19 @@ class OverrideRejected(Exception):
 
 @dataclass
 class Timeouts:
-    data_s: float = 1.0          # after the clock, for missing data messages; must stay below the
-                                 # simulator's ack time-out (5 s)
-    clock_margin_s: float = 3.0  # added to the step time (60 / Speed-up) while waiting for a clock
+    """Margins in wall-clock seconds. SDD 5.3: the three time-outs are derived from the Speed-up.
+    With T the wall-clock length of one step (60 / Speed-up), EcoTwin waits T + clock_margin_s
+    for the next clock and, after the clock, T + data_s for the missing data messages. The
+    Simulator's acknowledgement window is T + 5 s, so data_s must stay below 5 s."""
+
+    data_s: float = 1.0          # margin after the clock, for missing data messages
+    clock_margin_s: float = 3.0  # margin added to T while waiting for a clock
+
+    def data_window(self, step_s: float) -> float:
+        return self.data_s + step_s
+
+    def clock_window(self, step_s: float) -> float:
+        return self.clock_margin_s + step_s
 
 
 @dataclass
@@ -349,8 +359,11 @@ class TwinService:
 
     def start_run(self, scenario_id: str, run_type: str, speed_up: int) -> dict[str, Any]:
         with self._lock:
-            if self.store.active_run() is not None and run_type == "twin":
-                raise RunConflict("a Twin Run is already active")
+            # IF-06 / SDD 5.3: one run at a time, of either kind (the Simulator answers run_active
+            # too, but then a Baseline Run request would sit in the run record as "rejected").
+            active = self.store.active_run(mode=None)
+            if active is not None:
+                raise RunConflict(f"run {active[0]!r} is already active")
             files = self.store.ensure_scenario(scenario_id, self.data_dir)
             stamp = time.strftime("%Y%m%d-%H%M%S")
             run_id = f"{run_type}-{files.scenario_id}-{stamp}"[:64]
@@ -726,8 +739,9 @@ class TwinService:
             from datetime import timedelta
             run.first_at = now - timedelta(seconds=60)
         acq = self.acquisition
-        known = acq.known["sensors"] if acq.known else set(acq.sensor_at)
-        sensors = {s for s in known if s.endswith((".th", ".aq"))}
+        # Every Sensor of the reference tables: temperature/humidity, air quality, window contact and
+        # energy meter (UR-DA-07). Without the tables, those seen so far.
+        sensors = set(acq.known["sensors"]) if acq.known else set(acq.sensor_at)
         rooms = acq.rooms
         try:
             holding = self.alerts.conditions(
@@ -791,18 +805,19 @@ class TwinService:
         if run is None:
             return
         now = time.monotonic()
+        step_s = 60.0 / max(1, run.speed_up)
+        data_window = self.timeouts.data_window(step_s)
         for buffer in sorted(run.buffers.values(), key=lambda b: b.step):
-            if buffer.clock_wall is not None and now - buffer.clock_wall > self.timeouts.data_s:
+            if buffer.clock_wall is not None and now - buffer.clock_wall > data_window:
                 if not self.degraded:
                     log.warning("twin: step %s has %s of %s data messages after %.1f s: Degraded",
-                                buffer.step, len(buffer.message_ids), buffer.expected, self.timeouts.data_s)
+                                buffer.step, len(buffer.message_ids), buffer.expected, data_window)
                 self.degraded = True
                 self._close_step(run, buffer, complete=False)
-        step_s = 60.0 / max(1, run.speed_up)
         if self.paused:
             return          # a paused run sends no clock; that is not a lost connection
-        if not self.degraded and run.last_done >= 0 and now - run.last_ack_wall > step_s + self.timeouts.clock_margin_s:
-            log.warning("twin: no clock for step %s within %.1f s: Degraded",
-                        run.last_done + 1, step_s + self.timeouts.clock_margin_s)
+        clock_window = self.timeouts.clock_window(step_s)
+        if not self.degraded and run.last_done >= 0 and now - run.last_ack_wall > clock_window:
+            log.warning("twin: no clock for step %s within %.1f s: Degraded", run.last_done + 1, clock_window)
             self.degraded = True
             self._alerts(run, run.last_clock_at)      # Connection Alert without waiting for a step

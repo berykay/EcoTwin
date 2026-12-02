@@ -21,6 +21,10 @@ export type FloorRoomReading = {
   pm25_ugm3: number | null
   /** Simulated seconds this room's newest reading lags the floor's newest reading. */
   data_age_s: number | null
+  /** Data Age of each Room Quantity; a silent sensor shows here before the room does. */
+  quantity_age_s: Record<string, number>
+  /** Quantities whose own reading is older than 60 simulated seconds. */
+  stale_quantities: string[]
   window_state: 'open' | 'closed' | null
   ac_state: DeviceState | null
   ac_setpoint_c: number | null

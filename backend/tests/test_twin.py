@@ -69,7 +69,7 @@ class FakeStore:
     def add_commands(self, rows):
         self.commands += rows
 
-    def active_run(self):
+    def active_run(self, mode="twin"):
         return next(((r, s) for r, (s, state) in self.runs.items() if state in ("requested", "running")), None)
 
     def apply_status(self, run_id, request_id, state, reason):
@@ -322,6 +322,9 @@ def test_start_run_publishes_control_after_activation():
     assert kind == "activate" and item[0] == result["run_id"]
     with pytest.raises(RunConflict):
         service.start_run("mock-w46", "twin", 120)
+    with pytest.raises(RunConflict):                      # IF-06: no Baseline Run beside a Twin Run either
+        service.start_run("mock-w46", "baseline", 600)
+    store.runs.clear()
     with pytest.raises(ScenarioNotFound):
         service.start_run("no-such-scenario", "baseline", 600)
 
@@ -500,3 +503,23 @@ def test_without_an_estimate_an_office_stays_occupied_for_15_min_after_its_co2_d
         occupied.append(service.control.occupied("office-1", service.acquisition.rooms["office-1"], {},
                                                  service.active.inputs, service.active.last_clock_at))
     assert occupied[:14] == [True] * 14 and occupied[-1] is False
+
+
+def test_a_silent_window_contact_or_energy_meter_raises_a_sensor_alert():
+    """UR-DA-07 covers every Sensor: the window contact and the energy meter too, not only the
+    temperature and air-quality Sensors."""
+    service, _, _ = make_service(FakeEstimator("occupied"))
+    ids = MessageIds()
+    feed(service, step_messages(0, ids, [room_frame()]))
+    for k in range(1, 5):
+        # the window contact and the device report (which carries the energy meter) stop
+        msgs = [(t, p) for t, p in step_messages(k, ids, [room_frame()])
+                if "/events/window/" not in t and "/actuators/" not in t]
+        clock = json.loads(next(p for t, p in msgs if t.endswith("/clock")))
+        clock["data_messages"] = len(msgs) - 1
+        msgs = [(t, json.dumps(clock).encode() if t.endswith("/clock") else p) for t, p in msgs]
+        feed(service, msgs)
+    assert ("sensor", "classroom-1", "classroom-1.window", None) in service.alerts.active
+    assert ("sensor", "classroom-1", "classroom-1.meter", None) in service.alerts.active
+    assert ("sensor", "classroom-1", "classroom-1.th", None) not in service.alerts.active
+    assert ("sensor", "classroom-1", "classroom-1.aq", None) not in service.alerts.active

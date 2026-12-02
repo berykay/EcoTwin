@@ -169,6 +169,7 @@ class DataAcquisition:
                                                 "setpoint_c": r.setpoint_c, "last_command_id": r.last_command_id})
                 rows["energy_readings"].append({**base, "actuator_id": r.actuator_id, "energy_wh": r.energy_wh})
                 self.actuators[r.actuator_id] = ActuatorStatus(r.operating_state, r.setpoint_c, r.last_command_id)
+                self.sensor_at[f"{msg.room_id}.meter"] = msg.simulated_at     # the energy meter (UR-DA-07)
             self._window(rows, base, msg.room_id, msg.window_state, msg.simulated_at)
         elif msg.kind == "window":
             self._window(rows, base, msg.room_id, msg.window_state, msg.simulated_at)
@@ -182,6 +183,7 @@ class DataAcquisition:
         """Store a Window State only when it changes: the 5 s repeats (UR-WN-01) keep
         its Data Age in memory and would otherwise add 108 rows per step."""
         room = self._room(room_id)
+        self.sensor_at[f"{room_id}.window"] = at           # the window contact Sensor (UR-DA-07)
         changed = room.window_state != state
         if room.window_at is None or at >= room.window_at:
             if room.window_state != state:

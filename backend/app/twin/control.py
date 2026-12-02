@@ -412,14 +412,15 @@ class ControlManager:
         if card is not None:
             occupied_since = self._occupied_at.get(room_id)
             if now < card + ARRIVAL_HOLD and (occupied_since is None or occupied_since < card):
-                return "card_arrival", (f"Professor's card read at {card.astimezone(now.tzinfo):%H:%M}: "
-                                        "AC on before the office is occupied")
+                # No card time in the text: Card Read Events never leave EcoTwin (SDD 5.3), and a
+                # Recommendation is shown to every Viewer.
+                return "card_arrival", "Professor expected in the office: AC on before it is occupied"
             return None
         usual = self.arrivals.usual(room_id, now)
         lead = self.warmups.lead_time(room_id, air, setpoint) if usual is not None else None
         if usual is None or lead is None or not usual - lead <= now < usual + USUAL_ARRIVAL_GRACE:
             return None
-        reason = (f"Usual arrival at {usual:%H:%M}: AC on {self._lead_text(room_id, air, setpoint, lead)} "
+        reason = (f"Before the usual arrival: AC on {self._lead_text(room_id, air, setpoint, lead)} "
                   f"to reach {setpoint:.1f} C")
         # Not coming by 20 min after the usual time: Standby; a Card Read Event switches it on again.
         self._latch[room_id] = (usual + USUAL_ARRIVAL_GRACE, now, "arrival_precondition", reason)

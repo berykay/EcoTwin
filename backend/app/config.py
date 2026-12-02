@@ -39,9 +39,10 @@ TWIN_ENABLED = os.getenv("TWIN_ENABLED", "1").lower() not in ("0", "false", "no"
 # Folder with scenarios/ and fixtures/ (IF-07); the repository's data/ by default, /data in Docker.
 _REPO_DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
 SCENARIO_DATA_DIR = os.getenv("SCENARIO_DATA_DIR") or (_REPO_DATA if os.path.isdir(_REPO_DATA) else "/data")
-# Wall-clock seconds the twin waits for missing data messages after a clock (below the simulator's 5 s).
+# Margin in wall-clock seconds, added to the step time T = 60 / Speed-up, that the twin waits for missing
+# data messages after a clock (SDD 5.3; must stay below the simulator's 5 s acknowledgement margin).
 TWIN_DATA_TIMEOUT_S = max(0.1, float(os.getenv("TWIN_DATA_TIMEOUT_S", "1.0")))
-# Wall-clock seconds added to the step time while waiting for the next clock.
+# Margin in wall-clock seconds added to the step time T while waiting for the next clock.
 TWIN_CLOCK_MARGIN_S = max(0.1, float(os.getenv("TWIN_CLOCK_MARGIN_S", "3.0")))
 # The twin calls the OccupancyEstimator on every completed step; OCCUPANCY_LOOP=1 also starts the
 # old polling loop (for the seed script, which writes telemetry without a simulator).

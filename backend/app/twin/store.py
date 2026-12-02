@@ -342,12 +342,14 @@ class TwinStore:
         with self._session() as s:
             return bool(s.execute(select(Run.paused).where(Run.id == run_id)).scalar())
 
-    def active_run(self) -> tuple[str, str] | None:
-        """(run_id, scenario_id) of the newest requested or running Twin Run."""
+    def active_run(self, mode: str | None = "twin") -> tuple[str, str] | None:
+        """(run_id, scenario_id) of the newest requested or running run of ``mode``
+        (the Twin Run by default; None for a run of any kind, IF-06 allows one at a time)."""
         with self._session() as s:
-            row = s.execute(select(Run.id, Run.scenario_id)
-                            .where(Run.mode == "twin", Run.state.in_(("requested", "running")))
-                            .order_by(Run.requested_at.desc()).limit(1)).first()
+            stmt = select(Run.id, Run.scenario_id).where(Run.state.in_(("requested", "running")))
+            if mode is not None:
+                stmt = stmt.where(Run.mode == mode)
+            row = s.execute(stmt.order_by(Run.requested_at.desc()).limit(1)).first()
             return (row.id, row.scenario_id) if row else None
 
     def run(self, run_id: str) -> dict[str, Any] | None:
