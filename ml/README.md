@@ -56,6 +56,21 @@ Bir tam çağrı (60 ufuk) 9 oda için yaklaşık 70 ms, yalnız anlık tahmin (
 
 Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator). Lockstep her adımın sonunda odaların durumunu ve kart okumalarını bellekten tahminci sürecine verir (`StepUpdate`, SDD Tablo 8); tahminci 45 dakikalık geçmişi kendi belleğinde tutar, veritabanını yalnız açılışta ve uzun boşluklardan sonra okur. Böylece tahmin 600× hızda bir adım (60 s) gecikmeyle hazırdır. Sonuç `occupancy_estimates` tablosuna yazılır; `GET /api/occupancy` oradan okur. Bir sensör susunca oda tahminsiz kalmaz: son değer taşınır ve tahmin `low_confidence` olur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Eğitilmiş model (`occupancy-xgb.json`, `occupancy-meta.json`) git'te tutulur; model yoksa backend açılışta hata verip durur (`OCCUPANCY_ENABLED=0` ile tahminci olmadan çalıştırılabilir). Pencere durumu `window_states` tablosundan gelir.
 
+## Değerlendirme
+
+Modeli canlıya en yakın haftaya karşı ölçmek için mock-w46'yı kural tabanlı modda koşturup gürültü eklemek yeter (veritabanı gerekmez):
+
+```bash
+cd simulator && python -m tools.run_rules --scenario mock-w46 --run-id w46-rules --data-dir ../data && cd ..
+cd data/generation && python add_noise.py ../generated/evaluation-logs/w46-rules.csv --seed 46 --out ../generated/measured/w46-rules.csv && cd ../..
+cp data/fixtures/mock-w46/timetable.csv data/generated/measured/w46-rules.timetable.csv
+cp data/fixtures/mock-w46/occupancy.csv data/generated/measured/w46-rules.events.csv
+cp data/fixtures/mock-w46/config.yaml   data/generated/measured/w46-rules.config.yaml
+python -m ml.evaluation.score_week data/generated/measured/w46-rules
+```
+
+Bu hafta gerçek ikiz koşusuyla aynı sonucu verir (2 Aralık: depodaki model %81,7 / %78,8, canlı koşuda %75,9 / %74,0; eski model %82,8 / %45,5, canlı %77,6 / %50,2). Eşik: her derslikte %80 (UR-OC-02), derslerin %80'i (UR-OC-08).
+
 ## URD yorumları
 
 - UR-OC-02: Occupied Minute = gerçek kişi sayısı > 0 olan dakika. Her oda ve hafta için hata ≤ 2 kişi olan dakikaların payı ≥ %80 olmalı.
