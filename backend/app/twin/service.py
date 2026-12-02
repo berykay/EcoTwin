@@ -27,7 +27,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -36,7 +36,9 @@ from app.auth import user_row
 from app.twin import alerts as alert_rules
 from app.twin import messages
 from app.twin.alerts import AlertManager
-from app.twin.control import SETPOINT_RANGE_C, STEP, CommandDispatcher, ControlInputs, ControlManager, Override
+from app.twin.control import (FRESH_FOR, SETPOINT_RANGE_C, STEP, CommandDispatcher, ControlInputs,
+                              ControlManager, Override)
+from app.twin.floor_state import EstimateResult, StepUpdate
 from app.twin.ingest import DataAcquisition, StepBuffer
 from app.twin.messages import MessageError
 from app.twin.store import TwinStore
@@ -44,10 +46,12 @@ from app.twin.store import TwinStore
 log = logging.getLogger(__name__)
 
 QUEUE_SIZE = 20_000     # about 150 steps of a 9-room floor
-# An occupancy estimate older than this is not used for control. At Speed-up 600 one estimate
-# takes about 7 steps of wall time, so the newest finished one is now and then 11 steps old;
-# with a limit of 10 control fell back to the CO2 rule for that one step, took a just-occupied
-# office for empty and the 10 min rule then kept its AC off (control-interpretations.md, item 6).
+# An occupancy estimate older than this is not used for control. The estimator now gets the
+# step's floor state from memory (StepUpdate) and forecasts only every few steps, so an
+# estimate normally finishes within the step time at Speed-up 600 and control uses the one of
+# step k-1 (UR-OC-01: Data Age <= 60 s). The limit covers a slow machine: with a limit of 10
+# control once fell back to the CO2 rule for one step, took a just-occupied office for empty
+# and the 10 min rule then kept its AC off (control-interpretations.md, item 6).
 MAX_ESTIMATE_AGE_STEPS = 30
 # Start an estimate only every N steps. 1 = every step; a larger N frees CPU for the lockstep at
 # Speed-up 600 (UR-PF-05) at the cost of older estimates (UR-OC-01).
@@ -94,7 +98,10 @@ class ActiveRun:
     buffers: dict[int, StepBuffer] = field(default_factory=dict)
     last_ack_wall: float = field(default_factory=time.monotonic)
     occupancy: dict[str, str] = field(default_factory=dict)
+    estimate: EstimateResult | None = None     # the newest finished estimate (flags for Alerts and views)
     inputs: ControlInputs = field(default_factory=ControlInputs)
+    settings_version: int = 0                  # bumped on every reload of the inputs
+    last_submitted: int | None = None          # step last handed to the estimator
     last_clock_at: Any = None     # Simulated Time of the newest closed step
     first_at: Any = None          # start of the first step this backend saw (silent Sensor check)
 
@@ -111,23 +118,28 @@ class OccupancyRunner:
     def __init__(self, estimator):
         self.estimator = estimator
         self._cond = threading.Condition()
-        self._pending: tuple[str, str, int] | None = None
+        self._pending: tuple[str, str, int, StepUpdate | None] | None = None
         self._latest: dict[str, tuple[int, dict[str, str]]] = {}
+        self._results: dict[str, EstimateResult] = {}
         self._stop = False
         self.skipped = 0
         self._thread = threading.Thread(target=self._run, name="twin-occupancy", daemon=True)
         self._thread.start()
 
-    def submit(self, run_id: str, scenario_id: str, step: int) -> None:
+    def submit(self, run_id: str, scenario_id: str, step: int, update: StepUpdate | None = None) -> None:
         with self._cond:
             if self._pending is not None:
                 self.skipped += 1
-            self._pending = (run_id, scenario_id, step)
+            self._pending = (run_id, scenario_id, step, update)
             self._cond.notify()
 
     def latest(self, run_id: str) -> tuple[int | None, dict[str, str]]:
         with self._cond:
             return self._latest.get(run_id, (None, {}))
+
+    def latest_result(self, run_id: str) -> EstimateResult | None:
+        with self._cond:
+            return self._results.get(run_id)
 
     def stop(self) -> None:
         with self._cond:
@@ -141,16 +153,40 @@ class OccupancyRunner:
                     self._cond.wait()
                 if self._stop:
                     return
-                run_id, scenario_id, step = self._pending
+                run_id, scenario_id, step, update = self._pending
                 self._pending = None
             try:
-                rows = self.estimator.estimate_step(run_id, scenario_id, step)
+                rows = _estimate(self.estimator, run_id, scenario_id, step, update)
             except Exception:
                 log.exception("twin: occupancy estimate of step %s failed", step)
                 continue
             if rows:
                 with self._cond:
                     self._latest = {run_id: (step, {r["room_id"]: r["occupancy_state"] for r in rows})}
+                    self._results = {run_id: _result(step, rows)}
+
+
+def _estimate(estimator, run_id: str, scenario_id: str, step: int, update: StepUpdate | None) -> list[dict]:
+    """The estimator's rows for a step: from the floor state in memory when the estimator takes
+    it (SDD Table 8), else from the tables."""
+    if update is not None and hasattr(estimator, "estimate_update"):
+        return estimator.estimate_update(update)
+    return estimator.estimate_step(run_id, scenario_id, step)
+
+
+def _result(step: int, rows: list[dict]) -> EstimateResult:
+    out = EstimateResult(step)
+    for r in rows:
+        out.states[r["room_id"]] = r["occupancy_state"]
+        if r.get("headcount") is not None:
+            out.headcounts[r["room_id"]] = int(r["headcount"])
+        if r.get("co2_headcount") is not None:
+            out.co2_headcounts[r["room_id"]] = int(r["co2_headcount"])
+        if r.get("low_confidence"):
+            out.low_confidence.add(r["room_id"])
+        if r.get("capacity_exceeded"):
+            out.capacity_exceeded.add(r["room_id"])
+    return out
 
 
 _process_estimator = None
@@ -173,9 +209,9 @@ def _process_init() -> None:
     _process_estimator = OccupancyEstimator(OccupancyRepository())
 
 
-def _process_estimate(run_id: str, scenario_id: str, step: int) -> dict[str, str]:
-    rows = _process_estimator.estimate_step(run_id, scenario_id, step)
-    return {r["room_id"]: r["occupancy_state"] for r in rows}
+def _process_estimate(run_id: str, scenario_id: str, step: int, update: StepUpdate | None = None) -> EstimateResult:
+    rows = _estimate(_process_estimator, run_id, scenario_id, step, update)
+    return _result(step, rows)
 
 
 class ProcessOccupancyRunner:
@@ -190,36 +226,44 @@ class ProcessOccupancyRunner:
                                          mp_context=multiprocessing.get_context("spawn"))
         self._lock = threading.Lock()
         self._running = None
-        self._pending: tuple[str, str, int] | None = None
+        self._pending: tuple[str, str, int, StepUpdate | None] | None = None
         self._latest: dict[str, tuple[int, dict[str, str]]] = {}
+        self._results: dict[str, EstimateResult] = {}
         self.skipped = 0
         self._stopped = False
 
-    def submit(self, run_id: str, scenario_id: str, step: int) -> None:
+    def submit(self, run_id: str, scenario_id: str, step: int, update: StepUpdate | None = None) -> None:
         with self._lock:
             if self._stopped:
                 return
             if self._running is not None:
                 if self._pending is not None:
                     self.skipped += 1
-                self._pending = (run_id, scenario_id, step)
+                    dropped = self._pending[3]
+                    if update is not None and dropped is not None:
+                        # The estimator never sees the dropped step: its Card Read Events go with
+                        # this one (its readings are one minute of a 45 min history; the feature
+                        # grid carries the last value over that minute).
+                        update = replace(update, card_reads=dropped.card_reads + update.card_reads)
+                self._pending = (run_id, scenario_id, step, update)
                 return
-            self._start(run_id, scenario_id, step)
+            self._start(run_id, scenario_id, step, update)
 
-    def _start(self, run_id: str, scenario_id: str, step: int) -> None:
-        future = self._pool.submit(_process_estimate, run_id, scenario_id, step)
+    def _start(self, run_id: str, scenario_id: str, step: int, update: StepUpdate | None) -> None:
+        future = self._pool.submit(_process_estimate, run_id, scenario_id, step, update)
         self._running = future
         future.add_done_callback(lambda f: self._done(f, run_id, step))
 
     def _done(self, future, run_id: str, step: int) -> None:
         try:
-            states = future.result()
+            result = future.result()
         except Exception:
             log.exception("twin: occupancy estimate of step %s failed", step)
-            states = {}
+            result = None
         with self._lock:
-            if states:
-                self._latest = {run_id: (step, states)}
+            if result is not None and result.states:
+                self._latest = {run_id: (step, result.states)}
+                self._results = {run_id: result}
             self._running = None
             if self._pending is not None and not self._stopped:
                 pending, self._pending = self._pending, None
@@ -228,6 +272,10 @@ class ProcessOccupancyRunner:
     def latest(self, run_id: str) -> tuple[int | None, dict[str, str]]:
         with self._lock:
             return self._latest.get(run_id, (None, {}))
+
+    def latest_result(self, run_id: str) -> EstimateResult | None:
+        with self._lock:
+            return self._results.get(run_id)
 
     def stop(self) -> None:
         with self._lock:
@@ -558,6 +606,7 @@ class TwinService:
     def _load_inputs(self, run: ActiveRun) -> None:
         try:
             run.inputs = self.store.control_inputs(run.scenario_id)
+            run.settings_version += 1
         except Exception:
             log.exception("twin: could not read settings and Timetable; using defaults")
 
@@ -635,7 +684,7 @@ class TwinService:
             if self.degraded:
                 log.info("twin: step %s complete, leaving the Degraded state", step)
             self.degraded = False
-            run.occupancy = self._occupancy(run, step)
+            run.occupancy = self._occupancy(run, step, buffer)
             if step % 60 == 0:
                 self._load_inputs(run)          # settings changed by the Operator take effect within an hour
             run.inputs.overrides = self._current_overrides(buffer.clock_at)
@@ -685,7 +734,8 @@ class TwinService:
                 now, rooms, acq.actuators,
                 lambda r: self.control.occupied(r, rooms[r], run.occupancy, run.inputs, now),
                 run.inputs.settings.limits, lambda r: self.control.window_open_with_ac_for(r, now),
-                sensors, acq.sensor_at, run.first_at, self.degraded, self.control.intends_on)
+                sensors, acq.sensor_at, run.first_at, self.degraded, self.control.intends_on,
+                run.estimate.capacity_exceeded if run.estimate is not None else None)
             raised, cleared = self.alerts.evaluate(now, holding)
             ids = self.store.alert_changes(self.alerts.rows(run.run_id, now, raised),
                                            [self.alerts.active[k] for k in cleared], now)
@@ -697,30 +747,43 @@ class TwinService:
         for key in cleared:
             self.alerts.active.pop(key, None)
 
-    def _occupancy(self, run: ActiveRun, step: int) -> dict[str, str]:
+    def _step_update(self, run: ActiveRun, buffer: StepBuffer) -> StepUpdate | None:
+        """Step k complete: the TwinStateManager's floor state goes to the OccupancyEstimator
+        (SDD Table 8; the in-memory Room state lives in DataAcquisition)."""
+        contiguous = run.last_submitted is not None and buffer.step == run.last_submitted + 1
+        run.last_submitted = buffer.step
+        return self.acquisition.step_update(run.run_id, run.scenario_id, buffer, run.settings_version,
+                                            contiguous, FRESH_FOR)
+
+    def _occupancy(self, run: ActiveRun, step: int, buffer: StepBuffer | None = None) -> dict[str, str]:
         """Start the estimate of this step and return the newest finished one."""
+        update = self._step_update(run, buffer) if buffer is not None else None
         if self.occupancy is None:
-            return self._estimate(run, step) or run.occupancy
+            return self._estimate(run, step, update) or run.occupancy
         try:
             if step % OCCUPANCY_EVERY_STEPS == 0:
-                self.occupancy.submit(run.run_id, run.scenario_id, step)
+                self.occupancy.submit(run.run_id, run.scenario_id, step, update)
         except Exception:   # e.g. the estimator process died: keep the lockstep going without it
             log.exception("twin: occupancy estimator unavailable; continuing without new estimates")
             self.occupancy = None
             return run.occupancy
         estimated_step, states = self.occupancy.latest(run.run_id)
         if estimated_step is None or step - estimated_step > MAX_ESTIMATE_AGE_STEPS:
+            run.estimate = None
             return {}      # too old to trust: control falls back to Timetable/CO2 (control.occupied)
+        latest_result = getattr(self.occupancy, "latest_result", None)
+        run.estimate = latest_result(run.run_id) if latest_result else None
         return states
 
-    def _estimate(self, run: ActiveRun, step: int) -> dict[str, str]:
+    def _estimate(self, run: ActiveRun, step: int, update: StepUpdate | None = None) -> dict[str, str]:
         if self.estimator is None:
             return {}
         try:
-            rows = self.estimator.estimate_step(run.run_id, run.scenario_id, step)
+            rows = _estimate(self.estimator, run.run_id, run.scenario_id, step, update)
         except Exception:
             log.exception("twin: occupancy estimate of step %s failed", step)
             return {}
+        run.estimate = _result(step, rows)
         return {r["room_id"]: r["occupancy_state"] for r in rows}
 
     def _check_timeouts(self) -> None:

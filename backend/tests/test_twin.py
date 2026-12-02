@@ -454,3 +454,49 @@ def test_an_old_occupancy_estimate_is_not_used():
     # An estimate a few steps behind the lockstep (Speed-up 600) still counts
     assert service._occupancy(service.active, 30) == {"classroom-1": "occupied"}
     assert service._occupancy(service.active, 31) == {}
+
+
+# ---------------------------------------------------------------- occupancy inputs and attribution
+
+def test_the_estimator_gets_the_floor_state_of_the_step_from_memory():
+    """SDD Table 8: the StepSynchronizer hands the OccupancyEstimator the Room state, the Card
+    Read Events and the step, so the estimate needs no database read (UR-OC-01)."""
+    class Estimator:
+        def __init__(self):
+            self.updates = []
+
+        def estimate_update(self, update):
+            self.updates.append(update)
+            return [{"room_id": "office-1", "occupancy_state": "occupied", "headcount": 1,
+                     "co2_headcount": None, "low_confidence": True, "capacity_exceeded": False}]
+
+    estimator = Estimator()
+    service, _, store = make_service(estimator)
+    store.control_inputs = lambda scenario_id: ControlInputs(ControlSettings("rule_based"), offices={"p-9": "office-1"})
+    service._load_inputs(service.active)
+    feed(service, step_messages(0, MessageIds(), [room_frame("office-1", co2=800, ac="on", window="open")],
+                                [CardRead(12, "professor", "p-9")]))
+    feed(service, step_messages(1, MessageIds(), [room_frame("office-1", co2=810, ac="on", window="open")]))
+    first, second = estimator.updates
+    assert first.step == 0 and not first.contiguous and second.step == 1 and second.contiguous
+    [room] = first.rooms
+    assert room.room_id == "office-1" and room.quantities["co2_ppm"] == 800 and room.ac_on and room.window_open
+    assert first.card_reads[0]["role"] == "professor" and first.card_reads[0]["pseudonym"] == "p-9"
+    assert first.card_reads[0]["message_id"]                     # the estimator writes the attribution back
+    assert second.card_reads == ()
+    assert service.active.estimate.low_confidence == {"office-1"}
+    assert service.active.occupancy == {"office-1": "occupied"}
+
+
+def test_without_an_estimate_an_office_stays_occupied_for_15_min_after_its_co2_drops():
+    """UR-OC-03 for the fallback rule: Unoccupied only after 15 min without people."""
+    service, bus, _ = make_service()
+    ids = MessageIds()
+    feed(service, step_messages(0, ids, [room_frame("office-1", co2=900, pm=20.0)]))
+    assert bus.commands()[-1]["operating_state"] == "on"                  # purifier: occupied, PM high
+    occupied = []
+    for k in range(1, 17):
+        feed(service, step_messages(k, ids, [room_frame("office-1", co2=600, pm=20.0)]))
+        occupied.append(service.control.occupied("office-1", service.acquisition.rooms["office-1"], {},
+                                                 service.active.inputs, service.active.last_clock_at))
+    assert occupied[:14] == [True] * 14 and occupied[-1] is False

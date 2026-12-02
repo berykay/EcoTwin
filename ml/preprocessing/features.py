@@ -40,8 +40,10 @@ def room_kind(room_id):
     return "head-office" if room_id == "head-office" else "office"
 
 
-def expected_headcount(enrolment):
-    return np.floor(np.asarray(enrolment, dtype=float) * ATTENDANCE_RATE + 0.5)
+def expected_headcount(enrolment, attendance_rate=ATTENDANCE_RATE):
+    """URD: Enrolment x Attendance Rate, rounded to the nearest person. The rate comes from the
+    Scenario (IF-07 ``attendance_rate``, UR-OC-10); ATTENDANCE_RATE is only the default."""
+    return np.floor(np.asarray(enrolment, dtype=float) * attendance_rate + 0.5)
 
 
 def sensor_features(readings):
@@ -62,13 +64,13 @@ def sensor_features(readings):
     return grid.dropna(subset=[f"co2_diff_{LAGS[-1]}", "co2_mean_15"]).reset_index(drop=True)
 
 
-def _classes(timetable):
+def _classes(timetable, attendance_rate=ATTENDANCE_RATE):
     tt = timetable.copy()
     tt["starts_at"] = pd.to_datetime(tt["starts_at"])
     tt["ends_at"] = pd.to_datetime(tt["ends_at"])
     tt = tt.sort_values("starts_at").reset_index(drop=True)
     tt["class_id"] = np.arange(len(tt))
-    tt["expected"] = expected_headcount(tt["enrolment"])
+    tt["expected"] = expected_headcount(tt["enrolment"], attendance_rate)
     return tt
 
 
@@ -96,7 +98,8 @@ def _professor_reads(card_reads, office_assignment):
     return reads.rename(columns={"simulated_at": "read_at"})[["read_at", "room_id", "day", "prof_reads_today"]]
 
 
-def target_features(base, horizon, timetable, card_reads, office_assignment):
+def target_features(base, horizon, timetable, card_reads, office_assignment,
+                    attendance_rate=ATTENDANCE_RATE):
     """Add the features that depend on target time t + horizon. `base` is sensor_features();
     `horizon` is minutes, one number or one per row."""
     df = base.copy()
@@ -110,7 +113,7 @@ def target_features(base, horizon, timetable, card_reads, office_assignment):
     df["_row"] = np.arange(len(df))
     df = df.sort_values("target_at")
 
-    tt = _classes(timetable)
+    tt = _classes(timetable, attendance_rate)
     # Live inputs may be empty (no class, no card read yet) or carry another datetime
     # resolution; merge_asof needs identical key dtypes, so align them with the readings.
     unit = df["simulated_at"].dt.unit
@@ -156,7 +159,8 @@ def target_features(base, horizon, timetable, card_reads, office_assignment):
     return df.sort_values("_row").drop(columns=["_row", "class_id"]).reset_index(drop=True)
 
 
-def build_features(readings, timetable, card_reads, office_assignment, horizon=0):
+def build_features(readings, timetable, card_reads, office_assignment, horizon=0,
+                   attendance_rate=ATTENDANCE_RATE):
     """Feature frame for one horizon: keys (room_id, simulated_at, target_at) plus FEATURES."""
     base = sensor_features(readings)
-    return target_features(base, horizon, timetable, card_reads, office_assignment)
+    return target_features(base, horizon, timetable, card_reads, office_assignment, attendance_rate)

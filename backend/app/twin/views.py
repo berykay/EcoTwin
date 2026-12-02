@@ -84,7 +84,8 @@ class DashboardViews:
                              "data_age_s": None, "stale": True, "window_state": None,
                              "ac_state": None, "ac_setpoint_c": None, "vent_state": None, "purifier_state": None,
                              "energy_wh": None, "headcount": None, "occupancy_state": None,
-                             "occupancy_low_confidence": None, "occupancy_at": None})
+                             "occupancy_low_confidence": None, "occupancy_at": None,
+                             "co2_headcount": None})
             if last.step is None:
                 return {**run, "step": None, "simulated_at": None, "rooms": list(rooms.values())}
             since = last.step - LATEST_WINDOW_STEPS
@@ -122,11 +123,13 @@ class DashboardViews:
                 if r.room_id in rooms:
                     rooms[r.room_id]["window_state"] = r.state
             for r in s.execute(text(
-                    """SELECT DISTINCT ON (room_id) room_id, headcount, state, low_confidence, made_at
+                    """SELECT DISTINCT ON (room_id) room_id, headcount, state, low_confidence, co2_headcount,
+                              made_at
                        FROM occupancy_estimates WHERE run_id = :r ORDER BY room_id, made_at DESC"""), {"r": rid}):
                 if r.room_id in rooms:
                     rooms[r.room_id].update({"headcount": r.headcount, "occupancy_state": r.state,
                                              "occupancy_low_confidence": r.low_confidence,
+                                             "co2_headcount": r.co2_headcount,
                                              "occupancy_at": _iso(r.made_at)})
             for room in rooms.values():
                 if room["simulated_at"] is not None:

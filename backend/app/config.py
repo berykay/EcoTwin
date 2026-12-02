@@ -19,6 +19,9 @@ OCCUPANCY_ENABLED = os.getenv("OCCUPANCY_ENABLED", "1").lower() not in ("0", "fa
 OCCUPANCY_POLL_SECONDS = max(0.1, float(os.getenv("OCCUPANCY_POLL_SECONDS", "1")))
 # Simulated minutes of telemetry handed to the predictor (it needs >= 30).
 OCCUPANCY_HISTORY_MINUTES = max(30, int(os.getenv("OCCUPANCY_HISTORY_MINUTES", "45")))
+# The 60 min forecast (UR-OC-09, Data Age <= 300 s) is computed every N steps and carried in
+# between; the nowcast (UR-OC-01, <= 60 s) runs every step and costs about half as much.
+OCCUPANCY_FORECAST_EVERY_STEPS = max(1, int(os.getenv("OCCUPANCY_FORECAST_EVERY_STEPS", "5")))
 # How many steps behind the newest telemetry the estimator may fall before it skips ahead.
 OCCUPANCY_BACKLOG_STEPS = max(0, int(os.getenv("OCCUPANCY_BACKLOG_STEPS", "5")))
 # Runs in these states are estimated (comma separated; see app.models.scenario.RUN_STATES).

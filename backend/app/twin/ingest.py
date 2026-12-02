@@ -11,9 +11,13 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 
 from app.twin.messages import FloorMessage
+
+if TYPE_CHECKING:
+    from app.twin.floor_state import StepUpdate
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +96,33 @@ class DataAcquisition:
         self.known = known
         self.unknown.clear()
 
+    # -- TwinStateManager -> OccupancyEstimator (SDD Table 8, every step)
+
+    def step_update(self, run_id: str, scenario_id: str, buffer: StepBuffer, settings_version: int,
+                    contiguous: bool, fresh_for: timedelta) -> StepUpdate | None:
+        """The Room state at the end of a step and its Card Read Events, for the OccupancyEstimator.
+        A Room Quantity older than ``fresh_for`` (a silent Sensor, UR-DA-07) is left out; the
+        estimator then carries the last value and marks the estimate low confidence."""
+        from app.twin.floor_state import RoomSample, StepUpdate
+        now = buffer.clock_at
+        if now is None:
+            return None
+        rooms = []
+        for room_id, room in sorted(self.rooms.items()):
+            quantities = {q: v for q, v in room.quantities.items()
+                          if room.quantity_at.get(q) is not None and now - room.quantity_at[q] <= fresh_for}
+
+            def on(kind: str) -> bool:
+                a = self.actuators.get(f"{room_id}.{kind}")
+                return a is not None and a.operating_state == "on"
+
+            rooms.append(RoomSample(room_id, quantities, on("ac"), on("vent"), on("purifier"),
+                                    room.window_state == "open"))
+        reads = tuple({"message_id": r["message_id"], "simulated_at": r["simulated_at"], "role": r["role"],
+                       "pseudonym": r["pseudonym"]} for r in buffer.rows["card_read_events"])
+        return StepUpdate(run_id, scenario_id, buffer.step, now, tuple(rooms), reads, settings_version,
+                          contiguous=contiguous)
+
     def _is_known(self, kind: str, value: str) -> bool:
         if self.known is None or value in self.known[kind]:
             return True
@@ -142,6 +173,7 @@ class DataAcquisition:
         elif msg.kind == "window":
             self._window(rows, base, msg.room_id, msg.window_state, msg.simulated_at)
         elif msg.kind == "card":
+            # attributed_room_id is filled in by the OccupancyEstimator (UR-OC-05/06, SDD 2.4)
             rows["card_read_events"].append({**base, "role": msg.role, "pseudonym": msg.pseudonym,
                                              "attributed_room_id": None})
         return True

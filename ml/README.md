@@ -24,6 +24,7 @@ python -m unittest discover -s ml/tests -t .
 | `preprocessing/features.py` | Özellikler: gürültülü sensörler, CO₂ değişim hızı, cihaz/pencere durumu, ders programı, kart okumaları |
 | `training/train.py` | Haftalara göre ayırır (1–8 eğitim, 9–10 doğrulama, 11–12 test), eğitir, raporu yazar |
 | `evaluation/urd.py` | URD skorları (UR-OC-02, UR-OC-08, UR-OC-09); her tahminciye uygulanabilir |
+| `mass_balance.py` | CO₂ kütle dengesi: ders sırasındaki dersliğin kişi sayısı, N = [V·dC/dt + Q·(C − C_dış)] / G (UR-OC-07) |
 | `predictor.py` | Canlı kullanım: backend yalnız bunu çağırır |
 
 Gerçek kişi sayısı yalnız etikettir, girdi değildir; haftalar karışmaz.
@@ -47,11 +48,13 @@ Girdiler README'deki hedef tablolarla aynı sütun adlarını kullanır:
 | `card_reads` | simulated_at, role, pseudonym | `card_read_events` |
 | `office_assignment` | {pseudonym: oda} | senaryo |
 
-Çıktının `headcount` ve `occupancy_state` alanları `occupancy_estimates` tablosuna yazılır; `forecast[i]`, i+1 dk sonrası içindir. Kurallar: 15 dk boyunca 0 ise Unoccupied (UR-OC-03), dersten 30 dk önce ders süresi için Expected Headcount (UR-OC-10).
+Çıktının `headcount` ve `occupancy_state` alanları `occupancy_estimates` tablosuna yazılır; `forecast[i]`, i+1 dk sonrası içindir. Kurallar: 15 dk boyunca 0 ise Unoccupied (UR-OC-03), dersten 30 dk önce ders süresi için Expected Headcount (UR-OC-10). `predict` ayrıca senaryonun `attendance_rate` ve oda kapasitelerini alır (`attendance_rate=`, `capacity=`); `features.py`'deki sabitler yalnız varsayılandır.
 
-Bir çağrı 9 oda için yaklaşık 0,1 s sürer. Bu, 600× hızda simülasyon dakikası başına düşen süreye (UR-PF-05) denk gelir. Anlık tahmin her dakika gerekir (UR-OC-01: Data Age ≤ 60 s), 60 dk tahmini ise 5 dakikada bir yeterlidir (UR-OC-09: ≤ 300 s). Ara dakikalarda `predict(..., horizon=0)` çağrılabilir.
+Ders sırasındaki her derslik için `co2_headcount` da döner: CO₂ artış hızından kütle dengesiyle hesaplanan kişi sayısı (UR-OC-07, `mass_balance.py`; son 15 dakikanın en küçük kareler eğimi, havalandırma açıkken 1200 m³/h, sızıntı 0,4 ACH, 210 m³, 5,2 mL/s kişi başı). Modelin yerine geçmez, yanında tutulur: ml-s11/ml-s12 test haftalarında model ders dakikalarının %82–98'inde ±2 kişi içindeyken kütle dengesi %55–70'inde kalıyor (ortalama hata ~2,5 kişi; UR-OC-08'in %20 sınırını %7–14 ile tutuyor). Pencere açıkken ya da CO₂ okuması eski/reddedilmişken `low_confidence`, kapasiteye kırpıldığında `capacity_exceeded` işaretlenir (kullanım senaryosu V, 3B ve 4B).
 
-Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator): girdileri veritabanından okur, her simülasyon adımında `predict` çağırır ve sonucu `occupancy_estimates` tablosuna yazar; `GET /api/occupancy` oradan okur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Eğitilmiş model (`occupancy-xgb.json`, `occupancy-meta.json`) git'te tutulur; model yoksa backend açılışta hata verip durur (`OCCUPANCY_ENABLED=0` ile tahminci olmadan çalıştırılabilir). Pencere durumu `window_states` tablosundan gelir.
+Bir tam çağrı (60 ufuk) 9 oda için yaklaşık 70 ms, yalnız anlık tahmin (`forecast=False`) yaklaşık 40 ms sürer. Anlık tahmin her dakika gerekir (UR-OC-01: Data Age ≤ 60 s), 60 dk tahmini ise 5 dakikada bir yeterlidir (UR-OC-09: ≤ 300 s); backend böyle çağırır ve aradaki dakikalarda son öngörüyü kaydırarak taşır.
+
+Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator). Lockstep her adımın sonunda odaların durumunu ve kart okumalarını bellekten tahminci sürecine verir (`StepUpdate`, SDD Tablo 8); tahminci 45 dakikalık geçmişi kendi belleğinde tutar, veritabanını yalnız açılışta ve uzun boşluklardan sonra okur. Böylece tahmin 600× hızda bir adım (60 s) gecikmeyle hazırdır. Sonuç `occupancy_estimates` tablosuna yazılır; `GET /api/occupancy` oradan okur. Bir sensör susunca oda tahminsiz kalmaz: son değer taşınır ve tahmin `low_confidence` olur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Eğitilmiş model (`occupancy-xgb.json`, `occupancy-meta.json`) git'te tutulur; model yoksa backend açılışta hata verip durur (`OCCUPANCY_ENABLED=0` ile tahminci olmadan çalıştırılabilir). Pencere durumu `window_states` tablosundan gelir.
 
 ## URD yorumları
 

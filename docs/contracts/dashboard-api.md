@@ -29,7 +29,7 @@ Her oda için son geçerli ölçümler, cihazlar, pencere, doluluk tahmini ve Da
       "window_state": "open",
       "ac_state": "standby", "ac_setpoint_c": 22.0, "vent_state": "standby", "purifier_state": "standby",
       "energy_wh": 0.0,
-      "headcount": 0, "occupancy_state": "unoccupied", "occupancy_low_confidence": false,
+      "headcount": 0, "occupancy_state": "unoccupied", "occupancy_low_confidence": false, "co2_headcount": null,
       "occupancy_at": "2026-11-09T15:34:00+03:00" } ] }
 ```
 
@@ -234,5 +234,5 @@ GET /api/settings    (PUT aynı gövdeyi alır; yalnız operator)
 
 ### Diğer
 
-- `GET /api/occupancy?run_id=`: odaların son doluluk tahmini ve 60 dakikalık öngörü (Eren). `forecast_headcounts[i]`, `made_at`'ten `i + 1` dakika sonrası içindir.
+- `GET /api/occupancy?run_id=`: odaların son doluluk tahmini ve 60 dakikalık öngörü (Eren). `forecast_headcounts[i]`, `made_at`'ten `i + 1` dakika sonrası içindir. `co2_headcount` ders sırasındaki dersliğin CO₂ kütle dengesinden türetilen kişi sayısıdır (UR-OC-07; diğer odalarda ve ders dışında `null`); `low_confidence` CO₂ okuması eski/reddedilmiş ya da pencere açıkken `true` olur. `building_entries_today` o günün kart okuma sayısıdır (kullanım senaryosu IV; okuyucular çıkışı kaydetmediği için üst sınırdır). Oda kartındaki `co2_headcount` aynı değerdir.
 - `GET /api/simulation/defaults`, `POST /api/simulation/forecast`: "what-if" tahmini (IF-11, mevcut).

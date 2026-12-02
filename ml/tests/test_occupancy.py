@@ -57,6 +57,42 @@ class UrdTests(unittest.TestCase):
         self.assertFalse(urd.ur_oc_08(bad, TIMETABLE)["passed"])   # 5/20 = 25 %
 
 
+class MassBalanceTests(unittest.TestCase):
+    """UR-OC-07: N = [V dC/dt + Q (C - C_out)] / G with the floor model's constants."""
+
+    def test_steady_state_with_ventilation(self):
+        from ml.mass_balance import co2_headcount
+        # 20 persons at equilibrium with the ventilation unit On: C - C_out = N G / Q
+        q = 0.4 * 210 / 3600 + 1200 / 3600
+        c = 420 + 20 * 5.2e-6 / q * 1e6
+        out = co2_headcount([c] * 15, vent_on=True, window_open=False, capacity=40)
+        self.assertEqual(out.headcount, 20)
+        self.assertFalse(out.low_confidence or out.capacity_exceeded)
+
+    def test_rising_co2_without_ventilation_counts_the_slope(self):
+        from ml.mass_balance import co2_headcount
+        # dC/dt of 10 ppm/min in 210 m3 is 3.5e-5 m3/s of CO2: about 7 persons plus the leak term
+        c = [600 + 10 * i for i in range(15)]
+        out = co2_headcount(c, vent_on=False, window_open=False, capacity=40)
+        leak = 0.4 * 210 / 3600 * (np.mean(c) - 420) * 1e-6 / 5.2e-6
+        self.assertEqual(out.headcount, int(round(210 * 10 / 60 * 1e-6 / 5.2e-6 + leak)))
+
+    def test_window_open_capacity_and_missing_samples(self):
+        from ml.mass_balance import co2_headcount
+        c = [420 + 40 * i for i in range(15)]
+        out = co2_headcount(c, vent_on=True, window_open=False, capacity=10)
+        self.assertTrue(out.capacity_exceeded and out.headcount == 10)   # 4B: clipped and reported
+        full = co2_headcount(c, vent_on=True, window_open=False, capacity=int(out.raw / 1.1))
+        self.assertTrue(full.headcount == int(out.raw / 1.1) and not full.capacity_exceeded)   # within the method's error
+        out = co2_headcount(c, vent_on=True, window_open=True, capacity=10)
+        self.assertTrue(out.low_confidence and out.headcount == 10)      # 3B: flow unknown ...
+        self.assertFalse(out.capacity_exceeded)                          # ... so no anomaly on it
+        self.assertIsNone(co2_headcount(c[:14], False, False, 40))       # too short
+        mixed = co2_headcount(c, [False] * 10 + [True] * 5, False, capacity=10)
+        self.assertTrue(mixed.low_confidence and not mixed.capacity_exceeded)   # Q changed inside the window
+        self.assertIsNone(co2_headcount(c[:-1] + [float("nan")], False, False, 40))   # a rejected sample
+
+
 class PredictorTests(unittest.TestCase):
     def test_output_rows(self):
         import tempfile, xgboost as xgb
@@ -74,6 +110,32 @@ class PredictorTests(unittest.TestCase):
             self.assertLessEqual(max(r["forecast"]), 40)
         classroom = next(r for r in out if r["room_id"] == "classroom-1")
         self.assertEqual(classroom["forecast"][5], 24)             # UR-OC-10 at class start
+        self.assertIsNone(classroom["co2_headcount"])             # not In Session yet at 09:39
+        self.assertFalse(classroom["low_confidence"])
+
+    def test_scenario_values_nowcast_only_and_flags(self):
+        import tempfile, xgboost as xgb
+        from ml.predictor import OccupancyPredictor
+        rng = np.random.default_rng(0)
+        model = xgb.train({"max_depth": 2}, xgb.DMatrix(rng.random((50, len(FEATURES))),
+                          label=rng.random(50) * 10, feature_names=FEATURES), num_boost_round=3)
+        with tempfile.TemporaryDirectory() as tmp:
+            model.save_model(f"{tmp}/m.json")
+            p = OccupancyPredictor(f"{tmp}/m.json")
+            # UR-OC-10 with the Scenario's Attendance Rate and capacity instead of the constants
+            out = p.predict(readings(), TIMETABLE, CARDS, {"p1": "office-1"}, attendance_rate=0.5,
+                            capacity={"classroom-1": 12})
+            classroom = next(r for r in out if r["room_id"] == "classroom-1")
+            self.assertEqual(classroom["forecast"][5], 12)         # round(30 x 0.5) = 15, clipped to 12
+            self.assertLessEqual(classroom["headcount"], 12)
+            # In Session: the CO2 mass balance is held beside the model's Headcount (UR-OC-07)
+            out = p.predict(readings(minutes=60), TIMETABLE, CARDS, {"p1": "office-1"}, forecast=False,
+                            stale_co2={"office-1"})
+            classroom = next(r for r in out if r["room_id"] == "classroom-1")
+            office = next(r for r in out if r["room_id"] == "office-1")
+            self.assertIsNone(classroom["forecast"])
+            self.assertIsNotNone(classroom["co2_headcount"])
+            self.assertTrue(office["low_confidence"] and office["co2_headcount"] is None)
 
 
 if __name__ == "__main__":

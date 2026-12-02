@@ -41,7 +41,10 @@ class OccupancyEstimate(Base):
 
     ``forecast_headcounts[i]`` is the predicted headcount ``i + 1`` minutes after
     ``made_at``; one row per (room, step) keeps the table at telemetry scale.
-    ``low_confidence`` is set when the CO2 estimate was unusable (SDD 2.4).
+    ``co2_headcount`` is the CO2 mass-balance Headcount of a Classroom In Session
+    (UR-OC-07), NULL for other Rooms and outside classes. ``low_confidence`` is set
+    when the CO2 reading was stale or rejected or the window was open (SDD 2.4,
+    use case V 3B).
     """
 
     __tablename__ = "occupancy_estimates"
@@ -49,6 +52,7 @@ class OccupancyEstimate(Base):
         UniqueConstraint("run_id", "room_id", "made_at", name="uq_occupancy_estimates_sample"),
         CheckConstraint(f"state IN ({_in(OCCUPANCY_STATES)})", name="state"),
         CheckConstraint("headcount >= 0", name="non_negative"),
+        CheckConstraint("co2_headcount IS NULL OR co2_headcount >= 0", name="co2_headcount_non_negative"),
         CheckConstraint(f"cardinality(forecast_headcounts) = {FORECAST_MINUTES}", name="forecast_length"),
         Index("ix_occupancy_estimates_room_made", "room_id", "made_at"),
     )
@@ -60,6 +64,7 @@ class OccupancyEstimate(Base):
     headcount: Mapped[int] = mapped_column(Integer, nullable=False)
     state: Mapped[str] = mapped_column(Text, nullable=False)
     forecast_headcounts: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False)
+    co2_headcount: Mapped[int | None] = mapped_column(Integer, nullable=True)
     low_confidence: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     made_at: Mapped[datetime] = mapped_column(nullable=False)
 
