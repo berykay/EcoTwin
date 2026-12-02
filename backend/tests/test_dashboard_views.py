@@ -241,3 +241,41 @@ def test_alerts_report_the_anomaly_actuator_and_the_cause_of_a_sensor_alert(db, 
         ("sensor", "sensor_silent", None, "classroom-1.th")]
     alerts, _ = store.restore_state(run_id)
     assert {key_of(*a[1:]): a[0] for a in alerts} == {c.key: i for c, i in zip(raised, ids)}
+
+
+def test_run_metrics_are_computed_from_the_tables_and_served(db, run):
+    """ReportingEvaluation's store queries (UR-PM-01..03) and GET /api/runs/{run_id}/metrics."""
+    from datetime import timedelta
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services.occupancy import OccupancyRepository
+    from app.twin.control import RoomLimits
+
+    run_id, service = run
+    ids = MessageIds()
+    feed_step(service, run_id, ids, 0, 650)                  # 09:00-09:01, 21.4 C
+    feed_step(service, run_id, ids, 1, 1300)                 # CO2 above the 1000 ppm limit
+    feed_step(service, run_id, ids, 2, 900)
+    OccupancyRepository(db).write_estimates(run_id, 1, [
+        {"room_id": "classroom-1", "simulated_at": (T0 + timedelta(minutes=2)).isoformat(), "headcount": 5,
+         "occupancy_state": "occupied", "forecast": [5] * 60}])
+    store = service.store
+    day = T0.replace(hour=0)
+    energy = store.daily_energy(run_id, day, day + timedelta(days=1))
+    assert round(energy["classroom-1"] * 1000) == 3 * 35                 # 30 + 5 + 0 Wh per step
+    week = day - timedelta(days=day.weekday())
+    compliance = store.weekly_compliance(run_id, week, week + timedelta(days=7), {"classroom-1": RoomLimits()})
+    # the estimate made at the end of step 1 (09:02) holds for steps 1 and 2; step 1 breaks the CO2 limit
+    assert compliance["classroom-1"] == (2, 1.0, 0.5)
+    assert compliance["office-1"] == (0, None, None)
+
+    service.reporting.run_ended(run_id)
+    app.state.twin = None
+    client = TestClient(app)
+    body = client.get(f"/api/runs/{run_id}/metrics").json()
+    kinds = {(r["period_kind"], r["room_id"]): r for r in body["items"]}
+    assert kinds[("day", "classroom-1")]["energy_kwh"] == 0.105 and kinds[("day", "classroom-1")]["source"] == "twin"
+    assert kinds[("week", "classroom-1")]["comfort_compliance"] == 1.0
+    assert client.get("/api/runs/no-such-run/metrics").status_code == 404

@@ -30,8 +30,19 @@ DEVICE_SETPOINT_RANGE_C = (16.0, 30.0)
 
 @dataclass(frozen=True)
 class Timeouts:
-    ack_s: float = 5.0        # wall clock, from the end of publishing to the acknowledgement
-    commands_s: float = 2.0   # after the acknowledgement, for missing Commands
+    """Margins in wall-clock seconds. SDD 5.3: the time-outs are derived from the Speed-up,
+    so the window is each margin plus T, the wall-clock length of one step (60 / Speed-up):
+    at Speed-up 600 that adds 0.1 s, at Speed-up 1 a full minute, in which a slow EcoTwin
+    still answers."""
+
+    ack_s: float = 5.0        # margin after publishing, for the acknowledgement
+    commands_s: float = 2.0   # margin after the acknowledgement, for missing Commands
+
+    def ack_window(self, step_s):
+        return self.ack_s + step_s
+
+    def commands_window(self, step_s):
+        return self.commands_s + step_s
 
 
 @dataclass(frozen=True)
@@ -106,7 +117,7 @@ class Lockstep:
         the caller keeps the step time (and may end it early)."""
         with self._cond:
             step = self._step
-            ack_window = self._timeouts.ack_s if self.connected else min_step_s
+            ack_window = self._timeouts.ack_window(min_step_s) if self.connected else min_step_s
             self._wait_until(lambda: self._ack is not None, ack_window)
             if self._ack is None:
                 if self.connected:
@@ -118,7 +129,7 @@ class Lockstep:
                 if not self.connected:
                     log.info("acknowledgement of step %s: EcoTwin connected again", step)
                 self.connected = True
-                outcome = self._collect(step)
+                outcome = self._collect(step, min_step_s)
             self._step = None
             started = self._started
         rest = started + min_step_s - time.monotonic()
@@ -126,9 +137,9 @@ class Lockstep:
             time.sleep(rest)
         return outcome
 
-    def _collect(self, step):
+    def _collect(self, step, min_step_s=0.0):
         announced = self._ack.commands_sent
-        self._wait_until(lambda: len(self._received) >= announced, self._timeouts.commands_s)
+        self._wait_until(lambda: len(self._received) >= announced, self._timeouts.commands_window(min_step_s))
         received = list(self._received.values())
         if len(received) < announced:
             log.warning("step %s: %s of %s Commands arrived; none applied",

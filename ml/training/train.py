@@ -1,6 +1,6 @@
 """Train the occupancy model (nowcast + 60 min forecast) and write its URD report.
 
-    bash ml/make_dataset.sh 12            # labelled weeks -> data/generated/measured/
+    bash ml/make_dataset.sh 24            # labelled weeks -> data/generated/measured/
     python -m ml.training.train           # from the repo root (full: 1500 trees, ~15-30 min on CPU)
     python -m ml.training.train --fast    # 300 trees, half the rows: a few minutes on CPU
     python -m ml.training.train --device cuda   # NVIDIA GPU (CUDA build of xgboost)
@@ -76,7 +76,7 @@ def dataset(weeks, horizons, sample):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--weeks", type=int, default=12, help="weeks ml-s1..N; last 2 test, 2 before validation")
+    parser.add_argument("--weeks", type=int, default=24, help="weeks ml-s1..N; last 2 test, 2 before validation")
     parser.add_argument("--fast", action="store_true",
                         help="quick model: fewer, shallower trees on half the rows (slightly less accurate)")
     parser.add_argument("--device", default="cpu", help="xgboost device: cpu or cuda (NVIDIA GPU)")
@@ -97,17 +97,25 @@ def main():
     print(f"train {len(train):,} rows ({train_w[0]}..{train_w[-1]}), validation {len(val):,} rows, "
           f"{params['n_estimators']} trees max, device {args.device}")
 
-    model = xgb.XGBRegressor(**params)
-    model.fit(train[FEATURES], train["headcount_true"],
-              eval_set=[(val[FEATURES], val["headcount_true"])], verbose=200)
+    # The native API, not XGBRegressor: the scikit-learn wrapper would pull in scikit-learn for
+    # nothing else (SDD Table 13 lists numpy, pandas and XGBoost only).
+    booster_params = {k: v for k, v in params.items()
+                      if k not in ("n_estimators", "early_stopping_rounds", "n_jobs")}
+    booster_params["nthread"] = params.get("n_jobs", -1)
+    dtrain = xgb.DMatrix(train[FEATURES], label=train["headcount_true"], feature_names=FEATURES)
+    dval = xgb.DMatrix(val[FEATURES], label=val["headcount_true"], feature_names=FEATURES)
+    model = xgb.train(booster_params, dtrain, num_boost_round=params["n_estimators"],
+                      evals=[(dval, "validation")], early_stopping_rounds=params["early_stopping_rounds"],
+                      verbose_eval=200)
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    model.get_booster().save_model(ARTIFACT_DIR / "occupancy-xgb.json")
+    model.save_model(ARTIFACT_DIR / "occupancy-xgb.json")
 
     # Test: every minute for the nowcast, a few horizons for the forecast.
     now, fc, timetable = [], [], None
     for w in test_w:
         rows, timetable = week_rows(DATA_DIR / w, [0] + TEST_HORIZONS, 1.0, seed=0)
-        rows["headcount_pred"] = postprocess(model.predict(rows[FEATURES]), rows["room_id"])
+        rows["headcount_pred"] = postprocess(model.predict(xgb.DMatrix(rows[FEATURES], feature_names=FEATURES)),
+                                             rows["room_id"])
         now.append(rows[rows["horizon"] == 0])
         fc.append(rows[rows["horizon"] > 0])
     now, fc = pd.concat(now), pd.concat(fc)

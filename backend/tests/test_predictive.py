@@ -170,7 +170,8 @@ def test_a_professors_card_read_switches_the_office_ac_on_until_the_office_is_us
         {"office-1": "occupied"}
     d = cm.decide(rooms, devices(room_id="office-1"), vacant, T + MIN, pin)
     assert wanted(d)["ac"] == ("on", 22.0, "card_arrival")
-    assert d[0].reason == "Professor's card read at 09:00: AC on before the office is occupied"
+    assert d[0].reason == "Professor expected in the office: AC on before it is occupied"
+    assert "09:0" not in d[0].reason          # the card time never leaves EcoTwin (SDD 5.3)
     on = devices("on", setpoint=22.0, room_id="office-1")
     cm.decide(rooms, on, occupied, T + 20 * MIN, pin)
     # Used and left again: Standby (UR-CT-02), the card read does not hold the AC any more
@@ -199,7 +200,7 @@ def test_the_office_is_preconditioned_before_the_usual_arrival():
     assert "ac" not in wanted(cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 16 * MIN, pin))
     d = cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - 15 * MIN, pin)
     assert wanted(d)["ac"] == ("on", 22.0, "arrival_precondition")
-    assert d[0].reason == "Usual arrival at 09:00: AC on 15 min ahead to reach 22.0 C"
+    assert d[0].reason == "Before the usual arrival: AC on 15 min ahead to reach 22.0 C"   # no time: SDD 5.3
     # The card read today takes over from the usual time
     cm.card_reads([{"role": "professor", "pseudonym": "p-1", "simulated_at": tuesday - 2 * MIN}], pin)
     assert wanted(cm.decide(rooms, devices(room_id="office-1"), vacant, tuesday - MIN, pin))["ac"][2] == \

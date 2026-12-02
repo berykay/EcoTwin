@@ -30,6 +30,7 @@ FORECAST_MINUTES = 60
 ALERT_KINDS = ("comfort", "co2", "pm25", "window", "sensor", "anomaly", "connection")
 ALERT_SEVERITIES = ("info", "warning", "critical")
 METRIC_PERIODS = ("day", "week")
+METRIC_SOURCES = ("twin", "evaluation_log")
 
 
 def _in(values: tuple[str, ...]) -> str:
@@ -169,15 +170,21 @@ class RunMetric(Base):
 
     Daily rows carry ``energy_kwh``; weekly rows carry the two compliance
     ratios (0..1) and ``occupied_minutes``, the number of Occupied Minutes the
-    ratios were computed over (from the Evaluation Log, IF-12). A Room with no
-    Occupied Minutes has no compliance ratio (UR-UX-06, SDD /api/runs/compare).
-    ``period_start`` is 00:00 simulated time of the day or week.
+    ratios were computed over. ``source`` says who counted: ``twin`` is what
+    ReportingEvaluation computes during the run from EcoTwin's own data (energy
+    at 24:00 of each Simulated Day, compliance over the twin's own Occupancy
+    State, UR-PM-01..03); ``evaluation_log`` is recomputed after the run from
+    the Simulator's Evaluation Log over the Ground-Truth Occupied Minutes (IF-12,
+    SDD 3.1), which the run comparison uses. A Room with no Occupied Minutes has
+    no compliance ratio (UR-UX-06). ``period_start`` is 00:00 simulated time of
+    the day or week.
     """
 
     __tablename__ = "run_metrics"
     __table_args__ = (
-        PrimaryKeyConstraint("run_id", "room_id", "period_kind", "period_start"),
+        PrimaryKeyConstraint("run_id", "room_id", "period_kind", "period_start", "source"),
         CheckConstraint(f"period_kind IN ({_in(METRIC_PERIODS)})", name="period_kind"),
+        CheckConstraint(f"source IN ({_in(METRIC_SOURCES)})", name="source"),
         CheckConstraint("occupied_minutes IS NULL OR occupied_minutes >= 0", name="occupied_minutes"),
         CheckConstraint(
             "comfort_compliance IS NULL OR comfort_compliance BETWEEN 0 AND 1",
@@ -193,6 +200,7 @@ class RunMetric(Base):
     room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), nullable=False)
     period_kind: Mapped[str] = mapped_column(Text, nullable=False)
     period_start: Mapped[datetime] = mapped_column(nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False, default="twin", server_default="twin")
     energy_kwh: Mapped[float | None] = mapped_column(Float)
     occupied_minutes: Mapped[int | None] = mapped_column(Integer)
     comfort_compliance: Mapped[float | None] = mapped_column(Float)

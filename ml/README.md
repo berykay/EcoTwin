@@ -8,21 +8,21 @@ Depo kökünden:
 
 ```bash
 pip install -r ml/requirements.txt -r simulator/requirements.txt -r data/generation/requirements.txt
-bash ml/make_dataset.sh 12                       # 12 etiketli hafta -> data/generated/measured/
+bash ml/make_dataset.sh 24                       # 24 etiketli hafta -> data/generated/measured/
 python -m ml.training.train                      # model + URD raporu -> ml/artifacts/ (tam eğitim, CPU'da 15-30 dk)
 python -m ml.training.train --fast               # hızlı eğitim: 300 ağaç, satırların yarısı (birkaç dk)
 python -m ml.training.train --device cuda        # NVIDIA GPU ile (xgboost CUDA desteğiyle kurulmuş olmalı)
 python -m unittest discover -s ml/tests -t .
 ```
 
-`make_dataset.sh` her hafta için farklı seed ile senaryo üretir, Baseline Run'ı çalıştırır ve sensör gürültüsü ekler (`data/generation/`). Hepsi Git dışındadır.
+`make_dataset.sh` her hafta için farklı seed ile senaryo üretir, koşuyu çalıştırır ve sensör gürültüsü ekler (`data/generation/`). Tek seed'ler Baseline Run'dır (cihazlar mesai takvimiyle), çift seed'ler EcoTwin'in kural tabanlı modunun simülatör içinde tekrarıdır (`simulator/tools/run_rules.py`: havalandırma 900/700 ppm, klima doluluğa göre, 10 dk kuralı); canlıda CO₂ ve sıcaklık böyle davranır. Hepsi Git dışındadır; mock-w46 eğitimde yoktur, canlı ölçüm haftasıdır. Üretilen derslerde katılım %50–100 arasında değişir (2 Aralık'a kadar %68–90'dı): dar aralıkla eğitilen model Expected Headcount'a yapışıyor, mock-w46'daki tam dolu ve yarı boş dersleri 5 kişi şaşırıyordu (docs/VERIFICATION.md, 2 Aralık).
 
 ## Dosyalar
 
 | Dosya | Ne |
 | --- | --- |
 | `preprocessing/features.py` | Özellikler: gürültülü sensörler, CO₂ değişim hızı, cihaz/pencere durumu, ders programı, kart okumaları |
-| `training/train.py` | Haftalara göre ayırır (1–8 eğitim, 9–10 doğrulama, 11–12 test), eğitir, raporu yazar |
+| `training/train.py` | Haftalara göre ayırır (1–20 eğitim, 21–22 doğrulama, 23–24 test), xgboost'un kendi API'siyle eğitir, raporu yazar |
 | `evaluation/urd.py` | URD skorları (UR-OC-02, UR-OC-08, UR-OC-09); her tahminciye uygulanabilir |
 | `mass_balance.py` | CO₂ kütle dengesi: ders sırasındaki dersliğin kişi sayısı, N = [V·dC/dt + Q·(C − C_dış)] / G (UR-OC-07) |
 | `predictor.py` | Canlı kullanım: backend yalnız bunu çağırır |
@@ -55,6 +55,21 @@ Ders sırasındaki her derslik için `co2_headcount` da döner: CO₂ artış h�
 Bir tam çağrı (60 ufuk) 9 oda için yaklaşık 70 ms, yalnız anlık tahmin (`forecast=False`) yaklaşık 40 ms sürer. Anlık tahmin her dakika gerekir (UR-OC-01: Data Age ≤ 60 s), 60 dk tahmini ise 5 dakikada bir yeterlidir (UR-OC-09: ≤ 300 s); backend böyle çağırır ve aradaki dakikalarda son öngörüyü kaydırarak taşır.
 
 Entegrasyon `backend/app/services/occupancy.py`'dedir (SDD'deki OccupancyEstimator). Lockstep her adımın sonunda odaların durumunu ve kart okumalarını bellekten tahminci sürecine verir (`StepUpdate`, SDD Tablo 8); tahminci 45 dakikalık geçmişi kendi belleğinde tutar, veritabanını yalnız açılışta ve uzun boşluklardan sonra okur. Böylece tahmin 600× hızda bir adım (60 s) gecikmeyle hazırdır. Sonuç `occupancy_estimates` tablosuna yazılır; `GET /api/occupancy` oradan okur. Bir sensör susunca oda tahminsiz kalmaz: son değer taşınır ve tahmin `low_confidence` olur. Backend Docker imajı depo kökünden kurulur ve `ml/` ile `ml/artifacts/` klasörlerini içerir. Eğitilmiş model (`occupancy-xgb.json`, `occupancy-meta.json`) git'te tutulur; model yoksa backend açılışta hata verip durur (`OCCUPANCY_ENABLED=0` ile tahminci olmadan çalıştırılabilir). Pencere durumu `window_states` tablosundan gelir.
+
+## Değerlendirme
+
+Modeli canlıya en yakın haftaya karşı ölçmek için mock-w46'yı kural tabanlı modda koşturup gürültü eklemek yeter (veritabanı gerekmez):
+
+```bash
+cd simulator && python -m tools.run_rules --scenario mock-w46 --run-id w46-rules --data-dir ../data && cd ..
+cd data/generation && python add_noise.py ../generated/evaluation-logs/w46-rules.csv --seed 46 --out ../generated/measured/w46-rules.csv && cd ../..
+cp data/fixtures/mock-w46/timetable.csv data/generated/measured/w46-rules.timetable.csv
+cp data/fixtures/mock-w46/occupancy.csv data/generated/measured/w46-rules.events.csv
+cp data/fixtures/mock-w46/config.yaml   data/generated/measured/w46-rules.config.yaml
+python -m ml.evaluation.score_week data/generated/measured/w46-rules
+```
+
+Bu hafta gerçek ikiz koşusuyla aynı sonucu verir (2 Aralık: depodaki model %81,7 / %78,8, canlı koşuda %75,9 / %74,0; eski model %82,8 / %45,5, canlı %77,6 / %50,2). Eşik: her derslikte %80 (UR-OC-02), derslerin %80'i (UR-OC-08).
 
 ## URD yorumları
 

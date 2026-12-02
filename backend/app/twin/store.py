@@ -21,6 +21,7 @@ from app.models import (
     Room,
     RoomSettings,
     Run,
+    RunMetric,
     RunRequest,
     Scenario,
     Sensor,
@@ -342,12 +343,14 @@ class TwinStore:
         with self._session() as s:
             return bool(s.execute(select(Run.paused).where(Run.id == run_id)).scalar())
 
-    def active_run(self) -> tuple[str, str] | None:
-        """(run_id, scenario_id) of the newest requested or running Twin Run."""
+    def active_run(self, mode: str | None = "twin") -> tuple[str, str] | None:
+        """(run_id, scenario_id) of the newest requested or running run of ``mode``
+        (the Twin Run by default; None for a run of any kind, IF-06 allows one at a time)."""
         with self._session() as s:
-            row = s.execute(select(Run.id, Run.scenario_id)
-                            .where(Run.mode == "twin", Run.state.in_(("requested", "running")))
-                            .order_by(Run.requested_at.desc()).limit(1)).first()
+            stmt = select(Run.id, Run.scenario_id).where(Run.state.in_(("requested", "running")))
+            if mode is not None:
+                stmt = stmt.where(Run.mode == mode)
+            row = s.execute(stmt.order_by(Run.requested_at.desc()).limit(1)).first()
             return (row.id, row.scenario_id) if row else None
 
     def run(self, run_id: str) -> dict[str, Any] | None:
@@ -359,6 +362,83 @@ class TwinStore:
         """Steps of a run that EcoTwin received sensor readings for (the (run_id, step) index)."""
         with self._session() as s:
             return set(s.execute(select(Telemetry.step).where(Telemetry.run_id == run_id).distinct()).scalars())
+
+    # -- run metrics (ReportingEvaluation, UR-PM-01..03)
+
+    def daily_energy(self, run_id: str, day_start: datetime, day_end: datetime) -> dict[str, float]:
+        """kWh of every Room's devices over [day_start, day_end); a step counts for the day it starts
+        in, so a reading stamped at the end of a step belongs to the minute before it (UR-UX-05)."""
+        with self._session() as s:
+            rows = s.execute(text(
+                """SELECT a.room_id, sum(e.energy_wh) AS wh
+                   FROM energy_readings e JOIN actuators a ON a.id = e.actuator_id
+                   WHERE e.run_id = :r AND e.simulated_at - interval '60 seconds' >= :start
+                         AND e.simulated_at - interval '60 seconds' < :end
+                   GROUP BY a.room_id"""), {"r": run_id, "start": day_start, "end": day_end})
+            return {r.room_id: float(r.wh or 0.0) / 1000.0 for r in rows}
+
+    def weekly_compliance(self, run_id: str, week_start: datetime, week_end: datetime,
+                          limits: dict[str, RoomLimits]) -> dict[str, tuple[int, float | None, float | None]]:
+        """Per Room: (Occupied Minutes, comfort compliance, air quality compliance) over the twin's
+        own Occupancy State in [week_start, week_end). A minute is Occupied when the newest
+        occupancy estimate at or before it says so; its temperature, CO2 and PM2.5 are the valid
+        samples of that step (SDD 2.4; UR-PM-02, UR-PM-03)."""
+        out: dict[str, tuple[int, float | None, float | None]] = {}
+        with self._session() as s:
+            rows = s.execute(text(
+                """WITH minute AS (
+                       SELECT se.room_id, t.step, t.simulated_at,
+                              max(CASE WHEN t.quantity = 'temperature_c' THEN t.value END) AS temp,
+                              max(CASE WHEN t.quantity = 'co2_ppm' THEN t.value END) AS co2,
+                              max(CASE WHEN t.quantity = 'pm25_ugm3' THEN t.value END) AS pm
+                       FROM telemetry t JOIN sensors se ON se.id = t.sensor_id
+                       WHERE t.run_id = :r AND t.valid
+                             AND t.simulated_at - interval '60 seconds' >= :start
+                             AND t.simulated_at - interval '60 seconds' < :end
+                       GROUP BY se.room_id, t.step, t.simulated_at)
+                   SELECT m.room_id, m.temp, m.co2, m.pm
+                   FROM minute m
+                   JOIN LATERAL (SELECT o.state FROM occupancy_estimates o
+                                 WHERE o.run_id = :r AND o.room_id = m.room_id AND o.made_at <= m.simulated_at
+                                 ORDER BY o.made_at DESC LIMIT 1) o ON true
+                   WHERE o.state = 'occupied'"""), {"r": run_id, "start": week_start, "end": week_end})
+            counts: dict[str, list[int]] = {}
+            for r in rows:
+                lim = limits.get(r.room_id, RoomLimits())
+                c = counts.setdefault(r.room_id, [0, 0, 0])
+                c[0] += 1
+                if r.temp is not None:
+                    c[1] += lim.comfort_min_c <= r.temp <= lim.comfort_max_c
+                if r.co2 is not None and r.pm is not None:
+                    c[2] += r.co2 < lim.co2_limit_ppm and r.pm < lim.pm25_limit_ugm3
+            room_ids = list(s.execute(select(Room.id)).scalars())
+        for room_id in room_ids:
+            occ, comfort, air = counts.get(room_id, [0, 0, 0])
+            out[room_id] = (occ, round(comfort / occ, 4) if occ else None, round(air / occ, 4) if occ else None)
+        return out
+
+    def write_metrics(self, rows: list[dict[str, Any]]) -> None:
+        """Upsert run_metrics rows (one per run, Room, period and source)."""
+        if not rows:
+            return
+        with self._session() as s:
+            stmt = insert(RunMetric).values(rows)
+            s.execute(stmt.on_conflict_do_update(
+                index_elements=["run_id", "room_id", "period_kind", "period_start", "source"],
+                set_={c: getattr(stmt.excluded, c) for c in
+                      ("energy_kwh", "occupied_minutes", "comfort_compliance", "air_quality_compliance")}))
+            s.commit()
+
+    def metrics(self, run_id: str) -> list[dict[str, Any]]:
+        """Every run_metrics row of a run, days then weeks, oldest first."""
+        with self._session() as s:
+            rows = s.execute(select(RunMetric).where(RunMetric.run_id == run_id)
+                             .order_by(RunMetric.period_kind, RunMetric.period_start, RunMetric.room_id,
+                                       RunMetric.source)).scalars()
+            return [{"room_id": m.room_id, "period_kind": m.period_kind, "period_start": m.period_start.isoformat(),
+                     "source": m.source, "energy_kwh": m.energy_kwh, "occupied_minutes": m.occupied_minutes,
+                     "comfort_compliance": m.comfort_compliance, "air_quality_compliance": m.air_quality_compliance}
+                    for m in rows]
 
     def run_limits(self, run_id: str) -> dict[str, RoomLimits]:
         """Per-room limits the run started with (settings_snapshot), else the current ones."""

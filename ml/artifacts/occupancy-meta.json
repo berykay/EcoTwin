@@ -30,7 +30,7 @@
     "prof_reads_today",
     "min_since_prof_read"
   ],
-  "best_iteration": 1432,
+  "best_iteration": 555,
   "params": {
     "n_estimators": 1500,
     "learning_rate": 0.05,
@@ -40,7 +40,7 @@
     "min_child_weight": 5,
     "tree_method": "hist",
     "early_stopping_rounds": 50,
-    "device": "cuda"
+    "device": "cpu"
   },
   "train_sample": 1.0,
   "train_weeks": [
@@ -51,14 +51,26 @@
     "ml-s5",
     "ml-s6",
     "ml-s7",
-    "ml-s8"
+    "ml-s8",
+    "ml-s9",
+    "ml-s10",
+    "ml-s11",
+    "ml-s12",
+    "ml-s13",
+    "ml-s14",
+    "ml-s15",
+    "ml-s16",
+    "ml-s17",
+    "ml-s18",
+    "ml-s19",
+    "ml-s20"
   ],
   "validation_weeks": [
-    "ml-s9",
-    "ml-s10"
+    "ml-s21",
+    "ml-s22"
   ],
   "test_weeks": [
-    "ml-s11",
-    "ml-s12"
+    "ml-s23",
+    "ml-s24"
   ]
 }

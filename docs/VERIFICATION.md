@@ -2,6 +2,36 @@
 
 Projede yapılan doğrulamaların kaydı; en yenisi üstte. Testlerin nasıl çalıştırılacağı kök README'deki "Testler" bölümündedir.
 
+## 2 Aralık 2026: gereksinim denetimi sonrası ölçümler (TS-08, UR-OC-02/08, UR-PM-01..03)
+
+`fix/review-gaps-2` dalı (PR #27 üstüne), Docker'sız: PostgreSQL 16, Python MQTT broker (amqtt), backend, simülatör ve Vite doğrudan süreç olarak; Linux, 2 çekirdek. Birim testleri: backend 218 (veritabanı dahil), simülatör 134, ml 8, `alembic` 0001→0009 ileri/geri, frontend `tsc` ve `lint` temiz.
+
+**Haftalık koşu** `twin-mock-w46-20261202-095505` (mock-w46, kural tabanlı mod, 600×) ve `baseline-mock-w46-20261202-101410`:
+
+| Ölçüt | Sonuç |
+| --- | --- |
+| UR-PF-05 süre | 18 dk 21 s (09:55:05 → 10:13:26), adım p95 8,7 ms |
+| UR-OC-01 tahmin yaşı | koşu boyunca 1 adım (`occupancy_step` = adım − 1); 17 atlanan adım, hepsi ilk 30 dk'da |
+| UR-CN-01 bellek (TS-08, ilk ölçüm) | backend + tahminci süreci en çok 1,13 GB (medyan 1,02 GB), PostgreSQL en çok 0,68 GB, simülatör 33 MB, broker 38 MB; toplam en çok **1,8 GB** (8 GB sınırının çok altında; Docker'da imaj yükü hariç) |
+| Enerji | ikiz 126,2 kWh, baseline 240,5 kWh, **%47,5 tasarruf** (README: %47,8) |
+| Konfor, en kötü oda | %91,1 (Ofis 3); derslikler %98,9–99,8 |
+| CO₂ / PM2.5, en kötü oda | %91,3 / %92,4 |
+
+**UR-PM-01..03, `run_metrics`:** ReportingEvaluation koşu sırasında 7 günün enerjisini (24:00'te) ve haftanın uyumunu (koşu bitince) yazdı (`source: twin`); `POST /api/runs/{id}/evaluation-log` her iki koşu için 63 gün + 9 hafta satırı yazdı (`source: evaluation_log`). İkizin kendi doluluk durumuna göre saydığı günlük enerji Evaluation Log'dakiyle 0,03 kWh içinde örtüşür (26,76 / 26,73 kWh Pazartesi); haftalık uyum ikizin kendi dolu dakikalarıyla (ör. Derslik 1 konfor 0,964, gerçek 0,989) gerçek sayıya göre olanın 2–8 puan yakınında.
+
+**UR-OC-02 / UR-OC-08 (Evaluation Log'a karşı, `occupancy_estimates`):**
+
+| Model | Derslik 1 ±2 içinde | Derslik 2 | Ofisler | UR-OC-08 geçen ders | ortalama bağıl hata |
+| --- | --- | --- | --- | --- | --- |
+| Eski (katılım %68–90 ile eğitilmiş, 23 Kas) | %77,7 | %50,2 | %100 | 11/15 (%73) | %14,1 |
+| Yeni (katılım %50–100, 12 hafta, 1.226 ağaç) | %65,6 | %77,1 | %100 | **13/15 (%87) ✓** | %13,4 |
+
+| Yeni, 24 karışık hafta (12 baseline + 12 kural tabanlı `tools.run_rules`, 555 ağaç) — **depodaki model** | %75,9 | %74,0 | %100 | 13/15 (%87) ✓ | **%9,2** |
+
+Bulgu: gecikme düzeltmesi (PR #27) derslik skorlarını değiştirmedi (bir dakikalık kaymayla %75,4 / %49,1); eksik, eğitim verisinin dağılımındaydı. mock-w46'da Salı Derslik 2'ye 40/40 (%100), Cuma 9/15 (%62) geliyor; %68–90 katılımla eğitilen model Expected Headcount'a yapışıp Salı −5,2, Cuma +5,0 kişi sapıyordu. Katılım aralığı %50–100'e açılıp yeniden eğitilince Salı −0,8'e indi; Cuma'nın 15 kişilik dersi (gerçek 9) hâlâ +5. Kütle dengesi canlıda yardımcı olmuyor (MAE 4,8; ders içi ±2 oranı %47; havalandırmanın 900 ppm'de açılıp kapanması eğimi bozuyor). Eğitim verisinin yarısı kural tabanlı kontrol altında üretilince (havalandırma 900/700 ppm'de, canlıdaki gibi) iki derslik dengelendi ve bağıl hata %14'ten %9'a indi; üretilen test haftalarında (s23 baseline, s24 kural) %82,8 / %92,1. mock-w46'da UR-OC-02 iki derslikte de %80'in 4–6 puan altında; UR-OC-08 geçiyor. 48 haftayla deneme 8 GB'ta belleğe sığmadı (9,4 M satır). Depodaki model 24 haftalık olan.
+
+**UR-OC-07:** derslik derste 1.650 dakika `co2_headcount` aldı; kapasite anomalisi (eşik kapasite × 1,2, havalandırma değişince güven düşük) bu koşuda açılmadı.
+
 ## 30 Kasım 2026: gözden geçirme, broker kesintisi
 
 `main` (`dfb0c57`, PR #25 dahil) temiz bir klonda, Windows 11, Docker Desktop 29.9.2, Python 3.12 (yerel testler) ve Python 3.11 (Docker imajları) ile.

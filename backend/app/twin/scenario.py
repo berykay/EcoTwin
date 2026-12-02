@@ -45,7 +45,10 @@ def reference_rows(room_capacity: dict[str, int]) -> tuple[list[dict], list[dict
                       "width_m": w, "depth_m": d, "height_m": h, "capacity": int(capacity)})
         sensors += [{"id": f"{room_id}.th", "room_id": room_id, "kind": "temperature"},
                     {"id": f"{room_id}.aq", "room_id": room_id, "kind": "air_quality"},
-                    {"id": f"{room_id}.window", "room_id": room_id, "kind": "window"}]
+                    {"id": f"{room_id}.window", "room_id": room_id, "kind": "window"},
+                    # the energy meter of the Room's devices (URD: a Sensor); its readings come with
+                    # the actuator report, so its silence is that report's silence (UR-DA-07)
+                    {"id": f"{room_id}.meter", "room_id": room_id, "kind": "energy"}]
         actuators += [{"id": f"{room_id}.ac", "room_id": room_id, "kind": "ac", "rated_power_w": AC_POWER_W[kind]},
                       {"id": f"{room_id}.purifier", "room_id": room_id, "kind": "purifier",
                        "rated_power_w": PURIFIER_POWER_W}]
