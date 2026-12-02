@@ -66,6 +66,7 @@ function ConnectedRoom({ room, reading, runId }: { room: FloorRoom; reading: Flo
               <dt>{t('roomPage.occupancy')}</dt>
               <dd>
                 {occupancyText(reading)}
+                {reading.co2_headcount !== null && <span className="muted-tag">{t('occ.co2Headcount', { n: reading.co2_headcount })}</span>}
                 {reading.occupancy_low_confidence && <span className="muted-tag">{t('occ.lowConfidence')}</span>}
               </dd>
             </div>

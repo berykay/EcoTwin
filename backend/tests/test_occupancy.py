@@ -18,12 +18,17 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services import occupancy as occ
 from app.services.occupancy import (
+    FloorHistory,
     OccupancyEstimator,
     OccupancyLoop,
+    ScenarioInputs,
     StepInputs,
     assemble_readings,
+    carry_forecast,
     empty_readings,
+    stale_co2,
 )
+from app.twin.floor_state import RoomSample, StepUpdate
 
 T0 = pd.Timestamp("2026-11-09T09:00:00+03:00")
 ROOMS = ("classroom-1", "office-1")
@@ -92,12 +97,35 @@ def test_assemble_readings_without_states_and_without_telemetry():
     assert empty.empty and list(empty.columns) == occ.READING_COLUMNS
 
 
-def test_assemble_readings_drops_minutes_missing_a_quantity():
+def test_assemble_readings_drops_minutes_before_the_first_value_of_a_quantity():
     tele = telemetry_rows(2)
     tele = tele[~((tele["quantity"] == "co2_ppm") & (tele["simulated_at"] == T0))]
     readings = assemble_readings(tele, actuator_rows(2), pd.DataFrame(columns=["room_id", "simulated_at", "state"]))
     assert readings["simulated_at"].eq(T0).sum() == 0
     assert len(readings) == 2
+
+
+def test_assemble_readings_carries_the_last_value_of_a_silent_sensor_forward():
+    """A Room whose CO2 Sensor stops reporting keeps a Headcount (UR-OC-01); the estimate is
+    marked low confidence instead of the Room going without one (stale_co2)."""
+    tele = telemetry_rows(10)
+    silent_from = T0 + pd.Timedelta(minutes=5)
+    tele = tele[~((tele["quantity"] == "co2_ppm") & (tele["simulated_at"] >= silent_from)
+                  & (tele["room_id"] == "office-1"))]
+    readings = assemble_readings(tele, actuator_rows(10), pd.DataFrame(columns=["room_id", "simulated_at", "state"]))
+    office = readings[readings["room_id"] == "office-1"]
+    assert len(office) == 10
+    assert office["co2_ppm"].iloc[-1] == 420.0 + 5 * 4             # the last value before the silence
+    assert stale_co2(tele, T0 + pd.Timedelta(minutes=9)) == {"office-1"}
+    assert stale_co2(tele, T0 + pd.Timedelta(minutes=6)) == set()   # 60 s old: still fresh (180 s)
+
+
+def test_carry_forecast_shifts_the_last_forecast_to_now():
+    made_at = T0.to_pydatetime()
+    forecast = list(range(1, 61))
+    carried = carry_forecast((made_at, forecast), (T0 + pd.Timedelta(minutes=3)).to_pydatetime(), 9)
+    assert carried[:3] == [4, 5, 6] and carried[-3:] == [60, 60, 60] and len(carried) == 60
+    assert carry_forecast(None, made_at, 7) == [7] * 60
 
 
 # --- fakes --------------------------------------------------------------------
@@ -113,6 +141,13 @@ class FakeRepository:
         self.windows = pd.DataFrame(columns=["room_id", "simulated_at", "state"])
         self.estimates: list[dict] = []
         self.loaded: list[int] = []
+        self.history_minutes, self.tz = 45, "Europe/Istanbul"
+        self.attendance_rate = 0.8
+        self.capacity = {"classroom-1": 40, "office-1": 3}
+
+    def scenario_inputs(self, scenario_id):
+        return ScenarioInputs(TIMETABLE, {"p1": "office-1"}, self.attendance_rate, self.capacity,
+                              {"classroom-1": 210.0, "office-1": 45.0})
 
     def active_runs(self):
         return [(self.run_id, self.scenario_id)] if self.state == "running" else []
@@ -133,15 +168,20 @@ class FakeRepository:
         tele = self.telemetry[(self.telemetry["simulated_at"] > start) & (self.telemetry["simulated_at"] <= end)]
         act = self.actuators[(self.actuators["simulated_at"] > start) & (self.actuators["simulated_at"] <= end)]
         return StepInputs(run_id, scenario_id, step, assemble_readings(tele, act, self.windows),
-                          TIMETABLE, CARDS, {"p1": "office-1"})
+                          TIMETABLE, CARDS, {"p1": "office-1"}, self.attendance_rate, self.capacity,
+                          {"classroom-1": 210.0}, stale_co2(tele, end))
 
     def write_estimates(self, run_id, step, rows):
         for r in rows:
             self.estimates.append({"run_id": run_id, "room_id": r["room_id"], "step": step,
                                    "made_at": pd.Timestamp(r["simulated_at"]), "headcount": r["headcount"],
                                    "state": r["occupancy_state"], "forecast_headcounts": r["forecast"],
-                                   "low_confidence": False})
+                                   "co2_headcount": r.get("co2_headcount"),
+                                   "low_confidence": bool(r.get("low_confidence"))})
         return len(rows)
+
+    def building_entries(self, run_id, at):
+        return int((CARDS["simulated_at"] <= at).sum())
 
     def latest_estimates(self, run_id):
         latest = {}
@@ -261,6 +301,78 @@ def test_estimate_pending_survives_a_failing_step(predictor, monkeypatch):
     assert estimator._next_step["run-a"] == 60                 # the step is not retried forever
 
 
+def _update(step, rooms=ROOMS, co2=None, card_reads=(), contiguous=True, stale=()):
+    at = (T0 + pd.Timedelta(minutes=step)).to_pydatetime()
+    samples = tuple(RoomSample(r, {} if r in stale else {"temperature_c": 21.0, "relative_humidity_pct": 40.0,
+                                                          "co2_ppm": co2 if co2 is not None else 420.0 + 5 * step,
+                                                          "pm25_ugm3": 8.0},
+                               True, False, False, False) for r in rooms)
+    return StepUpdate("run-a", "mock", step, at, samples, tuple(card_reads), contiguous=contiguous)
+
+
+def test_estimate_update_backfills_once_then_runs_from_memory(predictor):
+    """The lockstep hands the estimator the step's floor state (SDD Table 8): the tables are
+    read on first sight of the run, later steps cost no database read (UR-OC-01)."""
+    repo = FakeRepository(minutes=60)
+    estimator = OccupancyEstimator(repo, predictor, forecast_every=5)
+    rows = estimator.estimate_update(_update(59))
+    assert repo.loaded == [59] and {r["room_id"] for r in rows} == set(ROOMS)
+    rows = estimator.estimate_update(_update(60))
+    assert repo.loaded == [59]                                   # from memory
+    assert [e["step"] for e in repo.estimates[-2:]] == [60, 60]
+    history = estimator._history["run-a"]
+    assert history.last_step == 60
+    assert history.readings["simulated_at"].max() == T0 + pd.Timedelta(minutes=60)
+    assert history.readings["simulated_at"].min() > T0 + pd.Timedelta(minutes=15)   # 45 min kept
+
+
+def test_estimate_update_forecasts_every_n_steps_and_carries_in_between(predictor):
+    repo = FakeRepository(minutes=60)
+    estimator = OccupancyEstimator(repo, predictor, forecast_every=5)
+    estimator.estimate_update(_update(59))                      # first: a forecast is made
+    first = {e["room_id"]: e["forecast_headcounts"] for e in repo.estimates if e["step"] == 59}
+    estimator.estimate_update(_update(60))                      # 60 % 5 == 0: a new forecast
+    estimator.estimate_update(_update(61))                      # carried, shifted by one minute
+    made = {e["room_id"]: e["forecast_headcounts"] for e in repo.estimates if e["step"] == 60}
+    carried = {e["room_id"]: e["forecast_headcounts"] for e in repo.estimates if e["step"] == 61}
+    for room in ROOMS:
+        assert len(first[room]) == len(carried[room]) == 60
+        assert carried[room][:59] == made[room][1:]
+
+
+def test_estimate_update_after_a_gap_backfills_again(predictor):
+    repo = FakeRepository(minutes=60)
+    estimator = OccupancyEstimator(repo, predictor, backlog_steps=2)
+    estimator.estimate_update(_update(50))
+    estimator.estimate_update(_update(53))                      # 51-52 skipped: bridged by the grid
+    assert repo.loaded == [50]
+    estimator.estimate_update(_update(57))                      # 54-56: too far, the tables hold it
+    assert repo.loaded == [50, 57]
+    estimator.estimate_update(_update(58, contiguous=False))    # the lockstep says a step was missed
+    assert repo.loaded == [50, 57, 58]
+
+
+def test_estimate_update_marks_a_silent_co2_sensor_low_confidence(predictor):
+    repo = FakeRepository(minutes=60)
+    estimator = OccupancyEstimator(repo, predictor)
+    estimator.estimate_update(_update(55))
+    for step in range(56, 60):
+        rows = estimator.estimate_update(_update(step, stale=("office-1",)))
+    office = next(r for r in rows if r["room_id"] == "office-1")
+    assert office["low_confidence"] and office["headcount"] >= 0   # still estimated, from the last value
+    assert not next(r for r in rows if r["room_id"] == "classroom-1")["low_confidence"]
+
+
+def test_estimate_update_holds_a_co2_headcount_for_a_classroom_in_session(predictor):
+    repo = FakeRepository(minutes=120)
+    estimator = OccupancyEstimator(repo, predictor)
+    rows = estimator.estimate_update(_update(100))               # class 09:80..  -> in session at 10:40
+    classroom = next(r for r in rows if r["room_id"] == "classroom-1")
+    assert classroom["co2_headcount"] is not None and classroom["co2_headcount"] >= 0
+    assert next(r for r in rows if r["room_id"] == "office-1")["co2_headcount"] is None
+    assert repo.estimates[-2]["co2_headcount"] == classroom["co2_headcount"]
+
+
 def test_loop_runs_until_stopped(predictor):
     repo = FakeRepository(minutes=60)
     loop = OccupancyLoop(OccupancyEstimator(repo, predictor), poll_seconds=0.05)
@@ -286,6 +398,7 @@ def test_occupancy_endpoint(predictor):
         assert [r["room_id"] for r in body["rooms"]] == ["classroom-1", "office-1"]
         assert len(body["rooms"][0]["forecast_headcounts"]) == 60
         assert body["rooms"][0]["made_at"].startswith("2026-11-09T09:59:00")
+        assert body["building_entries_today"] == 4
 
         assert client.get("/api/occupancy", params={"run_id": "run-a"}).status_code == 200
         assert client.get("/api/occupancy", params={"run_id": "other"}).status_code == 404

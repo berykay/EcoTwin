@@ -134,7 +134,11 @@ def occupancy(request: Request, run_id: str | None = Query(default=None, max_len
         raise HTTPException(status_code=404, detail="No active run")
     if not rows:
         raise HTTPException(status_code=404, detail=f"No occupancy estimates for run {run!r}")
-    return {"run_id": run, "rooms": rows}
+    try:
+        entries = repository.building_entries(run, max(r["made_at"] for r in rows))
+    except Exception:
+        entries = None
+    return {"run_id": run, "rooms": rows, "building_entries_today": entries}
 
 
 @app.post("/api/session")

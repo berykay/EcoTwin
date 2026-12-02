@@ -13,9 +13,11 @@ Alert is cleared when its condition has ceased for 5 min (UR-AL-05).
   stored as a Sensor Alert (kind "sensor") of that Sensor
 - anomaly: Unoccupied Room, an Actuator reported On for 20 min (UR-PM-07), unless EcoTwin
   itself keeps it On (pre-conditioning, the Manual baseline schedule)
+- capacity: the CO2 mass-balance Headcount of a Classroom exceeds its capacity and was
+  clipped (use case V, 4B); stored as an anomaly Alert (kind "anomaly") of that Room
 - connection: EcoTwin is Degraded (SDD 2.3)
 
-The API tells the two Sensor Alerts apart by ``code`` (see ``code()``).
+The API tells the two Sensor Alerts and the two anomaly Alerts apart by ``code`` (see ``code()``).
 """
 
 from __future__ import annotations
@@ -29,13 +31,16 @@ from app.twin.control import fresh
 CLEAR_AFTER = timedelta(minutes=5)       # UR-AL-05
 HOLD = {"comfort": timedelta(minutes=15), "co2": timedelta(minutes=10), "pm25": timedelta(minutes=10),
         "window": timedelta(seconds=60), "sensor": timedelta(0), "connection": timedelta(0),
-        "stuck": timedelta(0), "anomaly": timedelta(minutes=20)}      # UR-PM-07
+        "stuck": timedelta(0), "anomaly": timedelta(minutes=20),      # UR-PM-07
+        "capacity": timedelta(0)}
 CO2_ALERT_PPM, PM25_ALERT_UGM3 = 1200.0, 35.0
 SENSOR_SILENT = timedelta(seconds=180)   # UR-DA-07
 STUCK_AFTER = timedelta(minutes=30)      # UR-PM-08
 STUCK_TEXT = "unchanged for 30 min"      # in the message of a stuck-sensor Alert; see code()
+CAPACITY_TEXT = "above the room capacity"   # in the message of a capacity anomaly; see code()
 SEVERITY = {"connection": "critical", "sensor": "warning"}
-STORED_KIND = {"stuck": "sensor"}        # both are a Sensor Alert in the URD and in the alerts table
+STORED_KIND = {"stuck": "sensor",        # both are a Sensor Alert in the URD and in the alerts table
+               "capacity": "anomaly"}    # an anomaly of the occupancy estimate (use case V, 4B)
 # The Room Quantities and the Sensor that measures each (SDD 5.3: <room>.th, <room>.aq).
 QUANTITY_SENSOR = {"temperature_c": "th", "relative_humidity_pct": "th", "co2_ppm": "aq", "pm25_ugm3": "aq"}
 ACTUATORS = ("ac", "vent", "purifier")
@@ -46,13 +51,16 @@ def code(kind: str, message: str | None) -> str:
     ``sensor_silent`` (UR-DA-07) or ``sensor_stuck`` (UR-PM-08)."""
     if kind == "sensor":
         return "sensor_stuck" if message and STUCK_TEXT in message else "sensor_silent"
+    if kind == "anomaly" and message and CAPACITY_TEXT in message:
+        return "occupancy_capacity"
     return kind
 
 
 def key_of(kind: str, room_id: str | None, sensor_id: str | None, actuator_id: str | None,
            message: str | None) -> tuple:
     """The key of a stored Alert, as Condition.key gives it (to restore open Alerts after a restart)."""
-    return ("stuck" if code(kind, message) == "sensor_stuck" else kind), room_id, sensor_id, actuator_id
+    internal = {"sensor_stuck": "stuck", "occupancy_capacity": "capacity"}
+    return internal.get(code(kind, message), kind), room_id, sensor_id, actuator_id
 
 
 @dataclass(frozen=True)
@@ -81,13 +89,17 @@ class AlertManager:
     def conditions(self, now: datetime, rooms: dict, actuators: dict, occupied: Callable[[str], bool],
                    limits: Callable[[str], Any], window_ac_for: Callable[[str], timedelta],
                    sensors: set[str], sensor_at: dict[str, datetime], run_start: datetime | None,
-                   degraded: bool, intended_on: Callable[[str], bool] = lambda actuator_id: False
-                   ) -> list[Condition]:
+                   degraded: bool, intended_on: Callable[[str], bool] = lambda actuator_id: False,
+                   capacity_exceeded: set[str] | None = None) -> list[Condition]:
         """Conditions that hold now; window_ac_for gives how long a window has been open with the AC On,
-        intended_on whether EcoTwin itself keeps an Actuator On (then it is no anomaly)."""
+        intended_on whether EcoTwin itself keeps an Actuator On (then it is no anomaly),
+        capacity_exceeded the Rooms whose CO2 mass-balance Headcount was clipped to the capacity."""
         out = []
         if degraded:
             out.append(Condition("connection", None, None, "No complete data from the floor: Commands paused"))
+        for room_id in sorted(capacity_exceeded or ()):
+            out.append(Condition("capacity", room_id, None,
+                                 f"CO2 mass-balance headcount {CAPACITY_TEXT} of {room_id}"))
         for room_id, room in sorted(rooms.items()):
             is_occupied = occupied(room_id)
             out += self._stuck(room_id, room, is_occupied, now)

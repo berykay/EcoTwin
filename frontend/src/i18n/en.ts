@@ -97,6 +97,7 @@ export const en: Record<keyof typeof tr, string> = {
   'occ.occupied': 'Occupied',
   'occ.unoccupied': 'Empty',
   'occ.unknown': 'No estimate',
+  'occ.co2Headcount': 'CO₂ balance: {n}',
   'occ.lowConfidence': 'low confidence',
 
   'status.live': 'Live',

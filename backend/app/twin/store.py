@@ -133,9 +133,10 @@ class TwinStore:
             settings = s.get(Settings, 1)
             limits = {r.room_id: RoomLimits(r.comfort_min_c, r.comfort_max_c, r.co2_limit_ppm, r.pm25_limit_ugm3)
                       for r in s.execute(select(RoomSettings)).scalars()}
-            timetable = [(r.room_id, r.starts_at, r.ends_at) for r in s.execute(
-                select(TimetableEntry).where(TimetableEntry.scenario_id == scenario_id)
-                .order_by(TimetableEntry.starts_at)).scalars()]
+            entries = list(s.execute(select(TimetableEntry).where(TimetableEntry.scenario_id == scenario_id)
+                                     .order_by(TimetableEntry.starts_at)).scalars())
+            timetable = [(r.room_id, r.starts_at, r.ends_at) for r in entries]
+            enrolments = {(r.room_id, r.starts_at): int(r.enrolment) for r in entries}
             weather_rows = (s.execute(select(Scenario.weather_profile).where(Scenario.id == scenario_id))
                             .scalar() or {}).get("rows", [])
             config = s.execute(select(Scenario.config).where(Scenario.id == scenario_id)).scalar() or {}
@@ -147,7 +148,14 @@ class TwinStore:
                 continue
         control = ControlSettings(settings.control_mode, settings.override_minutes, limits) if settings             else ControlSettings(rooms=limits)
         offices = {str(p): str(r) for p, r in (config.get("office_assignment") or {}).items()}
-        return ControlInputs(control, timetable, sorted(weather), offices=offices)
+        try:
+            rate = float(config.get("attendance_rate", ControlInputs.attendance_rate))
+        except (TypeError, ValueError):
+            rate = ControlInputs.attendance_rate
+        if not 0.0 < rate <= 1.0:
+            rate = ControlInputs.attendance_rate
+        return ControlInputs(control, timetable, sorted(weather), offices=offices, enrolments=enrolments,
+                             attendance_rate=rate)
 
     # -- settings (UR-CT-09, UR-CT-10, UR-RC-03)
 

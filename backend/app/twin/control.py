@@ -37,6 +37,7 @@ docs/contracts/control-interpretations.md, items 10-13):
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
@@ -66,6 +67,7 @@ LOW_HOLD = timedelta(minutes=10)                        # UR-CT-05, UR-CT-07
 MANUAL_HOURS = (8, 18)                                  # Manual baseline, SDD Table 5
 MANUAL_SETPOINT_C = 22.0
 NO_ESTIMATE_OFFICE_CO2_PPM = 700.0    # occupancy fallback before the first estimate (see occupied())
+FALLBACK_EMPTY_AFTER = timedelta(minutes=15)   # UR-OC-03: Unoccupied only after 15 min without people
 SILENT_HOLD = timedelta(minutes=120)  # a silent CO2 Sensor keeps the fallback Occupancy State this long
 MAX_SENDS = 5          # a Command still unconfirmed after this many steps is given up
 STEP = timedelta(seconds=60)
@@ -126,12 +128,18 @@ class ControlInputs:
     weather: list[tuple[datetime, float]] = field(default_factory=list)   # time, outdoor C (IF-07; not used by the rules)
     overrides: dict[str, Override] = field(default_factory=dict)
     offices: dict[str, str] = field(default_factory=dict)      # pseudonym -> office (IF-07 office_assignment)
+    enrolments: dict[tuple[str, datetime], int] = field(default_factory=dict)       # (room, start) -> Enrolment
+    attendance_rate: float = 0.8              # IF-07; Expected Headcount = round(Enrolment x rate)
 
     def in_class(self, room_id: str, now: datetime) -> bool:
         return any(r == room_id and start <= now < end for r, start, end in self.timetable)
 
     def class_soon(self, room_id: str, now: datetime) -> bool:
         return any(r == room_id and now <= start <= now + PRECONDITION for r, start, _ in self.timetable)
+
+    def expected_headcount(self, room_id: str, start: datetime) -> int:
+        """URD: the Enrolment of the class times the Attendance Rate, rounded to the nearest person."""
+        return int(math.floor(self.enrolments.get((room_id, start), 0) * self.attendance_rate + 0.5))
 
     def next_class(self, room_id: str, now: datetime, within: timedelta) -> datetime | None:
         starts = [start for r, start, _ in self.timetable if r == room_id and now <= start <= now + within]
@@ -157,6 +165,7 @@ class ControlManager:
         self._co2: dict[str, deque[tuple[datetime, float]]] = {}
         self._occupied_at: dict[str, datetime] = {}
         self._fallback: dict[str, tuple[bool, datetime]] = {}    # room -> CO2 fallback state, when last read
+        self._fallback_low_since: dict[str, datetime] = {}       # room -> CO2 below the threshold since
         self._latch: dict[str, tuple[datetime, datetime, str, str]] = {}   # room -> until, since, code, reason
 
     def restore(self, ac_changes: dict[str, tuple[str, datetime]]) -> None:
@@ -180,7 +189,9 @@ class ControlManager:
                  inputs: ControlInputs, now: datetime) -> bool:
         """The Occupancy State of the OccupancyEstimator. Before its first estimate (the
         first 30 min of a run, or without the model) a Classroom counts as Occupied
-        while a class is in session and any other Room while its CO2 is above 700 ppm.
+        while a class is in session and any other Room while its CO2 is above 700 ppm;
+        an Occupied Room becomes Unoccupied only after 15 min below that (UR-OC-03), as
+        the estimator does after 15 min at a Headcount of 0.
         While that CO2 Sensor is silent (a dropout, UR-DA-07) the Room keeps the state of
         its last reading for up to 2 h: no data is not taken as an empty Room."""
         if room_id in occupancy:
@@ -189,7 +200,14 @@ class ControlManager:
             return inputs.in_class(room_id, now)
         co2 = fresh(room, "co2_ppm", now)
         if co2 is not None:
-            state = co2 > NO_ESTIMATE_OFFICE_CO2_PPM
+            if co2 > NO_ESTIMATE_OFFICE_CO2_PPM:
+                self._fallback_low_since.pop(room_id, None)
+                state = True
+            else:
+                low_since = self._fallback_low_since.setdefault(room_id, now)
+                last = self._fallback.get(room_id)
+                was_occupied = last is not None and last[0]
+                state = was_occupied and now - low_since < FALLBACK_EMPTY_AFTER
             self._fallback[room_id] = (state, now)
             return state
         last = self._fallback.get(room_id)

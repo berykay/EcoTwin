@@ -96,6 +96,7 @@ export const tr = {
   'occ.occupied': 'Dolu',
   'occ.unoccupied': 'Boş',
   'occ.unknown': 'Tahmin yok',
+  'occ.co2Headcount': 'CO₂ dengesi: {n}',
   'occ.lowConfidence': 'güven düşük',
 
   'status.live': 'Canlı',

@@ -33,6 +33,8 @@ export type FloorRoomReading = {
   headcount: number | null
   occupancy_state: 'occupied' | 'unoccupied' | null
   occupancy_low_confidence: boolean | null
+  /** CO₂ mass-balance headcount of a classroom in session (UR-OC-07); null otherwise. */
+  co2_headcount: number | null
   occupancy_at: string | null
   /** No reading for more than 60 simulated seconds, or the floor feed is not live. */
   stale: boolean
