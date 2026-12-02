@@ -23,7 +23,7 @@ Son ölçüm (23 Kasım 2026; mock-w46 senaryosu, sensör gürültüsü ve 519 s
 Üç modda da klima 22 °C'de çalışır (manuel takvimle aynı ayar), bu yüzden tasarruf yalnız cihazların ne zaman çalıştığından gelir. Kural tabanlı ve öngörülü mod URD ölçütlerinin hepsini karşılar (en az %10 tasarruf, her odada en az %80 konfor, CO₂ ve PM2.5 dolu dakikaların en az %90'ında sınırın altında); manuel mod tanım gereği tasarruf etmez. Öngörülü mod kural tabanlıdan %10 fazla enerji harcar: hocayı ısınmış odada karşılar, kural tabanlı ise odanın dolduğunu fark edince açar ve oda ısınana kadar ilk 20–30 dakika soğuk kalır. Bir hafta 600× hızda yaklaşık 18 dakika sürer (UR-PF-05: en çok 20 dk). Takılı sensör alarmı yalnız dolu odadaki takılmada açıldı.
 
 Bilinen açıklar:
-- Doluluk tahmini dersliklerde UR-OC-02'nin %80'ini tutmuyor (2 Aralık, mock-w46: Derslik 1 %66, Derslik 2 %77 dakikada ±2 kişi; ofisler %100). UR-OC-08 geçiyor (13/15 ders). Ayrıntı: docs/VERIFICATION.md.
+- Doluluk tahmini dersliklerde UR-OC-02'nin %80'ini tutmuyor (2 Aralık, mock-w46: Derslik 1 %76, Derslik 2 %74 dakikada ±2 kişi; ofisler %100). UR-OC-08 geçiyor (13/15 ders). Ayrıntı: docs/VERIFICATION.md.
 - 30 dakikalık sıcaklık ve CO₂ tahmini (UR-PM-04…06, Could) yok. "Ya-olursa" tahmini yalnız Derslik 1 içindir.
 - Simülatörde URD'deki arıza türlerinden yalnız sensör arızaları var (anlık saçma değer, kopma, takılı sensör); klima arızası, mesaj kaybı, filtre tıkanması gibi türler ve klima sağlığı ölçümleri (UR-SM-23) yok.
 

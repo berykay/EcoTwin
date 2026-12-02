@@ -8,21 +8,21 @@ Depo kökünden:
 
 ```bash
 pip install -r ml/requirements.txt -r simulator/requirements.txt -r data/generation/requirements.txt
-bash ml/make_dataset.sh 12                       # 12 etiketli hafta -> data/generated/measured/
+bash ml/make_dataset.sh 24                       # 24 etiketli hafta -> data/generated/measured/
 python -m ml.training.train                      # model + URD raporu -> ml/artifacts/ (tam eğitim, CPU'da 15-30 dk)
 python -m ml.training.train --fast               # hızlı eğitim: 300 ağaç, satırların yarısı (birkaç dk)
 python -m ml.training.train --device cuda        # NVIDIA GPU ile (xgboost CUDA desteğiyle kurulmuş olmalı)
 python -m unittest discover -s ml/tests -t .
 ```
 
-`make_dataset.sh` her hafta için farklı seed ile senaryo üretir, Baseline Run'ı çalıştırır ve sensör gürültüsü ekler (`data/generation/`). Hepsi Git dışındadır. Üretilen derslerde katılım %50–100 arasında değişir (2 Aralık'a kadar %68–90'dı): dar aralıkla eğitilen model Expected Headcount'a yapışıyor, mock-w46'daki tam dolu ve yarı boş dersleri 5 kişi şaşırıyordu (docs/VERIFICATION.md, 2 Aralık).
+`make_dataset.sh` her hafta için farklı seed ile senaryo üretir, koşuyu çalıştırır ve sensör gürültüsü ekler (`data/generation/`). Tek seed'ler Baseline Run'dır (cihazlar mesai takvimiyle), çift seed'ler EcoTwin'in kural tabanlı modunun simülatör içinde tekrarıdır (`simulator/tools/run_rules.py`: havalandırma 900/700 ppm, klima doluluğa göre, 10 dk kuralı); canlıda CO₂ ve sıcaklık böyle davranır. Hepsi Git dışındadır; mock-w46 eğitimde yoktur, canlı ölçüm haftasıdır. Üretilen derslerde katılım %50–100 arasında değişir (2 Aralık'a kadar %68–90'dı): dar aralıkla eğitilen model Expected Headcount'a yapışıyor, mock-w46'daki tam dolu ve yarı boş dersleri 5 kişi şaşırıyordu (docs/VERIFICATION.md, 2 Aralık).
 
 ## Dosyalar
 
 | Dosya | Ne |
 | --- | --- |
 | `preprocessing/features.py` | Özellikler: gürültülü sensörler, CO₂ değişim hızı, cihaz/pencere durumu, ders programı, kart okumaları |
-| `training/train.py` | Haftalara göre ayırır (1–8 eğitim, 9–10 doğrulama, 11–12 test), eğitir, raporu yazar |
+| `training/train.py` | Haftalara göre ayırır (1–20 eğitim, 21–22 doğrulama, 23–24 test), xgboost'un kendi API'siyle eğitir, raporu yazar |
 | `evaluation/urd.py` | URD skorları (UR-OC-02, UR-OC-08, UR-OC-09); her tahminciye uygulanabilir |
 | `mass_balance.py` | CO₂ kütle dengesi: ders sırasındaki dersliğin kişi sayısı, N = [V·dC/dt + Q·(C − C_dış)] / G (UR-OC-07) |
 | `predictor.py` | Canlı kullanım: backend yalnız bunu çağırır |

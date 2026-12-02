@@ -1,6 +1,6 @@
 """Train the occupancy model (nowcast + 60 min forecast) and write its URD report.
 
-    bash ml/make_dataset.sh 12            # labelled weeks -> data/generated/measured/
+    bash ml/make_dataset.sh 24            # labelled weeks -> data/generated/measured/
     python -m ml.training.train           # from the repo root (full: 1500 trees, ~15-30 min on CPU)
     python -m ml.training.train --fast    # 300 trees, half the rows: a few minutes on CPU
     python -m ml.training.train --device cuda   # NVIDIA GPU (CUDA build of xgboost)
@@ -76,7 +76,7 @@ def dataset(weeks, horizons, sample):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--weeks", type=int, default=12, help="weeks ml-s1..N; last 2 test, 2 before validation")
+    parser.add_argument("--weeks", type=int, default=24, help="weeks ml-s1..N; last 2 test, 2 before validation")
     parser.add_argument("--fast", action="store_true",
                         help="quick model: fewer, shallower trees on half the rows (slightly less accurate)")
     parser.add_argument("--device", default="cpu", help="xgboost device: cpu or cuda (NVIDIA GPU)")
