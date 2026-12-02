@@ -80,10 +80,16 @@ class MassBalanceTests(unittest.TestCase):
     def test_window_open_capacity_and_missing_samples(self):
         from ml.mass_balance import co2_headcount
         c = [420 + 40 * i for i in range(15)]
-        out = co2_headcount(c, vent_on=True, window_open=True, capacity=10)
-        self.assertTrue(out.low_confidence)                     # use case V, 3B
+        out = co2_headcount(c, vent_on=True, window_open=False, capacity=10)
         self.assertTrue(out.capacity_exceeded and out.headcount == 10)   # 4B: clipped and reported
+        full = co2_headcount(c, vent_on=True, window_open=False, capacity=int(out.raw / 1.1))
+        self.assertTrue(full.headcount == int(out.raw / 1.1) and not full.capacity_exceeded)   # within the method's error
+        out = co2_headcount(c, vent_on=True, window_open=True, capacity=10)
+        self.assertTrue(out.low_confidence and out.headcount == 10)      # 3B: flow unknown ...
+        self.assertFalse(out.capacity_exceeded)                          # ... so no anomaly on it
         self.assertIsNone(co2_headcount(c[:14], False, False, 40))       # too short
+        mixed = co2_headcount(c, [False] * 10 + [True] * 5, False, capacity=10)
+        self.assertTrue(mixed.low_confidence and not mixed.capacity_exceeded)   # Q changed inside the window
         self.assertIsNone(co2_headcount(c[:-1] + [float("nan")], False, False, 40))   # a rejected sample
 
 

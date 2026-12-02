@@ -128,8 +128,9 @@ class OccupancyPredictor:
                 fc = future[future["room_id"] == room_id].sort_values("horizon")["headcount"].to_numpy(copy=True)
                 row["forecast"] = apply_expected_headcount(fc, t, room_id, timetable, attendance_rate, capacity).tolist()
             if room_kind(room_id) == "classroom" and room_id not in stale and in_session(timetable, room_id, t):
-                co2 = base.loc[base["room_id"] == room_id].sort_values("simulated_at")["co2_ppm"].to_list()
-                mb = co2_headcount(co2, bool(hist["vent_on"].iloc[-1]), window_open, cap,
+                room_hist = base.loc[base["room_id"] == room_id].sort_values("simulated_at")
+                mb = co2_headcount(room_hist["co2_ppm"].to_list(), room_hist["vent_on"].astype(bool).to_list(),
+                                   window_open, cap,
                                    **({"volume_m3": volumes[room_id]} if volumes and room_id in volumes else {}))
                 if mb is not None:
                     row["co2_headcount"] = mb.headcount

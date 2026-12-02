@@ -13,8 +13,8 @@ Alert is cleared when its condition has ceased for 5 min (UR-AL-05).
   stored as a Sensor Alert (kind "sensor") of that Sensor
 - anomaly: Unoccupied Room, an Actuator reported On for 20 min (UR-PM-07), unless EcoTwin
   itself keeps it On (pre-conditioning, the Manual baseline schedule)
-- capacity: the CO2 mass-balance Headcount of a Classroom exceeds its capacity and was
-  clipped (use case V, 4B); stored as an anomaly Alert (kind "anomaly") of that Room
+- capacity: the CO2 mass-balance Headcount of a Classroom exceeds its capacity for 5 min and
+  was clipped (use case V, 4B); stored as an anomaly Alert (kind "anomaly") of that Room
 - connection: EcoTwin is Degraded (SDD 2.3)
 
 The API tells the two Sensor Alerts and the two anomaly Alerts apart by ``code`` (see ``code()``).
@@ -32,7 +32,7 @@ CLEAR_AFTER = timedelta(minutes=5)       # UR-AL-05
 HOLD = {"comfort": timedelta(minutes=15), "co2": timedelta(minutes=10), "pm25": timedelta(minutes=10),
         "window": timedelta(seconds=60), "sensor": timedelta(0), "connection": timedelta(0),
         "stuck": timedelta(0), "anomaly": timedelta(minutes=20),      # UR-PM-07
-        "capacity": timedelta(0)}
+        "capacity": timedelta(minutes=5)}    # a one-minute overshoot of a noisy slope is no anomaly
 CO2_ALERT_PPM, PM25_ALERT_UGM3 = 1200.0, 35.0
 SENSOR_SILENT = timedelta(seconds=180)   # UR-DA-07
 STUCK_AFTER = timedelta(minutes=30)      # UR-PM-08
