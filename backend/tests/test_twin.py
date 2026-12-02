@@ -102,6 +102,16 @@ class FakeStore:
     def ensure_scenario(self, scenario_id, data_dir):
         return load(scenario_id, data_dir)
 
+    # ReportingEvaluation (run_metrics)
+    def daily_energy(self, run_id, day_start, day_end):
+        return {"classroom-1": 1.5}
+
+    def weekly_compliance(self, run_id, week_start, week_end, limits):
+        return {"classroom-1": (600, 0.95, 0.9)}
+
+    def write_metrics(self, rows):
+        self.metrics = getattr(self, "metrics", []) + list(rows)
+
     def create_run(self, run_id, request_id, files, run_type, speed_up):
         self.runs[run_id] = (files.scenario_id, "requested")
 

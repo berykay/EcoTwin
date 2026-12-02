@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse
 
 from app import auth
@@ -34,6 +35,7 @@ from app.services.demo import BrokerUnavailable, DemoService
 from app.services.occupancy import OccupancyRepository, load_predictor, start_occupancy_loop
 from app.twin import compare as evaluation
 from app.twin.bus import MqttBus
+from app.twin.reporting import ReportingEvaluation
 from app.twin.scenario import ScenarioNotFound
 from app.twin.service import OverrideRejected, ProcessOccupancyRunner, RunConflict, Timeouts, TwinService
 from app.twin.store import TwinStore, UnknownRoom
@@ -252,6 +254,54 @@ def compare_runs(request: Request, twin: str = Query(max_length=128), baseline: 
         raise HTTPException(status_code=404, detail=f"No Evaluation Log for {exc}") from exc
     except evaluation.LogInvalid as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/runs/{run_id}/metrics")
+def run_metrics(request: Request, run_id: str = PathParam(max_length=128)):
+    """The figures ReportingEvaluation kept for a run (run_metrics, UR-PM-01..03): daily energy per
+    Room and weekly Comfort and Air Quality Compliance, with their source: ``twin`` (computed during
+    the run from EcoTwin's own data) or ``evaluation_log`` (from the Simulator's log, IF-12)."""
+    store = _store(request)
+    try:
+        run = store.run(run_id)
+        rows = store.metrics(run_id) if run else []
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+    return {"run_id": run_id, "run_type": run["run_type"], "state": run["state"], "items": rows}
+
+
+@app.post("/api/runs/{run_id}/evaluation-log", status_code=201)
+def import_evaluation_log(request: Request, run_id: str = PathParam(max_length=128), _user: User = Operator):
+    """IF-12: import the Evaluation Log of a finished run from data/generated/evaluation-logs/ and
+    write its daily energy and weekly compliance (over the Ground-Truth Occupied Minutes, SDD 3.1)
+    to run_metrics as source ``evaluation_log``. The log stays on disk; the Simulator writes it
+    there (docs/contracts/dashboard-api.md)."""
+    store = _store(request)
+    try:
+        run = store.run(run_id)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run {run_id!r}")
+    if run["state"] != "finished":
+        raise HTTPException(status_code=409, detail=f"Run {run_id!r} is {run['state']}, not finished")
+    try:
+        evaluation_log = evaluation.read_log(evaluation.log_path(Path(SCENARIO_DATA_DIR), run_id))
+    except evaluation.LogMissing as exc:
+        raise HTTPException(status_code=404, detail=f"No Evaluation Log for {exc}") from exc
+    except evaluation.LogInvalid as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if evaluation_log.run_id != run_id or evaluation_log.run_type != run["run_type"]:
+        raise HTTPException(status_code=422, detail="The log does not belong to this run")
+    rows = ReportingEvaluation.from_evaluation_log(evaluation_log, store.run_limits(run_id))
+    try:
+        store.write_metrics(rows)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {"run_id": run_id, "rows": len(rows), "days": sum(r["period_kind"] == "day" for r in rows),
+            "weeks": sum(r["period_kind"] == "week" for r in rows)}
 
 
 @app.get("/api/runs")

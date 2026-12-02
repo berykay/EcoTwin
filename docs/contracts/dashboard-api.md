@@ -198,7 +198,23 @@ GET  /api/runs/compare?twin=<run_id>&baseline=<run_id>
                    "pm25_compliance_pct": { "twin": 97.0, "baseline": 96.3 } } ] }
 ```
 
-- Kaynak simülatörün Evaluation Log'larıdır (gerçek değerler ve gerçek kişi sayısı; simulator-v1 sözleşmesi Bölüm 8). Backend onları `SCENARIO_DATA_DIR/generated/evaluation-logs/{run_id}.csv` altından okur (Docker'da `data/` salt okunur bağlı); bu yüzden `POST /api/runs/{run_id}/evaluation-log` gerekmedi ve yazılmadı.
+- Kaynak simülatörün Evaluation Log'larıdır (gerçek değerler ve gerçek kişi sayısı; simulator-v1 sözleşmesi Bölüm 8). Backend onları `SCENARIO_DATA_DIR/generated/evaluation-logs/{run_id}.csv` altından okur (Docker'da `data/` salt okunur bağlı). `POST /api/runs/{run_id}/evaluation-log` (Operatör) aynı dosyayı IF-12 olarak içe aktarır ve günlük enerji ile haftalık uyumu `run_metrics`'e `source: "evaluation_log"` olarak yazar; dosya yüklemez, diskte olanı okur.
+
+### Koşu ölçütleri (UR-PM-01..03)
+
+```
+GET  /api/runs/{run_id}/metrics
+200 { "run_id": "...", "run_type": "twin", "state": "finished",
+      "items": [ { "room_id": "classroom-1", "period_kind": "day", "period_start": "2026-11-09T00:00:00+03:00",
+                   "source": "twin", "energy_kwh": 12.4, "occupied_minutes": null,
+                   "comfort_compliance": null, "air_quality_compliance": null },
+                 { "room_id": "classroom-1", "period_kind": "week", "period_start": "2026-11-09T00:00:00+03:00",
+                   "source": "twin", "energy_kwh": null, "occupied_minutes": 1840,
+                   "comfort_compliance": 0.861, "air_quality_compliance": 0.93 } ] }
+```
+
+- ReportingEvaluation (SDD Tablo 6) ikiz koşusu sırasında her simüle günün 24:00'ünde odanın o günkü enerjisini, her haftanın sonunda ve koşu bittiğinde haftanın konfor ve hava kalitesi uyumunu yazar (`source: "twin"`). Dolu dakika EcoTwin'in kendi doluluk durumudur (URD sözlüğü); sıcaklık, CO₂ ve PM2.5 o adımın geçerli ölçümleridir.
+- `source: "evaluation_log"` satırları yukarıdaki içe aktarmadan gelir: aynı ölçütler, gerçek kişi sayısına göre dolu dakikalar üzerinden (SDD 3.1). Baseline koşusunun ölçütleri yalnız bu yoldan oluşur (EcoTwin o koşuda bağlı değildir).
 - İki koşu da `finished` olmalı (değilse `409`), biri `twin` biri `baseline` ve aynı senaryodan olmalı (değilse `422`). Bilinmeyen koşu ya da bulunamayan log `404`.
 - Karşılaştırma iki logun **ortak adımları** üzerinden yapılır (`steps_compared`, `simulated_from`–`simulated_to`); yarıda durdurulmuş bir ikiz koşusu referansın aynı kısmıyla karşılaştırılır. İkizin görmediği adımlar (ileri sarmayla atlananlar; EcoTwin'in o koşu için cihaz raporu almadığı adımlar) iki koşudan da çıkarılır ve sayısı `steps_skipped`'tir.
 - Enerji bütün odaların bütün cihazlarıdır; `saving_pct = 100 × (1 − ikiz / referans)`, referans 0 ise `null`. Dolu dakika gerçek kişi sayısı 0'dan büyük olan adımdır (senaryodan gelir, iki koşuda aynıdır). Konfor uyumu: dolu dakikalarda gerçek sıcaklık odanın konfor bandında (UR-PF-02). Hava kalitesi uyumu: CO₂ ve PM2.5 ikisi birden sınırın altında; ayrıca ayrı ayrı `co2_compliance_pct` (UR-PF-03) ve `pm25_compliance_pct` (UR-PF-04). Sınırlar ikiz koşusunun başladığı andaki ayarlardır (`runs.settings_snapshot`). Dolu dakikası olmayan odada oranlar `null`'dır.

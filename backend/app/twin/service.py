@@ -41,6 +41,7 @@ from app.twin.control import (FRESH_FOR, SETPOINT_RANGE_C, STEP, CommandDispatch
 from app.twin.floor_state import EstimateResult, StepUpdate
 from app.twin.ingest import DataAcquisition, StepBuffer
 from app.twin.messages import MessageError
+from app.twin.reporting import ReportingEvaluation
 from app.twin.store import TwinStore
 
 log = logging.getLogger(__name__)
@@ -308,6 +309,7 @@ class TwinService:
         self.control = ControlManager()
         self.dispatcher = CommandDispatcher()
         self.alerts = AlertManager()
+        self.reporting = ReportingEvaluation(store)   # daily energy, weekly compliance (UR-PM-01..03)
         self.overrides: dict[str, Override] = {}  # actuator_id -> Override; set by the override API
         self.override_ids: dict[str, int] = {}     # actuator_id -> overrides.id of that Override
         self._override_lock = threading.Lock()     # the API thread writes, the worker reads
@@ -581,6 +583,7 @@ class TwinService:
             self.overrides.clear()
             self.override_ids.clear()
         self._load_inputs(self.active)
+        self.reporting.reset(run_id, self.active.inputs.settings.rooms)
         self._restore(self.active)
         self.degraded = False
         self.paused = self._stored_paused(run_id)
@@ -620,6 +623,7 @@ class TwinService:
         try:
             run.inputs = self.store.control_inputs(run.scenario_id)
             run.settings_version += 1
+            self.reporting.limits(run.inputs.settings.rooms)
         except Exception:
             log.exception("twin: could not read settings and Timetable; using defaults")
 
@@ -672,6 +676,8 @@ class TwinService:
                 self.paused = False
                 self.active.last_ack_wall = time.monotonic()
         if self.active and status.run_id == self.active.run_id and state in ("finished", "failed", "rejected"):
+            if state == "finished":
+                self.reporting.run_ended(status.run_id)     # the last day and week get their figures
             self._deactivate(state)
 
     def _close_step(self, run: ActiveRun, buffer: StepBuffer, complete: bool) -> None:
@@ -717,6 +723,7 @@ class TwinService:
         run.last_ack_wall = time.monotonic()
         run.last_clock_at = buffer.clock_at or run.last_clock_at
         self._alerts(run, buffer.clock_at)
+        self.reporting.step_closed(run.run_id, buffer.clock_at)   # after the ack: a day's end never delays a step
         self.step_ms.append((run.last_ack_wall - started) * 1000)
         self.receive_ms.append((run.last_ack_wall - buffer.first_wall) * 1000)
         if step % 500 == 0:
