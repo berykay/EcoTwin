@@ -97,17 +97,25 @@ def main():
     print(f"train {len(train):,} rows ({train_w[0]}..{train_w[-1]}), validation {len(val):,} rows, "
           f"{params['n_estimators']} trees max, device {args.device}")
 
-    model = xgb.XGBRegressor(**params)
-    model.fit(train[FEATURES], train["headcount_true"],
-              eval_set=[(val[FEATURES], val["headcount_true"])], verbose=200)
+    # The native API, not XGBRegressor: the scikit-learn wrapper would pull in scikit-learn for
+    # nothing else (SDD Table 13 lists numpy, pandas and XGBoost only).
+    booster_params = {k: v for k, v in params.items()
+                      if k not in ("n_estimators", "early_stopping_rounds", "n_jobs")}
+    booster_params["nthread"] = params.get("n_jobs", -1)
+    dtrain = xgb.DMatrix(train[FEATURES], label=train["headcount_true"], feature_names=FEATURES)
+    dval = xgb.DMatrix(val[FEATURES], label=val["headcount_true"], feature_names=FEATURES)
+    model = xgb.train(booster_params, dtrain, num_boost_round=params["n_estimators"],
+                      evals=[(dval, "validation")], early_stopping_rounds=params["early_stopping_rounds"],
+                      verbose_eval=200)
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    model.get_booster().save_model(ARTIFACT_DIR / "occupancy-xgb.json")
+    model.save_model(ARTIFACT_DIR / "occupancy-xgb.json")
 
     # Test: every minute for the nowcast, a few horizons for the forecast.
     now, fc, timetable = [], [], None
     for w in test_w:
         rows, timetable = week_rows(DATA_DIR / w, [0] + TEST_HORIZONS, 1.0, seed=0)
-        rows["headcount_pred"] = postprocess(model.predict(rows[FEATURES]), rows["room_id"])
+        rows["headcount_pred"] = postprocess(model.predict(xgb.DMatrix(rows[FEATURES], feature_names=FEATURES)),
+                                             rows["room_id"])
         now.append(rows[rows["horizon"] == 0])
         fc.append(rows[rows["horizon"] > 0])
     now, fc = pd.concat(now), pd.concat(fc)

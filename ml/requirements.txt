@@ -1,5 +1,7 @@
-numpy>=1.26
-pandas>=2.2
-xgboost>=2.1
-PyYAML>=6.0
-scikit-learn>=1.4          # XGBRegressor in training/train.py
+# Pinned (SDD Table 13: numpy, pandas, XGBoost). The newest versions with wheels for the
+# backend image's Python 3.11; the model in ml/artifacts/ (trained with xgboost 3.4.1) loads
+# and predicts the same with them (verified 2 Dec 2026, ml/tests).
+numpy==2.4.6
+pandas==3.0.5
+xgboost==3.2.0
+PyYAML==6.0.3

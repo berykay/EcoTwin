@@ -77,7 +77,7 @@ Eğitilmiş doluluk modeli (`ml/artifacts/occupancy-xgb.json`) depoyla gelir; ba
 | Veritabanı | PostgreSQL 17 |
 | Mesajlaşma | MQTT 3.1.1 (Eclipse Mosquitto), paho-mqtt |
 | Simülatör | Python (3.10 uyumlu), PyYAML |
-| Doluluk tahmini | XGBoost, pandas |
+| Doluluk tahmini | XGBoost 3.2, pandas 3.0, numpy 2.4 (`ml/requirements.txt`, sabit sürümler) |
 | Çalıştırma | Docker Compose; tamamı yerel ve ücretsiz |
 
 ## Akış
