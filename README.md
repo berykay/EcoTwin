@@ -4,6 +4,30 @@ TOBB ETÜ Bilgisayar Mühendisliği katının dijital ikizi (Digital Twin System
 
 Kat: bölüm başkanı odası, 6 öğretim üyesi ofisi, 2 derslik. Her odada klima (ısıtma ve soğutma yalnız klimayla) ve hava temizleyici, dersliklerde ayrıca havalandırma ünitesi; her odada sıcaklık/nem ve CO₂/PM2.5 sensörü, pencere kontağı; bina girişinde kart okuyucu.
 
+## Hızlı başlangıç
+
+Gerekenler: Docker Desktop (Windows, macOS) ya da Docker Engine ve Compose v2 (Linux), 8 GB RAM. Python, Node.js, veritabanı ve MQTT broker kapsayıcıların içinde gelir; ayrıca kurulmaz. Ücretli servis ya da internet hesabı gerekmez.
+
+1. Depoyu indirin (GitHub'da **Code → Download ZIP** de olur):
+
+   ```sh
+   git clone https://github.com/berykay/EcoTwin.git
+   cd EcoTwin
+   ```
+
+2. Docker Desktop'ı açın ve proje klasöründe sistemi başlatın. Windows'ta `start.cmd` dosyasına çift tıklamak yeterlidir (arayüzü tarayıcıda da açar); diğer sistemlerde:
+
+   ```sh
+   docker compose up --build -d --wait
+   ```
+
+   İlk açılışta imajlar indirilip kurulduğu için birkaç dakika sürer; komut bütün servisler hazır olunca döner.
+3. Tarayıcıda http://localhost:5173 adresini açın. Sağ üstten **Operatör** olarak giriş yapın (şifre `123`).
+4. **Demo / Değerlendirme** sayfasında senaryo olarak `mock-w46`'yı seçin. Önce **Referans koşusu**nu başlatın (birkaç saniyede biter), sonra **İkiz koşusu**nu 600× hızla başlatın (bir simüle hafta yaklaşık 18–20 dakika). Koşu sürerken **Canlı kat**, oda, **Geçmiş**, **Enerji** ve **Alarmlar** sayfaları dolar; koşu bitince **Raporlar** sayfası iki koşuyu karşılaştırır. Kontrol modu (Manuel, Kural tabanlı, Öngörülü) **Ayarlar** sayfasından seçilir. Ayrıntılı akış: [docs/DEMO.md](docs/DEMO.md).
+5. Durdurmak için `docker compose down` (veriler kalır); veritabanını da silmek için `docker compose down -v`.
+
+Sorun çıkarsa: `docker compose ps` servislerin durumunu, `docker compose logs backend` (ya da `simulator`, `frontend`, `database`) günlüklerini gösterir. 5173, 8000, 5433 ve 1883 portlarını başka bir program kullanmamalıdır. Servislerin ayrıntısı aşağıda, [Çalıştırma](#çalıştırma) bölümündedir.
+
 ## Durum
 
 - **Simülatör:** 9 odanın fiziği (iki düğümlü ısıl model, CO₂, PM2.5, nem, klima gücü), senaryodan oynatılan insanlar, pencereler ve kart okumaları, gerçek sensörlerin doğruluk ve çözünürlüğüyle ölçümler (kalibrasyon sapması ve odaya özgü zamanda bağıntılı gürültü), sensör arızaları (`faults.yaml`: anlık saçma değer, sensör kopması ve takılı sensör), cevap anahtarı olarak Evaluation Log. İkiz koşusu EcoTwin'le adım adım (lockstep), baseline koşusu sabit mesai takvimiyle çalışır; duraklatma ve ileri sarma vardır.
@@ -51,9 +75,9 @@ docker compose up --build -d --wait
 
 Koşu başlatmak için arayüzde **Demo / Değerlendirme** sayfasına Operatör olarak girin ve senaryo (`mock-w46`), koşu türü (ikiz ya da baseline) ve hızı seçin; ya da `POST /api/runs`. Kontrol modu **Ayarlar** sayfasından seçilir. Demo şifreleri: Operatör `123`, ofisler `oda 1` … `oda 6`, bölüm başkanı `başkan`, derslikler `derslik 1`, `derslik 2`; izleyici şifresiz.
 
-Eğitilmiş doluluk modeli (`ml/artifacts/occupancy-xgb.json`) depoyla gelir; backend onsuz başlamaz. Modeli yeniden üretmek için `ml/README.md`: `bash ml/make_dataset.sh 12` ve `python -m ml.training.train`. `OCCUPANCY_ENABLED=0` ile backend tahminsiz başlar ve yedek kuralla çalışır (derslik ders saatinde, diğer odalar CO₂ 700 ppm'in üstünde dolu sayılır).
+Eğitilmiş doluluk modeli (`ml/artifacts/occupancy-xgb.json`) depoyla gelir; backend onsuz başlamaz. Modeli yeniden üretmek için `ml/README.md`: `bash ml/make_dataset.sh 24` ve `python -m ml.training.train`. `OCCUPANCY_ENABLED=0` ile backend tahminsiz başlar ve yedek kuralla çalışır (derslik ders saatinde, diğer odalar CO₂ 700 ppm'in üstünde dolu sayılır).
 
-`docker compose down` veriyi silmez, `down -v` veritabanını siler. Ayrıntı: [docs/SETUP.md](docs/SETUP.md), [docs/DEMO.md](docs/DEMO.md).
+`docker compose down` veriyi silmez, `down -v` veritabanını siler. Adım adım demo: [docs/DEMO.md](docs/DEMO.md); ilk iskeletin kapsamı ve kararları: [docs/SETUP.md](docs/SETUP.md).
 
 > Yalnız yerel kullanım içindir: portlar `127.0.0.1`'e açık, MQTT anonim, DB parolası örnek. İnternete açmayın; `.env` dosyasını Git'e eklemeyin.
 
