@@ -1,0 +1,157 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{parskip}
+
+% ---- Fill these in ----
+\newcommand{\studentname}{Name Surname}
+\newcommand{\studentid}{Student ID}
+% -----------------------
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Individual Project Reflection Report}\\[6pt]
+  Digital Twin Systems --- EcoTwin\\[2pt]
+  \studentname\ (\studentid)\\[2pt]
+  16 December 2026
+\end{center}
+
+\section{Individual Technical Contributions}
+
+My work in EcoTwin covered two areas: deciding with the team what the project
+would model, and generating the data that the digital twin works on. Since there
+is no real building, the simulator stands in for the physical floor. Everything
+the twin sees comes from the physics, the sensor model and the scenario files I
+designed.
+
+\textbf{Scope and modelling decisions.} I took part in setting the scope of the
+project: a floor of the Computer Engineering department with the head of
+department's office, six faculty offices and two classrooms. Each room has an
+air conditioner and an air purifier, and the classrooms also have a ventilation
+unit. Each room has a temperature/humidity sensor, a CO$_2$/PM2.5 sensor and a
+window contact. We decided which quantities to model (air temperature, relative
+humidity, CO$_2$, PM2.5 and the energy of every device) and, just as important,
+what to leave out: solar gains, dehumidification by the air conditioner,
+exchange between rooms, gradients inside a room and the internal dynamics of
+the devices. The goal was a model that is plausible and easy to explain rather
+than one calibrated to a real building. Another key decision was that the
+simulator's true values never reach the twin. They go only to an Evaluation
+Log that serves as the answer key, and the twin sees only sensor readings.
+
+\textbf{Physics of the floor.} I designed the mathematical model in
+\texttt{simulator/models/}. Each room is one well-mixed volume of air advanced
+in one-minute steps. Heat follows a two-node RC model (room air and thermal
+mass, coupled to the outdoors and to the building core), and the air
+conditioner delivers the heat needed to reach its setpoint within its capacity.
+CO$_2$, PM2.5 and humidity follow first-order mass balances with sources from
+people and losses through leaks, open windows, the ventilation unit, the
+purifier and settling. Relative humidity is derived from the humidity ratio and
+the air temperature. Because the inputs are constant within a step, every
+equation is linear and can be solved exactly:
+\[
+  x_{k+1} = x_{eq} + (x_k - x_{eq})\,e^{-(L/V)\Delta t},
+\]
+so the results do not depend on the step size and never overshoot.
+
+\textbf{Sensor model with additive AR(1) noise.} Readings are made as
+$\text{reading} = \text{round}(\text{clip}(\text{true} + \text{offset} + e_t))$
+using the range and resolution of the real sensors. The offset is a fixed
+calibration error. The noise $e_t$ is each room's own Gaussian process:
+\[
+  z_t = \Phi z_{t-1} + \sqrt{I - \Phi^2}\,\varepsilon_t, \qquad
+  e_t = D(s_{t-1})\,L\,z_t .
+\]
+It is smooth in time (an Ornstein--Uhlenbeck kernel with $\tau$ = 2--5 min),
+correlated between quantities (temperature and humidity come from the same
+chip), and its spread depends on the room's previous state: occupied, window
+open, AC on or ventilation on. I also added sensor faults as a Poisson process
+per sensor: short spikes of impossible values and longer dropouts.
+
+\textbf{Scenarios and data generation.} I defined the scenario files
+(\texttt{config.yaml}, \texttt{timetable.csv}, \texttt{weather.csv},
+\texttt{occupancy.csv}, \texttt{faults.yaml}) and wrote the generator of the
+mock scenario \texttt{mock-w46}. This is one week in November with synthetic
+Ankara weather, professors' arrivals, breaks and departures, 15 classes with
+realistic attendance, and window openings. The same seed always gives the same
+files. \texttt{add\_noise.py} applies the same sensor model offline, so the
+occupancy model can be trained on noisy weeks that match what a live run
+publishes.
+
+\section{Knowledge, Skills and Experience Gained}
+
+The most important thing I learned is how to design a system of moving parts
+that together form a digital twin. A twin is not one program. It is a loop:
+a world (the simulator) produces data, sensors distort it, the twin estimates
+the state and sends commands, and those commands must change the world in turn.
+Each part has to be designed with the others in mind. For example, the noise
+had to be realistic enough that the twin's occupancy estimate and sensor
+alerts mean something, while the true values had to stay hidden so the twin could be
+evaluated fairly.
+
+On the technical side, I gained experience in turning physical intuition into
+equations (heat and mass balances, psychrometrics), in stochastic processes
+(AR(1)/Ornstein--Uhlenbeck processes, valid covariance structures, Poisson
+processes) and in making simulations reproducible with seeds. I also learned
+to write a model down clearly enough that people who did not design it can use
+it and check it.
+
+Finally, I learned how to work among teammates on a project where my output is
+someone else's input. The data I generated was used by the simulator, the
+backend, the dashboard and the machine-learning model, so every change I made
+had consequences for the others.
+
+\section{Teamwork and the Development Process}
+
+We split the work into areas (simulator, messaging, backend, dashboard, ML)
+and tracked it as tasks on a Scrum board. What made parallel work possible were
+written contracts: the simulator contract fixed the message formats and the
+scenario format, so each group could build against an agreed interface instead
+of waiting for the others. Defining the scenario format and the meaning of the
+true and measured values was part of my contribution to these contracts.
+
+The process also had friction. I developed the data generation on its own
+branch while the simulator moved forward on the main branch, and merging the
+two meant deciding carefully which of my changes to keep. At one point the same
+sensor model risked existing in two places. We solved this by keeping a single
+sensor model in the simulator that both live runs and the offline tool use.
+Near the end, a teammate's review found places where the documentation no
+longer matched the code. Overall I think the team communicated well around
+the interfaces, and the problems we did have came from changes that were not
+announced early enough.
+
+\section{Challenges, Lessons Learned and Takeaways}
+
+\textbf{Statistical data versus physical data.} My first data generator
+was statistical. Each room had hand-made Gaussian mixtures with seasonal
+regime switching and AR(1) dynamics. The data looked plausible, but nothing the
+twin did could change it. A twin must be able to switch off an air conditioner
+and see the temperature respond, so I replaced the generator with the physics
+model and kept the stochastic part only for the sensors. The lesson: the
+data has to fit the purpose of the system, not just look realistic.
+
+\textbf{Keeping the noise mathematically valid.} Making the noise correlated
+across quantities, correlated in time and dependent on the state all at once
+was harder than expected. Naive constructions can give covariance matrices that
+are not valid or variances that drift. Building the noise from a unit-variance
+latent process, which is then scaled and correlated, solved this cleanly.
+
+\textbf{Reproducibility.} Every random stream is derived from the scenario seed
+and the sensor id, and faults use their own streams. As a result, a run can
+be repeated exactly, and adding faults does not change the rest of the
+scenario. Without this, comparing a twin run with the baseline would not have
+been meaningful.
+
+\textbf{Simple and explainable over complex.} Solving each step exactly and
+documenting every parameter made the model easy to reason about and to debug.
+I learned that a smaller model the whole team understands is worth more than a
+detailed one that only its author can explain.
+
+My main takeaway is that in a digital twin project, the people working on
+different parts have to agree on interfaces, assumptions and meanings early,
+and keep the documentation in step with the code.
+
+\end{document}
