@@ -1,6 +1,6 @@
 # EcoTwin
 
-We built a program that runs a building's heating and air by itself. It is never told how many people are in a room: it works that out and switches things on only where they are needed.
+We built a program that runs a building's heating, cooling and ventilation by itself. It is never told how many people are in a room: it works that out and switches things on only where they are needed.
 
 **[Watch it run in your browser](https://berykay.github.io/EcoTwin/)**, nothing to install.
 
