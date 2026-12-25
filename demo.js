@@ -5,8 +5,8 @@
 
 const TEXT = {
   en: {
-    lead: 'We built a program that runs a building’s heating and air by itself. It is never told how many people are in a room: it works that out and switches things on only where they are needed.',
-    building: '1  The building', buildingSub: 'A dot is a person. Yellow: heating or air is on', wasteSub: 'Yellow: heating or air is on. Striped: for nobody', twin: '3  Its digital twin', twinSub: 'A live copy that guesses who is there', noTwin: 'Without our program', noTwinSub: 'Everything runs from 08:00 to 18:00, needed or not',
+    lead: 'We built a program that runs a building’s heating, cooling and ventilation by itself. It is never told how many people are in a room: it works that out and switches things on only where they are needed.',
+    building: '1  The building', buildingSub: 'A dot is a person. Yellow: AC or ventilation is on', wasteSub: 'Yellow: AC or ventilation is on. Striped: for nobody', twin: '3  Its digital twin', twinSub: 'A live copy that guesses who is there', noTwin: 'Without our program', noTwinSub: 'Everything runs from 08:00 to 18:00, needed or not',
     measure: '2  sensors', command: '4  commands', inside: (n) => (n === 1 ? '1 person inside' : n ? `${n} people inside` : 'nobody inside'), guessed: 'is its guess',
     with: 'With EcoTwin', without: 'Without', energy: 'What it saves', why: 'What it just did, and why', plan: 'What the schedule did',
     head: 'Head', headLong: 'Head’s office', office: 'Office', class: 'Classroom', people: (n) => (n === 1 ? '1 person' : n ? `${n} people` : 'nobody'),
@@ -26,8 +26,8 @@ const TEXT = {
       co2_low: 'The air is fresh again' },
   },
   tr: {
-    lead: 'Bir binanın ısıtmasını ve havasını kendi kendine yöneten bir program yaptık. Odalarda kaç kişi olduğunu kimse ona söylemiyor: bunu kendisi buluyor ve yalnızca gereken yerleri çalıştırıyor.',
-    building: '1  Bina', buildingSub: 'Her nokta bir insan. Sarı: ısıtma ya da hava açık', wasteSub: 'Sarı: ısıtma ya da hava açık. Çizgili: boşa çalışıyor', twin: '3  Dijital ikizi', twinSub: 'Canlı kopya: kim var, tahmin eder', noTwin: 'Programımız olmadan', noTwinSub: 'Gerekse de gerekmese de 08:00–18:00 her şey açık',
+    lead: 'Bir binanın ısıtma, soğutma ve havalandırmasını kendi kendine yöneten bir program yaptık. Odalarda kaç kişi olduğunu kimse ona söylemiyor: bunu kendisi buluyor ve yalnızca gereken yerleri çalıştırıyor.',
+    building: '1  Bina', buildingSub: 'Her nokta bir insan. Sarı: klima ya da havalandırma açık', wasteSub: 'Sarı: klima ya da havalandırma açık. Çizgili: boşuna', twin: '3  Dijital ikizi', twinSub: 'Canlı kopya: kim var, tahmin eder', noTwin: 'Programımız olmadan', noTwinSub: 'Gerekse de gerekmese de 08:00–18:00 her şey açık',
     measure: '2  sensörler', command: '4  komutlar', inside: (n) => (n ? `${n} kişi içeride` : 'kimse yok'), guessed: 'kişi, tahmini',
     with: 'EcoTwin ile', without: 'EcoTwin’siz', energy: 'Ne kazandırıyor', why: 'Az önce ne yaptı, neden', plan: 'Sabit program ne yaptı',
     head: 'Başkan', headLong: 'Başkan odası', office: 'Ofis', class: 'Derslik', people: (n) => (n ? `${n} kişi` : 'kimse yok'),
