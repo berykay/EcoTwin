@@ -1,5 +1,30 @@
 # EcoTwin
 
+We built a program that runs a building's heating and air by itself. It is never told how many people are in a room: it works that out and switches things on only where they are needed.
+
+**[Watch it run in your browser](https://berykay.github.io/EcoTwin/)**, nothing to install.
+
+<a href="https://berykay.github.io/EcoTwin/"><picture><source srcset="docs/images/demo-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/demo-light.webp" alt="The floor on Monday at 11:00: on the left the building with 59 people, on the right its digital twin, which guesses 55" width="100%"></picture></a>
+
+1. **The building.** A university floor with seven offices and two classrooms. People come and go.
+2. **Sensors** report the temperature and the air of every room. A card reader and the timetable help too.
+3. **The digital twin** is a live copy of the floor inside our program. From those reports it guesses who is where.
+4. **Commands** go back to the building: heat this room before the class, air that one, switch the empty one off.
+
+**The result:** in one recorded week it used 40% less energy than a fixed 08:00 to 18:00 schedule (143.3 instead of 240.5 kWh), and people were at a comfortable temperature 98% of the time instead of practically always.
+
+## The program
+
+The picture above is simplified. This is the real screen at the same moment:
+
+<picture><source srcset="demo/interface-dark.webp" media="(prefers-color-scheme: dark)"><img src="demo/interface-light.webp" alt="The live floor page: every room with its temperature, the estimated people and the devices that are on" width="100%"></picture>
+
+We made all of it: a simulator that plays the building and its people, because there is no real one to control, the twin that guesses and decides, and this interface.
+
+Built with React and TypeScript, FastAPI, PostgreSQL, MQTT and an XGBoost model for the number of people. Team project for the Digital Twin Systems course at TOBB ETÜ. The documentation below is in Turkish.
+
+## Proje
+
 TOBB ETÜ Bilgisayar Mühendisliği katının dijital ikizi (Digital Twin Systems dersi projesi). Amaç enerji tasarrufu, ısıl konfor ve iç hava kalitesini birlikte sağlamak. Gerçek bir kat yok: **Simülatör** fiziksel katın yerine geçer ve EcoTwin'den ayrı bir sistemdir; ikisi yalnız MQTT ile konuşur. Gereksinimler User Requirements Document'ta (URD), tasarım System Design Document'tadır (SDD).
 
 Kat: bölüm başkanı odası, 6 öğretim üyesi ofisi, 2 derslik. Her odada klima (ısıtma ve soğutma yalnız klimayla) ve hava temizleyici, dersliklerde ayrıca havalandırma ünitesi; her odada sıcaklık/nem ve CO₂/PM2.5 sensörü, pencere kontağı; bina girişinde kart okuyucu.
@@ -133,6 +158,7 @@ Her modda kullanıcı müdahalesi önce gelir, klima ayar değeri 18–26 °C'ye
 | `backend/app/` | API (`main.py`), giriş ve roller, şemalar, doluluk tahmini servisi, veritabanı modelleri |
 | `backend/alembic/` | Veritabanı şeması (migration'lar) |
 | `frontend/src/` | Sayfalar, bileşenler, servisler, Türkçe ve İngilizce metinler |
+| `demo/` | Tarayıcı demosu: kaydedilmiş bir hafta, sunucu gerekmez; `record.py` bir ikiz ve bir baseline koşusundan yeniden üretir |
 | `ml/` | Doluluk tahmini (XGBoost): özellikler, eğitim, URD skorları, canlı tahminci |
 | `data/fixtures/mock-w46/` | Mock senaryo, 9–15 Kasım 2026: ders programı, hava, doluluk, ayarlar, sensör arızaları |
 | `data/generation/` | ML eğitim verisi için sensör gürültüsü (simülatörle aynı model) |
