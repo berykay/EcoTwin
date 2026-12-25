@@ -39,7 +39,7 @@ rows = predictor.predict(readings, timetable, card_reads, office_assignment)
 # [{"room_id", "simulated_at", "headcount", "occupancy_state", "forecast": [60 değer]}]
 ```
 
-Girdiler README'deki hedef tablolarla aynı sütun adlarını kullanır:
+Girdiler [docs/REFERENCE.md](../docs/REFERENCE.md)'deki tablolarla aynı sütun adlarını kullanır:
 
 | Girdi | Sütunlar | Tablo |
 | --- | --- | --- |

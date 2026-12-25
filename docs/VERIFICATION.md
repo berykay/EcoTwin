@@ -1,6 +1,6 @@
 # Doğrulama kaydı
 
-Projede yapılan doğrulamaların kaydı; en yenisi üstte. Testlerin nasıl çalıştırılacağı kök README'deki "Testler" bölümündedir.
+Projede yapılan doğrulamaların kaydı; en yenisi üstte. Testlerin nasıl çalıştırılacağı kök README'deki "Tests" bölümündedir.
 
 ## 2 Aralık 2026: gereksinim denetimi sonrası ölçümler (TS-08, UR-OC-02/08, UR-PM-01..03)
 

@@ -35,6 +35,6 @@ Simülatörün gerçek kişi sayısı yalnız değerlendirme etiketidir (Evaluat
 
 1. Repo kökünde `start.cmd` veya `docker compose up --build -d --wait` ile ortamı açın.
 2. İlgili klasörün README dosyasını ve `docs/contracts/` altındaki sözleşmeyi okuyun. Bir mesajı veya API alanını değiştirmeden önce ilgili ekiplerle anlaşın.
-3. Değişikliği ilgili bileşen altında yapın ve kök README'deki "Testler" bölümündeki testleri çalıştırın.
+3. Değişikliği ilgili bileşen altında yapın ve kök README'deki "Tests" bölümündeki testleri çalıştırın.
 4. Compose akışında kod değişikliklerini almak için `docker compose up --build -d --wait` ile yeniden derleyin.
 5. Kontrol veya alarm davranışını değiştiren her URD yorumunu gerekçesiyle `docs/contracts/control-interpretations.md`'ye ekleyin; doğrulama sonuçlarını `docs/VERIFICATION.md`'ye yazın.
